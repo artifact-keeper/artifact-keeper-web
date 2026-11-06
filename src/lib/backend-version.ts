@@ -104,3 +104,10 @@ export const BUILD_DELETE_MIN = "1.13.0";
  * `end_session_url` in the logout response. Earlier backends ignore both.
  */
 export const OIDC_RP_LOGOUT_MIN = "1.13.0";
+
+/**
+ * Backend release whose downloads listing filters on
+ * `downloader=anonymous|authenticated` (artifact-keeper#4935). 1.11.12 and
+ * earlier ignore the parameter and return every download
+ */
+export const DOWNLOADER_FILTER_MIN = "1.12.0";
