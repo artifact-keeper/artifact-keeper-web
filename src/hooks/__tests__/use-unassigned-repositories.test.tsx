@@ -92,3 +92,32 @@ describe("useUnassignedRepositories", () => {
     expect(mockList).not.toHaveBeenCalled();
   });
 });
+
+import { useAllRepositories } from "../use-repositories";
+
+describe("useAllRepositories", () => {
+  it("reads past the backend's 100-per-page clamp, so a repository past the first hundred can be chosen", async () => {
+    serve(Array.from({ length: 230 }, (_, i) => repo(`r${i}`)));
+    const { result } = renderHook(() => useAllRepositories(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    expect(result.current.data!.items).toHaveLength(230);
+    expect(result.current.data!.items.at(-1)!.key).toBe("r229");
+    expect(result.current.data!.truncated).toBe(false);
+    expect(mockList.mock.calls.every(([p]) => p.per_page === 100)).toBe(true);
+  });
+
+  it("says when it stopped at the cap", async () => {
+    serve(Array.from({ length: 2500 }, (_, i) => repo(`r${i}`)));
+    const { result } = renderHook(() => useAllRepositories(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    expect(result.current.data!.items).toHaveLength(2000);
+    expect(result.current.data!.total).toBe(2500);
+    expect(result.current.data!.truncated).toBe(true);
+  });
+
+  it("does nothing while disabled", () => {
+    serve([repo("a")]);
+    renderHook(() => useAllRepositories({ enabled: false }), { wrapper: wrapper() });
+    expect(mockList).not.toHaveBeenCalled();
+  });
+});

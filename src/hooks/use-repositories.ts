@@ -54,6 +54,35 @@ export function useRepositories(
   });
 }
 
+/** Repositories fetched by `useAllRepositories` stop at 20 pages of 100. */
+const ALL_REPOSITORIES_MAX_PAGES = 20;
+
+export interface AllRepositories {
+  items: Repository[];
+  /** Total the server reports, larger than `items.length` when `truncated`. */
+  total: number;
+  truncated: boolean;
+}
+
+/**
+ * Every repository, read 100 at a time. A picker that asked for one page of
+ * 1000 only ever got the first 100, because the backend clamps `per_page`, so
+ * a repository past that could not be chosen. Capped at 2000 repositories;
+ * `truncated` says when that cap was hit so the UI can say so.
+ */
+export function useAllRepositories(
+  options?: { enabled?: boolean },
+): UseQueryResult<AllRepositories, Error> {
+  return useQuery({
+    queryKey: [...QUERY_KEYS.REPOSITORIES, "all"] as const,
+    queryFn: () =>
+      fetchAllPages((page) => repositoriesApi.list({ page, per_page: BACKEND_MAX_PAGE_SIZE }), {
+        maxPages: ALL_REPOSITORIES_MAX_PAGES,
+      }),
+    enabled: options?.enabled,
+  });
+}
+
 /** Page size of the walk behind "No project"; the backend clamps to 100. */
 const UNASSIGNED_SCAN_MAX_PAGES = 20;
 
