@@ -56,6 +56,7 @@ import { RepoDialogs } from "./repo-dialogs";
 import { useActiveProject } from "@/providers/project-provider";
 import { SafeText } from "@/components/common/safe-text";
 import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
+import { canManageRepository, createAccess } from "@/lib/repo-permissions";
 
 /**
  * A repository list row with its Remote's upstream mode (#1094). The list
@@ -74,7 +75,7 @@ export function RepositoriesContent() {
   const { isAuthenticated, user } = useAuth();
   const isMobile = useIsMobile();
 
-  const { projects, activeProject, setActiveProjectId, requestProjects } = useActiveProject();
+  const { projects, projectsLoaded, activeProject, setActiveProjectId, requestProjects } = useActiveProject();
   // The project filter, badges and create dialog need the list, which a user
   // who is not a global admin only fetches once a page asks for it.
   useEffect(() => {
@@ -385,7 +386,13 @@ export function RepositoriesContent() {
     : null;
   const effectiveSelectedKey = selectedKey ?? autoSelectedKey;
 
-  const isAdmin = isAuthenticated && user?.is_admin;
+  // Project admins manage the repositories in their project; plain members
+  // cannot create or change any (#1043). The backend enforces the same rules.
+  const administeredProjectIds = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
+  const create = createAccess(!!user?.is_admin, administeredProjectIds, projectsLoaded);
+  const canCreate = isAuthenticated && create !== "denied";
+  const canManage = (repo: Repository) =>
+    isAuthenticated && canManageRepository(!!user?.is_admin, repo.project_id, administeredProjectIds);
   const totalPages = data?.pagination?.total_pages ?? 1;
 
   // --- render ---
@@ -533,8 +540,8 @@ export function RepositoriesContent() {
                 repo={repo}
                 isSelected={effectiveSelectedKey === repo.key}
                 onSelect={handleSelect}
-                onEdit={isAdmin ? handleEdit : undefined}
-                onDelete={isAdmin ? handleDelete : undefined}
+                onEdit={canManage(repo) ? handleEdit : undefined}
+                onDelete={canManage(repo) ? handleDelete : undefined}
                 artifactMatchCount={searchQuery ? artifactMatchMap.get(repo.key) : undefined}
                 formatLabel={repoFormatLabel(repo, formatHandlers)}
                 projectName={repo.project_id ? projectNames.get(repo.project_id) : undefined}
@@ -610,11 +617,30 @@ export function RepositoriesContent() {
             </TooltipTrigger>
             <TooltipContent>Refresh</TooltipContent>
           </Tooltip>
-          {isAuthenticated && (
+          {isAuthenticated && canCreate && (
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" />
               Create Repository
             </Button>
+          )}
+          {isAuthenticated && !canCreate && (
+            // A disabled button gets no pointer events, so the tooltip hangs off
+            // a focusable wrapper that keyboard users can reach too.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span tabIndex={0} className="inline-flex" data-testid="create-repository-disabled">
+                  <Button disabled>
+                    <Plus className="size-4" />
+                    Create Repository
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">
+                You can create repositories in a project you administer, or with an
+                instance administrator&apos;s approval. This page does not see one for
+                your account, so contact an administrator if you need to create one.
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -651,7 +677,7 @@ export function RepositoriesContent() {
 
       {/* Dialogs */}
       <RepoDialogs
-        createOpen={createOpen}
+        createOpen={createOpen && canCreate}
         onCreateOpenChange={setCreateOpen}
         onCreateSubmit={(d) => createMutation.mutate(d)}
         createPending={createMutation.isPending}

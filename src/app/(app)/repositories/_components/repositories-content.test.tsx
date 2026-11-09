@@ -809,6 +809,107 @@ describe("RepositoriesContent", () => {
     });
   });
 
+  // ---- Who may create and manage (#1043) ----
+
+  describe("create and manage permissions (#1043)", () => {
+    const project = { id: "proj-1", key: "payments", name: "Payments" };
+
+    const known = (projects: object[]) =>
+      mockUseActiveProject.mockReturnValue({
+        projects,
+        activeProject: null,
+        setActiveProjectId: vi.fn(),
+        projectsLoaded: true,
+        requestProjects: vi.fn(),
+      });
+    const createButton = () => screen.getByRole("button", { name: "Create Repository" });
+
+    it("shows Create Repository disabled, with the reason, to a user who administers no project (#1114 option 3)", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      known([]);
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeDisabled();
+      expect(screen.getByTestId("create-repository-disabled")).toHaveAttribute("tabindex", "0");
+      expect(screen.getByText(/create repositories in a project you administer/i)).toBeInTheDocument();
+    });
+
+    it("does not open the create dialog from a disabled button, and keeps it closed even if asked to open", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      known([]);
+      window.history.replaceState(null, "", "/repositories?new=1");
+      try {
+        render(<RepositoriesContent />);
+        expect(screen.getByTestId("repo-dialogs").getAttribute("data-create-open")).toBe("false");
+        fireEvent.click(createButton());
+        expect(screen.getByTestId("repo-dialogs").getAttribute("data-create-open")).toBe("false");
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
+    });
+
+    it("keeps Create Repository usable while a non-admin's projects are not known yet, so a project admin is not locked out while they load", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      mockUseActiveProject.mockReturnValue({
+        projects: [],
+        activeProject: null,
+        setActiveProjectId: vi.fn(),
+        projectsLoaded: false,
+        requestProjects: vi.fn(),
+      });
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeEnabled();
+      expect(screen.queryByTestId("create-repository-disabled")).toBeNull();
+    });
+
+    it("shows an enabled Create Repository to a project admin", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      known([project]);
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeEnabled();
+    });
+
+    it("shows an enabled Create Repository to a global admin with no projects", () => {
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeEnabled();
+    });
+
+    it("shows nothing to someone who is not signed in", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: false, user: null });
+      render(<RepositoriesContent />);
+      expect(screen.queryByText("Create Repository")).toBeNull();
+    });
+
+    it("offers edit and delete only for repositories in a project the user administers", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      mockUseActiveProject.mockReturnValue({ projects: [project], activeProject: null, setActiveProjectId: vi.fn() });
+      useQueryResponses.repositories = {
+        data: {
+          items: [
+            { ...sampleRepos[0], project_id: "proj-1" },
+            { ...sampleRepos[1], project_id: "someone-elses" },
+            { ...sampleRepos[2] },
+          ],
+          pagination: { total_pages: 1, total: 3 },
+        },
+        isLoading: false,
+        isFetching: false,
+      };
+      render(<RepositoriesContent />);
+
+      expect(screen.getByTestId(`edit-${sampleRepos[0].key}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`delete-${sampleRepos[0].key}`)).toBeInTheDocument();
+      expect(screen.queryByTestId(`edit-${sampleRepos[1].key}`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`delete-${sampleRepos[2].key}`)).not.toBeInTheDocument();
+    });
+
+    it("offers edit and delete on every repository to a global admin", () => {
+      render(<RepositoriesContent />);
+      for (const repo of sampleRepos) {
+        expect(screen.getByTestId(`edit-${repo.key}`)).toBeInTheDocument();
+      }
+    });
+  });
+
   // ---- Non-admin user ----
 
   it("does not pass edit/delete handlers when user is not admin", () => {
