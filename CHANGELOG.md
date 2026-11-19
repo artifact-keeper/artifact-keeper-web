@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The build detail shows the repository link, the metadata and every artifact of a module** (#1163, #618) - The Builds page never showed `vcs_url` or `metadata`, and a module with several artifacts was cut to its first one (`artifacts[0]`). The detail now shows the repository URL and each metadata key and value, with a URL as a link only when it is http or https (a `javascript:` or `data:` value stays text), and the Modules tab lists every artifact with its path and size. The data comes from backend `GET /api/v1/builds` and `GET /api/v1/builds/{id}`, which return the VCS fields, metadata and modules from backend 1.12.3 on (artifact-keeper#6269; the VCS fields and metadata go only to the build's creator and administrators, so another user's build still shows neither), and that change also makes the Date and Duration sort work. Against an older backend the dialog looks as before
+
 ### Security
 
 - **Dependency Audit passes again: cross-spawn, undici and vite updated** (#1270) - cross-spawn is pinned to ^7.1.2 through `overrides` (GHSA-ghv9-86vm-4v8m reached the production tree through the SDK's code generator). undici and vite, dev-only, move to their patched releases. No runtime code changes.
