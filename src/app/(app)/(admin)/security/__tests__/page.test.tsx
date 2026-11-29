@@ -118,6 +118,7 @@ vi.mock("lucide-react", () => {
     FolderSearch: stub("FolderSearch"),
     Scale: stub("Scale"),
     XCircle: stub("XCircle"),
+    Database: stub("Database"),
   };
 });
 
@@ -293,6 +294,7 @@ function setupQueries(overrides: {
   dtViolations?: any;
   repos?: any;
   artifacts?: any;
+  vulnDb?: any;
 } = {}) {
   mockUseQuery.mockImplementation((opts: any) => {
     const key = opts.queryKey?.[0];
@@ -323,6 +325,9 @@ function setupQueries(overrides: {
       // useRepositories returns the paginated response; fixtures keep the
       // shorthand raw-array shape, so wrap it here (#669).
       return { data: overrides.repos ? { items: overrides.repos } : undefined };
+    }
+    if (key === "security" && subKey === "vuln-db") {
+      return { data: overrides.vulnDb ?? undefined, isLoading: false };
     }
     if (key === "artifacts-for-scan") {
       return { data: overrides.artifacts ?? undefined, isLoading: false };
@@ -1384,6 +1389,61 @@ describe("SecurityDashboardPage", () => {
       expect(
         screen.queryByLabelText(/acknowledged vulnerabilities/i)
       ).toBeNull();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Vulnerability database age (#1254, artifact-keeper#5177)
+  // -------------------------------------------------------------------------
+
+  describe("vulnerability database age", () => {
+    const STALE_REPORT = {
+      checked_at: "2026-11-23T12:00:00Z",
+      max_age_seconds: 7 * 86_400,
+      any_stale: true,
+      affects_verdicts: false,
+      engines: [
+        {
+          engine: "trivy",
+          scan_types: ["image"],
+          version: "trivy-db-v2",
+          published_at: "2026-10-24T12:00:00Z",
+          age_seconds: 30 * 86_400,
+          next_update: null,
+          offline: true,
+          source: "adapter",
+          state: "stale",
+        },
+      ],
+    };
+
+    it("warns at the top of the page and lists the engines", () => {
+      setupQueries({ vulnDb: STALE_REPORT });
+      render(<SecurityDashboardPage />);
+      expect(screen.getByTestId("vuln-db-stale-banner")).toHaveTextContent(
+        "Trivy (built 30 days ago) is older than the 7 days limit",
+      );
+      expect(screen.getByTestId("vuln-db-row-trivy")).toBeInTheDocument();
+    });
+
+    it("shows the panel without a warning when nothing is stale", () => {
+      setupQueries({
+        vulnDb: {
+          ...STALE_REPORT,
+          any_stale: false,
+          engines: [{ ...STALE_REPORT.engines[0], state: "ok" }],
+        },
+      });
+      render(<SecurityDashboardPage />);
+      expect(screen.getByTestId("vuln-db-row-trivy")).toBeInTheDocument();
+      expect(screen.queryByTestId("vuln-db-stale-banner")).not.toBeInTheDocument();
+    });
+
+    it("shows neither on a backend without the report", () => {
+      setupQueries({});
+      render(<SecurityDashboardPage />);
+      expect(screen.queryByText("Vulnerability Databases")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("vuln-db-stale-banner")).not.toBeInTheDocument();
     });
   });
 });
