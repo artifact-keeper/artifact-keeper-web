@@ -175,12 +175,19 @@ export function VulnDbPanel() {
                         <span className="text-muted-foreground">-</span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-muted-foreground">
+                    {/* "date" in the test ids: the visual mask hides both, they move daily. */}
+                    <td
+                      className="px-4 py-2.5 text-muted-foreground"
+                      data-testid={`vuln-db-built-date-${e.engine}`}
+                    >
                       {e.published_at
                         ? new Date(e.published_at).toLocaleString()
                         : "-"}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td
+                      className="px-4 py-2.5"
+                      data-testid={`vuln-db-age-date-${e.engine}`}
+                    >
                       {e.age_seconds != null ? formatDbAge(e.age_seconds) : "-"}
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">
