@@ -80,13 +80,14 @@ test.describe('Vulnerability database age', () => {
 
     const banner = page.getByTestId('vuln-db-stale-banner');
     await expect(banner).toBeVisible({ timeout: 10000 });
-    await expect(banner).toContainText('Trivy (built 30 days ago) is older than the 7 days limit');
+    await expect(banner).toContainText('Trivy (built 30 days ago) is older than the 7-day limit');
     await expect(banner).not.toContainText('Grype');
 
     await expect(page.getByTestId('vuln-db-row-trivy')).toContainText('Stale');
     await expect(page.getByTestId('vuln-db-row-trivy')).toContainText('offline');
     await expect(page.getByTestId('vuln-db-row-grype')).toContainText('Current');
     await expect(page.getByTestId('vuln-db-limit')).toHaveText('Limit: 7 days');
+    await expect(page.getByTestId('vuln-db-import-hint')).toContainText('PUT /api/v1/vulndb');
   });
 
   test('with no limit set the ages show and nothing warns', async ({ page }) => {
@@ -100,6 +101,18 @@ test.describe('Vulnerability database age', () => {
 
     await expect(page.getByTestId('vuln-db-row-trivy')).toContainText('30 days', { timeout: 10000 });
     await expect(page.getByTestId('vuln-db-limit')).toHaveText('No age limit set');
+    await expect(page.getByTestId('vuln-db-stale-banner')).toHaveCount(0);
+    await expect(page.getByTestId('vuln-db-row-trivy')).toContainText('No limit');
+  });
+
+  test('a server failure says the status could not be loaded', async ({ page }) => {
+    await stubReport(page, { code: 'INTERNAL', message: 'boom' }, 500);
+    await page.goto('/security');
+
+    await expect(page.getByTestId('vuln-db-error')).toContainText(
+      "Couldn't load the vulnerability database status",
+      { timeout: 10000 },
+    );
     await expect(page.getByTestId('vuln-db-stale-banner')).toHaveCount(0);
   });
 
@@ -123,7 +136,7 @@ test.describe('Vulnerability database age', () => {
     await expect(page.getByTestId('scan-vuln-db')).toContainText('trivy-db-v2', { timeout: 10000 });
     await expect(page.getByTestId('scan-vuln-db')).toContainText('30 days before the scan');
     await expect(page.getByTestId('scan-vuln-db-stale')).toContainText(
-      'built 30 days before this scan, past the 7 days limit',
+      'built 30 days before this scan, past the current 7-day limit',
     );
   });
 });

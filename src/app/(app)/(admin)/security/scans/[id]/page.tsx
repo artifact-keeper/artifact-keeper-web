@@ -66,7 +66,13 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { ScanTypeBadge } from "@/components/common/scan-type-badge";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
 import { asVulnDbReport, useVulnDbStatus } from "@/components/security/vuln-db-panel";
-import { dbAgeAtScan, formatDbAge, isLiveFeed, wasDbStaleAtScan } from "@/lib/vuln-db";
+import {
+  dbAgeAtScan,
+  formatDbAge,
+  formatDbLimit,
+  isLiveFeed,
+  wasDbStaleAtScan,
+} from "@/lib/vuln-db";
 
 // -- constants --
 
@@ -702,7 +708,8 @@ function ScanDetailContent() {
             </p>
             <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
               The database was built {formatDbAge(scanDbAge)} before this scan,
-              past the {formatDbAge(vulnDbMaxAge)} limit. Vulnerabilities
+              past the current {formatDbLimit(vulnDbMaxAge as number, "adjective")}{" "}
+              limit. Vulnerabilities
               published since then are not in these results. Rescan once the
               database is updated.
             </p>

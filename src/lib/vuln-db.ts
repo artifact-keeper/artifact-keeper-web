@@ -12,18 +12,52 @@ function plural(n: number, unit: string): string {
 }
 
 /**
- * A database age as a short duration: "30 days", "5 hours", "12 minutes".
- * Rounded down to the largest whole unit. `null`, a negative value or NaN
- * renders as "unknown".
+ * A database age in up to two units, the largest first: "7 days 5 hours",
+ * "1 day", "3 hours 20 minutes", "12 minutes". The second unit is dropped
+ * when it is zero, and the result is rounded down to it. `null`, a negative
+ * value or NaN renders as "unknown".
  */
 export function formatDbAge(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) {
     return "unknown";
   }
-  if (seconds >= DAY) return plural(Math.floor(seconds / DAY), "day");
-  if (seconds >= HOUR) return plural(Math.floor(seconds / HOUR), "hour");
+  const pair = (big: number, bigUnit: string, small: number, smallUnit: string) =>
+    small > 0 ? `${plural(big, bigUnit)} ${plural(small, smallUnit)}` : plural(big, bigUnit);
+  if (seconds >= DAY) {
+    return pair(Math.floor(seconds / DAY), "day", Math.floor((seconds % DAY) / HOUR), "hour");
+  }
+  if (seconds >= HOUR) {
+    return pair(
+      Math.floor(seconds / HOUR),
+      "hour",
+      Math.floor((seconds % HOUR) / MINUTE),
+      "minute",
+    );
+  }
   if (seconds >= MINUTE) return plural(Math.floor(seconds / MINUTE), "minute");
   return "under a minute";
+}
+
+/** True when the operator set an age limit (`max_age_seconds` > 0). */
+export function hasDbLimit(maxAgeSeconds: number | null | undefined): maxAgeSeconds is number {
+  return typeof maxAgeSeconds === "number" && Number.isFinite(maxAgeSeconds) && maxAgeSeconds > 0;
+}
+
+/**
+ * The age limit, exact: in days when it is a whole number of days, else in
+ * hours (the backend setting is whole hours), else as an age. `noun` gives
+ * "7 days" / "36 hours"; `adjective` gives "7-day" / "36-hour", for "the
+ * 7-day limit".
+ */
+export function formatDbLimit(
+  seconds: number,
+  form: "noun" | "adjective" = "noun",
+): string {
+  const as = (n: number, unit: string) =>
+    form === "adjective" ? `${n}-${unit}` : plural(n, unit);
+  if (seconds % DAY === 0) return as(seconds / DAY, "day");
+  if (seconds % HOUR === 0) return as(seconds / HOUR, "hour");
+  return formatDbAge(seconds);
 }
 
 /** The parts of a scan row the database age at scan time needs. */
@@ -70,7 +104,7 @@ export function wasDbStaleAtScan(
   scan: ScanDbFields,
   maxAgeSeconds: number | null | undefined,
 ): boolean {
-  if (typeof maxAgeSeconds !== "number" || maxAgeSeconds <= 0) return false;
+  if (!hasDbLimit(maxAgeSeconds)) return false;
   const age = dbAgeAtScan(scan);
   return age != null && age > maxAgeSeconds;
 }

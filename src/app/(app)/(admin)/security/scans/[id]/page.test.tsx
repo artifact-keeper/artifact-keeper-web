@@ -386,7 +386,7 @@ describe("SecurityScanDetailPage vulnerability database (#1254)", () => {
     render(<SecurityScanDetailPage />);
     const notice = screen.getByTestId("scan-vuln-db-stale");
     expect(notice).toHaveTextContent("Scanned on an out-of-date database");
-    expect(notice).toHaveTextContent("built 30 days before this scan, past the 7 days limit");
+    expect(notice).toHaveTextContent("built 30 days before this scan, past the current 7-day limit");
   });
 
   it("does not flag within the limit, with the check off, or without the report", () => {

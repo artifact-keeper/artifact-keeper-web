@@ -90,6 +90,43 @@ describe("VulnDbPanel", () => {
     expect(within(grype).getByText("Current")).toBeInTheDocument();
     expect(within(grype).queryByText("offline")).not.toBeInTheDocument();
     expect(screen.getByTestId("vuln-db-limit")).toHaveTextContent("Limit: 7 days");
+    expect(screen.getByTestId("vuln-db-checked-date")).toHaveAttribute(
+      "dateTime",
+      "2026-11-23T12:00:00Z",
+    );
+  });
+
+  it("states a limit that is not whole days in hours, exactly", () => {
+    withData(
+      report({
+        max_age_seconds: 36 * 3600,
+        engines: [{ ...TRIVY_STALE, age_seconds: 36 * 3600 + 1800 }],
+      }),
+    );
+    render(
+      <>
+        <VulnDbStaleNotice />
+        <VulnDbPanel />
+      </>,
+    );
+    expect(screen.getByTestId("vuln-db-limit")).toHaveTextContent("Limit: 36 hours");
+    expect(screen.getByTestId("vuln-db-stale-banner")).toHaveTextContent(
+      "Trivy (built 1 day 12 hours ago) is older than the 36-hour limit",
+    );
+  });
+
+  it("shows a skeleton while loading, so the page does not shift", () => {
+    mockUseQuery.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+    render(<VulnDbPanel />);
+    expect(screen.getByTestId("vuln-db-skeleton")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("says the status could not be loaded on a server failure", () => {
+    mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    render(<VulnDbPanel />);
+    expect(screen.getByTestId("vuln-db-error")).toHaveTextContent(
+      "Couldn't load the vulnerability database status",
+    );
   });
 
   it("still shows ages with the check off, and says how to turn it on", () => {
@@ -103,6 +140,9 @@ describe("VulnDbPanel", () => {
     render(<VulnDbPanel />);
     expect(screen.getByText("30 days")).toBeInTheDocument();
     expect(screen.getByTestId("vuln-db-limit")).toHaveTextContent("No age limit set");
+    // `ok` without a limit says nothing about age: neutral, never "Current".
+    expect(screen.getByText("No limit")).toBeInTheDocument();
+    expect(screen.queryByText("Current")).not.toBeInTheDocument();
     expect(screen.getByText(/SCAN_VULN_DB_MAX_AGE_HOURS/)).toBeInTheDocument();
   });
 
@@ -147,10 +187,24 @@ describe("VulnDbStaleNotice", () => {
     expect(banner).toHaveAttribute("role", "alert");
     expect(banner).toHaveTextContent("Vulnerability database out of date");
     expect(banner).toHaveTextContent(
-      "Trivy (built 30 days ago) is older than the 7 days limit",
+      "Trivy (built 30 days ago) is older than the 7-day limit",
     );
     expect(banner).not.toHaveTextContent("Grype");
     expect(banner).toHaveTextContent("Verdicts and grades are not changed");
+    expect(screen.getByTestId("vuln-db-import-hint")).toHaveTextContent(
+      "PUT /api/v1/vulndb",
+    );
+  });
+
+  it("offers the adapter import only when Trivy is stale", () => {
+    withData(
+      report({
+        engines: [{ ...TRIVY_STALE, state: "ok" }, { ...GRYPE_OK, state: "stale", age_seconds: 9 * DAY }],
+      }),
+    );
+    render(<VulnDbStaleNotice />);
+    expect(screen.getByTestId("vuln-db-stale-banner")).toHaveTextContent("Grype (built 9 days ago)");
+    expect(screen.queryByTestId("vuln-db-import-hint")).not.toBeInTheDocument();
   });
 
   it("names every stale engine", () => {

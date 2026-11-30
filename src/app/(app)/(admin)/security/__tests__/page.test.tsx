@@ -1421,7 +1421,7 @@ describe("SecurityDashboardPage", () => {
       setupQueries({ vulnDb: STALE_REPORT });
       render(<SecurityDashboardPage />);
       expect(screen.getByTestId("vuln-db-stale-banner")).toHaveTextContent(
-        "Trivy (built 30 days ago) is older than the 7 days limit",
+        "Trivy (built 30 days ago) is older than the 7-day limit",
       );
       expect(screen.getByTestId("vuln-db-row-trivy")).toBeInTheDocument();
     });

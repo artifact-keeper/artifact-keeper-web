@@ -3,6 +3,8 @@ import {
   dbAgeAtScan,
   engineLabel,
   formatDbAge,
+  formatDbLimit,
+  hasDbLimit,
   isLiveFeed,
   sourceLabel,
   wasDbStaleAtScan,
@@ -11,11 +13,14 @@ import {
 const DAY = 86_400;
 
 describe("formatDbAge", () => {
-  it("picks the largest whole unit, rounded down", () => {
+  it("gives two units, the largest first, and drops a zero second unit", () => {
     expect(formatDbAge(30 * DAY)).toBe("30 days");
+    expect(formatDbAge(7 * DAY + 5 * 3600 + 59)).toBe("7 days 5 hours");
+    expect(formatDbAge(36 * 3600)).toBe("1 day 12 hours");
     expect(formatDbAge(DAY)).toBe("1 day");
-    expect(formatDbAge(DAY - 1)).toBe("23 hours");
+    expect(formatDbAge(DAY - 1)).toBe("23 hours 59 minutes");
     expect(formatDbAge(3600)).toBe("1 hour");
+    expect(formatDbAge(5400)).toBe("1 hour 30 minutes");
     expect(formatDbAge(125)).toBe("2 minutes");
     expect(formatDbAge(59)).toBe("under a minute");
     expect(formatDbAge(0)).toBe("under a minute");
@@ -26,6 +31,31 @@ describe("formatDbAge", () => {
     expect(formatDbAge(undefined)).toBe("unknown");
     expect(formatDbAge(-5)).toBe("unknown");
     expect(formatDbAge(Number.NaN)).toBe("unknown");
+  });
+});
+
+describe("formatDbLimit", () => {
+  it("is exact: days when whole, else hours", () => {
+    expect(formatDbLimit(7 * DAY)).toBe("7 days");
+    expect(formatDbLimit(DAY)).toBe("1 day");
+    expect(formatDbLimit(36 * 3600)).toBe("36 hours");
+    expect(formatDbLimit(3600)).toBe("1 hour");
+    expect(formatDbLimit(5400)).toBe("1 hour 30 minutes");
+  });
+
+  it("has an adjective form for 'the 7-day limit'", () => {
+    expect(formatDbLimit(7 * DAY, "adjective")).toBe("7-day");
+    expect(formatDbLimit(36 * 3600, "adjective")).toBe("36-hour");
+  });
+});
+
+describe("hasDbLimit", () => {
+  it("is true only for a positive number", () => {
+    expect(hasDbLimit(3600)).toBe(true);
+    expect(hasDbLimit(0)).toBe(false);
+    expect(hasDbLimit(null)).toBe(false);
+    expect(hasDbLimit(undefined)).toBe(false);
+    expect(hasDbLimit(Number.NaN)).toBe(false);
   });
 });
 

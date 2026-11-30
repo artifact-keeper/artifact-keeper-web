@@ -9,9 +9,16 @@ import {
   type VulnDbEngineStatus,
   type VulnDbStatusReport,
 } from "@/lib/api/vuln-db";
-import { engineLabel, formatDbAge, sourceLabel } from "@/lib/vuln-db";
+import {
+  engineLabel,
+  formatDbAge,
+  formatDbLimit,
+  hasDbLimit,
+  sourceLabel,
+} from "@/lib/vuln-db";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * Shared by the dashboard and the scan detail page, so both read one cached
@@ -48,10 +55,17 @@ const STATE_BADGE: Record<string, { label: string; className: string }> = {
     label: "Unknown",
     className: "border-border bg-muted text-muted-foreground",
   },
+  // With no limit set the backend reports every dated database as `ok`, which
+  // says nothing about its age: neutral, not green.
+  no_limit: {
+    label: "No limit",
+    className: "border-border bg-muted text-muted-foreground",
+  },
 };
 
-function StateBadge({ state }: { state: string }) {
-  const s = STATE_BADGE[state] ?? STATE_BADGE.unknown;
+function StateBadge({ state, limitSet }: { state: string; limitSet: boolean }) {
+  const key = state === "ok" && !limitSet ? "no_limit" : state;
+  const s = STATE_BADGE[key] ?? STATE_BADGE.unknown;
   return (
     <Badge variant="outline" className={s.className}>
       {s.label}
@@ -70,7 +84,10 @@ function staleSentence(e: VulnDbEngineStatus): string {
 export function VulnDbStaleBanner({ report }: { report: VulnDbStatusReport }) {
   const stale = report.engines.filter((e) => e.state === "stale");
   if (!report.any_stale || stale.length === 0) return null;
-  const limit = formatDbAge(report.max_age_seconds);
+  const limit = hasDbLimit(report.max_age_seconds)
+    ? formatDbLimit(report.max_age_seconds, "adjective")
+    : null;
+  const trivyStale = stale.some((e) => e.engine === "trivy");
   return (
     <div
       role="alert"
@@ -84,13 +101,23 @@ export function VulnDbStaleBanner({ report }: { report: VulnDbStatusReport }) {
         </p>
         <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
           {stale.map(staleSentence).join(", ")}{" "}
-          {stale.length === 1 ? "is" : "are"} older than the {limit} limit.
+          {stale.length === 1 ? "is" : "are"} older than the{" "}
+          {limit ? `${limit} limit` : "configured limit"}.
           Scans against {stale.length === 1 ? "it" : "them"} miss
           vulnerabilities published since the build, so a clean result can be
           out of date. Verdicts and grades are not changed. Check that
-          the scanner can update its database, or on an air-gapped install
-          import a fresh one.
+          the scanner can update its database.
         </p>
+        {trivyStale && (
+          <p
+            className="text-xs text-amber-700 dark:text-amber-400 mt-1"
+            data-testid="vuln-db-import-hint"
+          >
+            On an air-gapped install, import a fresh Trivy database through the
+            scanner adapter: <code>PUT /api/v1/vulndb</code> with the{" "}
+            <code>db.tar.gz</code> of the trivy-db artifact.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -109,10 +136,49 @@ export function VulnDbStaleNotice() {
  * for this user (older backend, or not an admin).
  */
 export function VulnDbPanel() {
-  const { data } = useVulnDbStatus();
+  const { data, isLoading, isError } = useVulnDbStatus();
+
+  // Same footprint as the loaded card (one row), so the page does not jump.
+  if (isLoading) {
+    return (
+      <Card data-testid="vuln-db-skeleton" aria-busy="true">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-lg font-semibold tracking-tight">
+            Vulnerability Databases
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Skeleton className="h-[98px] w-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // A 403/404 resolves to null (hidden); anything else thrown is a failure.
+  if (isError) {
+    return (
+      <Card data-testid="vuln-db-error">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-lg font-semibold tracking-tight">
+            Vulnerability Databases
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
+            Couldn&apos;t load the vulnerability database status. The ages
+            and the stale warning are unavailable until it loads; try the
+            refresh button.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const report = asVulnDbReport(data);
   if (!report || report.engines.length === 0) return null;
 
+  const limitSet = hasDbLimit(report.max_age_seconds);
   const unknown = report.engines.filter((e) => e.state === "unknown");
 
   return (
@@ -121,15 +187,23 @@ export function VulnDbPanel() {
           <CardTitle className="text-lg font-semibold tracking-tight">
             Vulnerability Databases
           </CardTitle>
-          <div className="flex items-center gap-2">
-            <Database className="size-4 text-muted-foreground" />
-            <span
-              className="text-sm text-muted-foreground"
-              data-testid="vuln-db-limit"
-            >
-              {report.max_age_seconds != null && report.max_age_seconds > 0
-                ? `Limit: ${formatDbAge(report.max_age_seconds)}`
-                : "No age limit set"}
+          <div className="flex flex-col items-end gap-0.5">
+            <span className="flex items-center gap-2">
+              <Database className="size-4 text-muted-foreground" />
+              <span
+                className="text-sm text-muted-foreground"
+                data-testid="vuln-db-limit"
+              >
+                {limitSet
+                  ? `Limit: ${formatDbLimit(report.max_age_seconds as number)}`
+                  : "No age limit set"}
+              </span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Checked{" "}
+              <time dateTime={report.checked_at} data-testid="vuln-db-checked-date">
+                {new Date(report.checked_at).toLocaleString()}
+              </time>
             </span>
           </div>
         </CardHeader>
@@ -194,7 +268,7 @@ export function VulnDbPanel() {
                       {sourceLabel(e.source)}
                     </td>
                     <td className="px-4 py-2.5">
-                      <StateBadge state={e.state} />
+                      <StateBadge state={e.state} limitSet={limitSet} />
                     </td>
                   </tr>
                 ))}
@@ -211,7 +285,7 @@ export function VulnDbPanel() {
           )}
           <p className="text-xs text-muted-foreground">
             Age is measured from when the database was built upstream to now.
-            {report.max_age_seconds != null && report.max_age_seconds > 0
+            {limitSet
               ? " A database past the limit is reported only: verdicts and grades are unchanged."
               : " Set SCAN_VULN_DB_MAX_AGE_HOURS on the backend to warn when a database gets too old."}
           </p>
