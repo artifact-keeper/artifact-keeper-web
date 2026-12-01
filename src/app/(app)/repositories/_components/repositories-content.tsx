@@ -263,6 +263,9 @@ export function RepositoriesContent() {
         // Sync to URL without navigation
         const url = new URL(globalThis.window.location.href);
         url.searchParams.set("selected", repo.key);
+        // An open package (#1262) belongs to the repository being left.
+        url.searchParams.delete("package");
+        url.searchParams.delete("package_tab");
         globalThis.window.history.replaceState(null, "", url.toString());
       }
     },

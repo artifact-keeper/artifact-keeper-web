@@ -1374,7 +1374,12 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                 repoFormat,
               ))
         }
-        onValueChange={setRepoTab}
+        onValueChange={(next) => {
+          setRepoTab(next);
+          const params = new URLSearchParams(searchParams.toString());
+          params.set("tab", next);
+          router.replace(`?${params.toString()}`, { scroll: false });
+        }}
       >
         {/* Wraps instead of running past a narrow detail pane (split view). */}
         <TabsList
