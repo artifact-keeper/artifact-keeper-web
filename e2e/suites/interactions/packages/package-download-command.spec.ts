@@ -54,10 +54,18 @@ for (const view of ['repository', 'standalone']) {
     }
 
     const snippet = page.locator('pre').first();
-    await expect(snippet).toContainText('curl -fLO --no-clobber');
+    await expect(snippet).toContainText('curl -fLO');
+    await expect(snippet).not.toContainText('--no-clobber');
     await expect(snippet).toContainText('/my-dataset/2026-08-28/nested/data.tar.gz');
     await expect(snippet).not.toContainText('old.tar.gz');
     const command = await snippet.textContent();
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(await snippet.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const snippetBounds = await snippet.boundingBox();
+    const copyBounds = await page.getByRole('button', { name: 'Copy install command' }).first().boundingBox();
+    expect(snippetBounds).not.toBeNull();
+    expect(copyBounds).not.toBeNull();
+    expect(copyBounds!.x).toBeGreaterThanOrEqual(snippetBounds!.x + snippetBounds!.width);
     await page.getByRole('button', { name: 'Copy install command' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
 

@@ -206,9 +206,9 @@ describe("getInstallCommand", () => {
 });
 
 describe("getPackageDownloadCommand", () => {
-  it("downloads the actual version path from this instance without overwriting local files", () => {
+  it("downloads the actual version path from this instance using curl's remote filename", () => {
     expect(getPackageDownloadCommand("http://localhost:3000", "my-generic", "my-dataset/2026-08-28/data.tar.gz")).toBe(
-      `curl -fLO --no-clobber -H "Authorization: Bearer $AK_TOKEN" 'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz'`,
+      `curl -fLO -H "Authorization: Bearer $AK_TOKEN" 'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz'`,
     );
   });
 

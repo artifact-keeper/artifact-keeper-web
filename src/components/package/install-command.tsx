@@ -68,15 +68,13 @@ export function PackageInstallCommand({
 
   return (
     <div>
-      <div className="relative">
-        <pre className="rounded-lg bg-muted p-3 pr-10 text-xs font-mono overflow-x-auto">{command}</pre>
-        <div className="absolute top-2 right-2">
-          {copy}
-        </div>
+      <div className="flex items-start gap-2 rounded-lg bg-muted p-3">
+        <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs font-mono">{command}</pre>
+        {copy}
       </div>
       {nativeCommand === null && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Set AK_TOKEN to an API token with read access. Requires curl 7.83 or later.
+          Set AK_TOKEN to an API token with read access.
         </p>
       )}
     </div>

@@ -184,8 +184,7 @@ export function getPackageDownloadCommand(
     throw new Error("Unsafe artifact path");
   }
   const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
-  // -O saves only the filename; --no-clobber keeps both files when names repeat.
-  return `curl -fLO --no-clobber -H "Authorization: Bearer $AK_TOKEN" '${url.replaceAll("'", "%27")}'`;
+  return `curl -fLO -H "Authorization: Bearer $AK_TOKEN" '${url.replaceAll("'", "%27")}'`;
 }
 
 export const FORMAT_OPTIONS: string[] = [
