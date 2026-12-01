@@ -3,7 +3,6 @@ import React from "react";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 // ---------------------------------------------------------------------------
 // Curation tab on a Remote MCP repository (#1087).
@@ -185,11 +184,10 @@ afterEach(() => cleanup());
 const curationTab = () => screen.queryByRole("tab", { name: /curation/i });
 
 describe("Remote MCP repository: Curation tab (#1087)", () => {
-  it("gives a repository admin who is no instance admin the queue of this repository", async () => {
+  it("gives a repository admin who is no instance admin the queue of this repository", () => {
+    nav.query = "tab=curation";
     render(<RepoDetailContent repoKey="mcp-remote" />);
-    expect(screen.queryByTestId("mcp-curation-queue")).not.toBeInTheDocument();
-    await userEvent.click(curationTab()!);
-    expect(await screen.findByTestId("mcp-curation-queue")).toHaveTextContent(/^mcp-remote$/);
+    expect(screen.getByTestId("mcp-curation-queue")).toHaveTextContent(/^mcp-remote$/);
   });
 
   it("opens on the queue from a ?tab=curation link", () => {

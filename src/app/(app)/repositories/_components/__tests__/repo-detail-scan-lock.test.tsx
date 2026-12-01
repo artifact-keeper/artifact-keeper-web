@@ -28,7 +28,7 @@ beforeAll(() => {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams("tab=security"),
 }));
 
 // Mutable per-test state driving the react-query mock.
@@ -155,7 +155,6 @@ import { RepoDetailContent } from "../repo-detail-content";
 
 async function saveSecurityTab() {
   render(<RepoDetailContent repoKey="proxy" />);
-  await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
   await userEvent.click(screen.getByRole("switch", { name: "Scan on Proxy" }));
   await userEvent.click(screen.getByRole("button", { name: /save/i }));
   expect(mockUpdateRepoSecurity).toHaveBeenCalledTimes(1);
@@ -199,7 +198,6 @@ describe("Security tab lock follow-ups (#1213)", () => {
     storedLock = false;
     securityFetching = true;
     render(<RepoDetailContent repoKey="proxy" />);
-    await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
     await userEvent.click(screen.getByRole("switch", { name: "Scan on Proxy" }));
     expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
   });
@@ -217,20 +215,17 @@ describe("Security tab lock follow-ups (#1213)", () => {
   it("shows a locked policy as locked", async () => {
     storedLock = true;
     render(<RepoDetailContent repoKey="proxy" />);
-    await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
     expect(screen.getByText(/^Proxy scan policy locked:/)).toBeInTheDocument();
   });
 
   it("shows a handed-back policy as not locked", async () => {
     storedLock = false;
     render(<RepoDetailContent repoKey="proxy" />);
-    await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
     expect(screen.getByText(/^Proxy scan policy not locked:/)).toBeInTheDocument();
   });
 
   it("shows no lock state when the backend does not report it", async () => {
     render(<RepoDetailContent repoKey="proxy" />);
-    await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
     expect(screen.queryByText(/^Proxy scan policy (not )?locked:/)).toBeNull();
   });
 });
@@ -238,7 +233,6 @@ describe("Security tab lock follow-ups (#1213)", () => {
 describe("Security tab sends only what changed (#1229)", () => {
   async function openSecurityTab() {
     const view = render(<RepoDetailContent repoKey="proxy" />);
-    await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
     return view;
   }
 

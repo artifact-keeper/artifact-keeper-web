@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import React from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // ---------------------------------------------------------------------------
@@ -52,10 +52,28 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: h.replace }),
-  useSearchParams: () => h.searchParams,
-}));
+// `router.replace` moves `searchParams` and re-renders its readers like the
+// real router, so a tab click lands on the tab it wrote to `?tab=` (#1262).
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  h.replace.mockImplementation((url: string) => {
+    h.searchParams = new URLSearchParams(url.split("?")[1]);
+    listeners.forEach((l) => l());
+  });
+  const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  };
+  return {
+    useRouter: () => ({ push: vi.fn(), replace: h.replace }),
+    useSearchParams: () => useSyncExternalStore(subscribe, () => h.searchParams),
+  };
+});
+
+beforeEach(() => {
+  h.searchParams = new URLSearchParams();
+});
 
 // A virtual repo so the (virtual-only) Members tab renders too; admin +
 // authenticated so every gated tab is present. `generic` format keeps the
@@ -372,6 +390,14 @@ import { artifactsApi } from "@/lib/api/artifacts";
 import { securityApi } from "@/lib/api/security";
 
 describe("RepoDetailContent tab strip", () => {
+  beforeAll(() => {
+    // Radix controls in the tab panels need this, which jsdom lacks.
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
   beforeEach(() => {
     cleanup();
   });
@@ -402,7 +428,38 @@ describe("RepoDetailContent tab strip", () => {
     render(<RepoDetailContent repoKey="demo" />);
     await userEvent.click(screen.getByRole("tab", { name: /packages/i }));
     expect(h.replace).toHaveBeenCalledWith("?selected=demo&tab=packages", { scroll: false });
-    h.searchParams = new URLSearchParams();
+  });
+
+  it("selects every tab it shows from ?tab=, by click and by direct load (#1262)", async () => {
+    render(<RepoDetailContent repoKey="demo" />);
+    // Last tab first, so every click changes the tab and writes `?tab=`.
+    const names = screen.getAllByRole("tab").map((tab) => tab.textContent!).reverse();
+    const values: string[] = [];
+    for (const name of names) {
+      await userEvent.click(screen.getByRole("tab", { name }));
+      expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+      values.push(h.searchParams.get("tab")!);
+    }
+    values.forEach((value, i) => {
+      cleanup();
+      h.searchParams = new URLSearchParams(`tab=${value}`);
+      render(<RepoDetailContent repoKey="demo" />);
+      expect(screen.getByRole("tab", { name: names[i] })).toHaveAttribute("aria-selected", "true");
+    });
+  });
+
+  it("follows the URL when it changes, as on browser Back (#1262)", () => {
+    h.searchParams = new URLSearchParams("tab=settings");
+    render(<RepoDetailContent repoKey="demo" />);
+    act(() => h.replace("?tab=members"));
+    expect(screen.getByRole("tab", { name: /members/i })).toHaveAttribute("aria-selected", "true");
+  });
+
+  // pypi-tracks exists, but not on this generic repository.
+  it.each(["bogus", "pypi-tracks"])("falls back to the default tab for ?tab=%s", (tab) => {
+    h.searchParams = new URLSearchParams(`tab=${tab}`);
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(screen.getByRole("tab", { name: /artifacts/i })).toHaveAttribute("aria-selected", "true");
   });
 });
 

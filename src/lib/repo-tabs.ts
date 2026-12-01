@@ -102,8 +102,8 @@ function isValidTab(value: string | null | undefined): value is RepoDetailTab {
  *     deep-links landing on the artifact browser even for package formats.
  *  3. Otherwise fall back to the per-format default.
  *
- * Used only to seed the Tabs `defaultValue` (uncontrolled), so it sets the
- * initial tab without hijacking later user clicks.
+ * The repository-detail page uses it when `?tab=` names no tab that page
+ * shows; a `?tab=` it does show always wins (#1262).
  */
 export function resolveInitialRepoTab(
   urlTab: string | null | undefined,
