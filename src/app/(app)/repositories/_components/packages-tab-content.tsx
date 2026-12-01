@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Search,
@@ -50,6 +52,8 @@ import { McpServerGallery } from "./mcp-server-gallery";
 import { isMcpFormat } from "@/lib/mcp/format";
 import { SafeText } from "@/components/common/safe-text";
 
+const PACKAGE_TABS = ["overview", "versions", "files", "dependencies", "metadata"] as const;
+
 interface PackagesTabContentProps {
   repositoryKey: string;
   repositoryFormat: string;
@@ -73,7 +77,24 @@ function CatalogPackagesTab({
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  // The open package and its sub-tab live in the URL (#1262), so a package
+  // view can be linked, reloaded and left with the browser's Back button.
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const selectedPackageId = searchParams.get("package");
+  const packageTab =
+    PACKAGE_TABS.find((t) => t === searchParams.get("package_tab")) ?? "overview";
+  const hrefWith = (changes: Record<string, string | null>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null) params.delete(k);
+      else params.set(k, v);
+    }
+    return `${pathname}?${params}`;
+  };
+  const packageHref = (pkg: Package) =>
+    hrefWith({ tab: "packages", package: pkg.id, package_tab: null });
 
   // Fetch packages for this repository
   const { data: packagesData, isLoading: packagesLoading } = useQuery({
@@ -109,14 +130,6 @@ function CatalogPackagesTab({
 
   const selectedPkg = packageDetail ?? packages.find((p) => p.id === selectedPackageId) ?? null;
 
-  const handleSelectPackage = useCallback((pkg: Package) => {
-    setSelectedPackageId(pkg.id);
-  }, []);
-
-  const handleBack = useCallback(() => {
-    setSelectedPackageId(null);
-  }, []);
-
   // --- Detail view ---
   if (selectedPackageId && selectedPkg) {
     return (
@@ -126,7 +139,9 @@ function CatalogPackagesTab({
         versionsLoading={versionsLoading}
         repositoryKey={repositoryKey}
         repositoryFormat={repositoryFormat}
-        onBack={handleBack}
+        backHref={hrefWith({ package: null, package_tab: null })}
+        tab={packageTab}
+        onTabChange={(t) => router.replace(hrefWith({ package_tab: t }), { scroll: false })}
       />
     );
   }
@@ -139,16 +154,15 @@ function CatalogPackagesTab({
       accessor: (p) => p.name,
       sortable: true,
       cell: (p) => (
-        <button
+        <Link
+          href={packageHref(p)}
+          scroll={false}
           className="flex items-center gap-2 text-sm font-medium text-primary hover:underline"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleSelectPackage(p);
-          }}
+          onClick={(e) => e.stopPropagation()}
         >
           <PackageIcon className="size-4 text-muted-foreground" />
           {p.name}
-        </button>
+        </Link>
       ),
     },
     {
@@ -231,7 +245,7 @@ function CatalogPackagesTab({
         loading={packagesLoading}
         emptyMessage="No packages in this repository yet."
         rowKey={(p) => p.id}
-        onRowClick={handleSelectPackage}
+        onRowClick={(p) => router.push(packageHref(p), { scroll: false })}
       />
     </div>
   );
@@ -245,14 +259,18 @@ function PackageDetailView({
   versionsLoading,
   repositoryKey,
   repositoryFormat,
-  onBack,
+  backHref,
+  tab,
+  onTabChange,
 }: {
   pkg: Package;
   versions: PackageVersion[];
   versionsLoading: boolean;
   repositoryKey: string;
   repositoryFormat: string;
-  onBack: () => void;
+  backHref: string;
+  tab: string;
+  onTabChange: (tab: string) => void;
 }) {
   const [selectedFile, setSelectedFile] = useState<TreeNode | null>(null);
   const installLocation = { host: currentRegistryHost(), repoKey: repositoryKey };
@@ -272,9 +290,11 @@ function PackageDetailView({
     <div className="space-y-6">
       {/* Back button + header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
-          <ArrowLeft className="size-4" />
-          Back
+        <Button variant="ghost" size="sm" asChild className="gap-1">
+          <Link href={backHref} scroll={false}>
+            <ArrowLeft className="size-4" />
+            Back
+          </Link>
         </Button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -289,6 +309,13 @@ function PackageDetailView({
             </p>
           )}
         </div>
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            href={`/packages/${encodeURIComponent(pkg.id)}?repository_key=${encodeURIComponent(repositoryKey)}`}
+          >
+            Open package page
+          </Link>
+        </Button>
       </div>
 
       {pkg.description && (
@@ -296,7 +323,7 @@ function PackageDetailView({
       )}
 
       {/* Sub-tabs */}
-      <Tabs defaultValue="overview">
+      <Tabs value={tab} onValueChange={onTabChange}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="versions">

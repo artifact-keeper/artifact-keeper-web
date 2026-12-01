@@ -49,10 +49,11 @@ const h = vi.hoisted(() => ({
   // What the upstream-mode query (#1094) returns, and its `enabled` flag.
   upstreamMode: undefined as Record<string, unknown> | null | undefined,
   upstreamModeEnabled: undefined as boolean | undefined,
+  replace: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: h.replace }),
   useSearchParams: () => h.searchParams,
 }));
 
@@ -397,6 +398,14 @@ describe("RepoDetailContent tab strip", () => {
       tabsWithoutIcon,
       `every tab should render a leading icon, but these did not: ${tabsWithoutIcon.join(", ")}`,
     ).toEqual([]);
+  });
+
+  it("writes the chosen tab to the URL, keeping the other params (#1262)", async () => {
+    h.searchParams = new URLSearchParams("selected=demo");
+    render(<RepoDetailContent repoKey="demo" />);
+    await userEvent.click(screen.getByRole("tab", { name: /packages/i }));
+    expect(h.replace).toHaveBeenCalledWith("?selected=demo&tab=packages", { scroll: false });
+    h.searchParams = new URLSearchParams();
   });
 });
 

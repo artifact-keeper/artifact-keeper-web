@@ -590,6 +590,25 @@ describe("RepositoriesContent", () => {
     window.history.replaceState = originalReplaceState;
   });
 
+  it("drops the open package when switching repository (#1262)", () => {
+    mockUseIsMobile.mockReturnValue(false);
+    window.history.pushState(null, "", "/repositories?tab=packages&package=p1&package_tab=files");
+    const originalReplaceState = window.history.replaceState;
+    const replaceState = vi.fn();
+    window.history.replaceState = replaceState;
+
+    render(<RepositoriesContent />);
+    fireEvent.click(screen.getAllByTestId("repo-list-item")[1]);
+
+    expect(replaceState).toHaveBeenCalledWith(
+      null,
+      "",
+      "http://localhost:3000/repositories?tab=packages&selected=npm-local",
+    );
+    window.history.replaceState = originalReplaceState;
+    window.history.pushState(null, "", "/");
+  });
+
   // ---- Dialogs ----
 
   it("renders the RepoDialogs component", () => {

@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 
 // The Packages tab drills down in place, so the repository being browsed is
 // the virtual-repo context for the detail lookup: a package listed under a
@@ -54,6 +54,23 @@ vi.mock("./mcp-server-gallery", () => ({
   ),
 }));
 
+// The open package and its sub-tab are read from the URL (#1262); tests set
+// `searchParams` to what a link, a reload or the browser's Back would leave.
+let searchParams = new URLSearchParams();
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => "/repositories",
+  useSearchParams: () => searchParams,
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, className, onClick }: React.ComponentProps<"a">) => (
+    <a href={href} className={className} onClick={onClick}>
+      {children}
+    </a>
+  ),
+}));
+
 const queryKeys: unknown[][] = [];
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
@@ -73,17 +90,13 @@ describe("PackagesTabContent virtual-repo context", () => {
     cleanup();
     queryKeys.length = 0;
     vi.clearAllMocks();
+    searchParams = new URLSearchParams("package=pkg-1");
   });
 
   it("passes the browsed repository key to the package detail lookup", () => {
     render(
       <PackagesTabContent repositoryKey="npm-virtual" repositoryFormat="npm" />,
     );
-
-    // No package selected yet: only the listing has been fetched.
-    expect(mockGet).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getAllByRole("button", { name: "lodash" })[0]);
 
     expect(mockGet).toHaveBeenCalledWith("pkg-1", {
       repository_key: "npm-virtual",
@@ -100,10 +113,74 @@ describe("PackagesTabContent virtual-repo context", () => {
     const { container } = render(
       <PackagesTabContent repositoryKey="npm-virtual" repositoryFormat="npm" />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "lodash" })[0]);
     expect(screen.getByText("Utility [U+202E]gnp.exe [U+200B]note")).toHaveAttribute("data-sanitized", "true");
     expect(container.textContent).not.toMatch(/[\u202e\u200b]/);
     listed = PACKAGE;
+  });
+});
+
+describe("PackagesTabContent deep links (#1262)", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+  const renderTab = (query: string) => {
+    searchParams = new URLSearchParams(query);
+    return render(<PackagesTabContent repositoryKey="npm-virtual" repositoryFormat="npm" />);
+  };
+
+  it("links each package, keeping the other query params", () => {
+    renderTab("selected=npm-virtual&tab=artifacts");
+    const href = "/repositories?selected=npm-virtual&tab=packages&package=pkg-1";
+    const link = screen.getByRole("link", { name: "lodash" });
+    expect(link).toHaveAttribute("href", href);
+
+    fireEvent.click(link.closest("tr")!);
+    expect(router.push).toHaveBeenCalledWith(href, { scroll: false });
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it("opens the package in the URL, and returns to the list when it is gone", () => {
+    const { rerender } = renderTab("selected=npm-virtual&tab=packages&package=pkg-1&package_tab=files");
+    expect(screen.getByRole("heading", { name: "lodash" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /back/i })).toHaveAttribute(
+      "href",
+      "/repositories?selected=npm-virtual&tab=packages",
+    );
+    expect(screen.getByRole("link", { name: "Open package page" })).toHaveAttribute(
+      "href",
+      "/packages/pkg-1?repository_key=npm-virtual",
+    );
+
+    // Browser Back to the list entry.
+    searchParams = new URLSearchParams("selected=npm-virtual&tab=packages");
+    rerender(<PackagesTabContent repositoryKey="npm-virtual" repositoryFormat="npm" />);
+    expect(screen.queryByRole("heading", { name: "lodash" })).toBeNull();
+    expect(screen.getByRole("link", { name: "lodash" })).toBeInTheDocument();
+  });
+
+  it("shows the list for a package that does not exist", () => {
+    renderTab("package=missing");
+    expect(mockGet).toHaveBeenCalledWith("missing", { repository_key: "npm-virtual" });
+    expect(screen.queryByRole("heading", { name: "lodash" })).toBeNull();
+    expect(screen.getByRole("link", { name: "lodash" })).toBeInTheDocument();
+  });
+
+  it("selects the sub-tab from the URL and writes it back", () => {
+    renderTab("package=pkg-1&package_tab=metadata");
+    const tabs = within(screen.getByRole("tablist"));
+    expect(tabs.getByRole("tab", { name: /metadata/i })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.mouseDown(tabs.getByRole("tab", { name: /versions/i }));
+    expect(router.replace).toHaveBeenCalledWith(
+      "/repositories?package=pkg-1&package_tab=versions",
+      { scroll: false },
+    );
+  });
+
+  it("falls back to Overview for an unknown sub-tab", () => {
+    renderTab("package=pkg-1&package_tab=bogus");
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
   });
 });
 
