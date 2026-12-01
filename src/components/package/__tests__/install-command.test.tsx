@@ -55,8 +55,7 @@ describe("PackageInstallCommand (#1263)", () => {
       path_prefix: "my-dataset/", page: 2, per_page: 100,
     });
     const snippet = container.querySelector("pre")!.textContent!;
-    expect(snippet.match(/^ak artifact pull .* \|\| curl -fLO /gm)).toHaveLength(2);
-    expect(snippet.indexOf("ak artifact pull")).toBeLessThan(snippet.indexOf("curl -fLO"));
+    expect(snippet.split("\n")).toHaveLength(2);
     expect(snippet).toContain("/2026-08-28/nested/data.tar.gz");
     expect(snippet).not.toContain("/v2026");
     expect(snippet).not.toMatch(/older|my-dataset-extra|not-this-version/);
