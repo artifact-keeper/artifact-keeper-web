@@ -2,13 +2,11 @@
 
 import { useDocumentTitle } from "@/hooks/use-document-title";
 
-import { Suspense, useState, useCallback } from "react";
+import { Suspense } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Copy,
-  Check,
   ArrowLeft,
   Package,
   ExternalLink,
@@ -36,7 +34,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { packagesApi } from "@/lib/api/packages";
-import { getInstallCommand, currentRegistryHost } from "@/lib/package-utils";
+import { PackageInstallCommand } from "@/components/package/install-command";
 import { formatPackageDownloads, formatVersionLabel } from "@/lib/package-display";
 import {
   formatBytes as formatBytesUtil,
@@ -55,64 +53,6 @@ import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 function formatBytes(bytes: number | undefined): string {
   if (!bytes) return "--";
   return formatBytesUtil(bytes);
-}
-
-// ---- Install Command Block ----
-
-function InstallCommandBlock({
-  command,
-}: {
-  command: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(command);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [command]);
-
-  return (
-    <div className="relative">
-      <pre className="rounded-lg bg-muted p-3 pr-10 text-xs font-mono overflow-x-auto">
-        {command}
-      </pre>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={handleCopy}
-        className="absolute top-2 right-2"
-      >
-        {copied ? (
-          <Check className="size-3 text-green-500" />
-        ) : (
-          <Copy className="size-3" />
-        )}
-      </Button>
-    </div>
-  );
-}
-
-// ---- Version Install Copy Button ----
-
-function VersionCopyButton({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(command);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [command]);
-
-  return (
-    <Button variant="ghost" size="icon-xs" onClick={handleCopy}>
-      {copied ? (
-        <Check className="size-3 text-green-500" />
-      ) : (
-        <Copy className="size-3" />
-      )}
-    </Button>
-  );
 }
 
 // ---- Metadata Item ----
@@ -209,13 +149,6 @@ function PackageDetailContent() {
   // it gets its own detail body (artifact-keeper#5253).
   if (isMcpFormat(pkg.format)) return <McpServerDetail pkg={pkg} />;
 
-  const installLocation = { host: currentRegistryHost(), repoKey: pkg.repository_key };
-  const installCmd = getInstallCommand(
-    pkg.name,
-    pkg.version,
-    pkg.format,
-    installLocation
-  );
   // Hidden when the backend has no observed count (#1085).
   const downloads = formatPackageDownloads(pkg.download_count);
   const license = (pkg.metadata as Record<string, unknown> | undefined)
@@ -315,7 +248,12 @@ function PackageDetailContent() {
           {/* Install command */}
           <div>
             <h3 className="text-sm font-medium mb-2">Install</h3>
-            <InstallCommandBlock command={installCmd} />
+            <PackageInstallCommand
+              packageName={pkg.name}
+              version={pkg.version}
+              format={pkg.format}
+              repositoryKey={pkg.repository_key}
+            />
           </div>
 
           {/* Metadata grid */}
@@ -392,17 +330,10 @@ function PackageDetailContent() {
                   <TableHead className="text-right">Downloads</TableHead>
                   <TableHead>Published</TableHead>
                   <TableHead>Install Command</TableHead>
-                  <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sortedVersions.map((v: PackageVersion) => {
-                  const versionInstallCmd = getInstallCommand(
-                    pkg.name,
-                    v.version,
-                    pkg.format,
-                    installLocation
-                  );
                   return (
                     <TableRow key={v.version}>
                       <TableCell>
@@ -420,12 +351,12 @@ function PackageDetailContent() {
                         {formatDate(v.created_at)}
                       </TableCell>
                       <TableCell>
-                        <code className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded max-w-[200px] truncate block">
-                          {versionInstallCmd}
-                        </code>
-                      </TableCell>
-                      <TableCell>
-                        <VersionCopyButton command={versionInstallCmd} />
+                        <PackageInstallCommand
+                          packageName={pkg.name}
+                          version={v.version}
+                          format={pkg.format}
+                          repositoryKey={pkg.repository_key}
+                        />
                       </TableCell>
                     </TableRow>
                   );

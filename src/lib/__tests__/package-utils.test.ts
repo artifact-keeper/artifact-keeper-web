@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getInstallCommand, FORMAT_OPTIONS } from "../package-utils";
+import { getInstallCommand, getPackageDownloadCommand, FORMAT_OPTIONS } from "../package-utils";
 
 const pkg = "my-package";
 const ver = "1.2.3";
@@ -68,7 +68,6 @@ const FORMAT_EXPECTATIONS: [string, string, "exact" | "contains"][] = [
   ["cran", 'install.packages("my-package")', "exact"],
   // IDE extensions
   ["vscode", "code --install-extension my-package@1.2.3", "exact"],
-  ["jetbrains", "Download my-package v1.2.3", "exact"],
   // AI agent plugins (artifact-keeper#5251)
   ["agentplugins", "ak agent plugins install my-package --repo <repo> --harness claude --version 1.2.3", "exact"],
   // Windows
@@ -84,10 +83,7 @@ const FORMAT_EXPECTATIONS: [string, string, "exact" | "contains"][] = [
   // Legacy/Other
   ["bower", "bower install my-package#1.2.3", "exact"],
   ["gitlfs", "git lfs pull my-package", "exact"],
-  ["mlmodel", "Download my-package v1.2.3", "exact"],
   ["opkg", "opkg install my-package", "exact"],
-  ["p2", "Download my-package v1.2.3", "exact"],
-  ["protobuf", "Download my-package v1.2.3", "exact"],
 ];
 
 describe("getInstallCommand", () => {
@@ -103,11 +99,10 @@ describe("getInstallCommand", () => {
     }
   );
 
-  it("returns a generic download instruction for unknown formats", () => {
-    expect(getInstallCommand(pkg, ver, "unknown-format")).toBe(
-      "Download my-package v1.2.3"
-    );
-  });
+  it.each(["generic", "github", "mise", "aqua", "jetbrains", "mlmodel", "p2", "protobuf", "unknown-format"])(
+    "%s needs real artifact paths instead of a copyable placeholder",
+    (format) => expect(getInstallCommand(pkg, ver, format)).toBeNull(),
+  );
 
   it("uses 'latest' when version is undefined", () => {
     expect(getInstallCommand(pkg, undefined, "npm")).toBe(
@@ -175,7 +170,7 @@ describe("getInstallCommand", () => {
     it("huggingface points hf at this repository through HF_ENDPOINT", () => {
       // artifact-keeper#5290: without HF_ENDPOINT the command downloads from
       // huggingface.co and bypasses the registry.
-      const [command, note] = getInstallCommand(pkg, ver, "huggingface", location).split("\n");
+      const [command, note] = getInstallCommand(pkg, ver, "huggingface", location)!.split("\n");
       expect(command).toBe(
         "HF_ENDPOINT=https://registry.example.com/huggingface/images hf download my-package --revision 1.2.3"
       );
@@ -208,6 +203,34 @@ describe("getInstallCommand", () => {
     expect(result).toContain('terraform {');
     expect(result).toContain(`version = "${ver}"`);
   });
+});
+
+describe("getPackageDownloadCommand", () => {
+  it("downloads every file from this instance without inventing a version prefix or flattening folders", () => {
+    expect(getPackageDownloadCommand("http://localhost:3000", "my-generic", [
+      "my-dataset/2026-08-28/data.tar.gz",
+      "my-dataset/2026-08-28/nested/data.tar.gz",
+    ])).toBe(
+      'curl -fL --create-dirs -H "Authorization: Bearer $AK_TOKEN" -o \'my-dataset/2026-08-28/data.tar.gz\' \'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz\'\n' +
+      'curl -fL --create-dirs -H "Authorization: Bearer $AK_TOKEN" -o \'my-dataset/2026-08-28/nested/data.tar.gz\' \'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/nested/data.tar.gz\'',
+    );
+  });
+
+  it("encodes URLs, quotes literal shell arguments and keeps an active-instance proxy prefix", () => {
+    const command = getPackageDownloadCommand(
+      "https://registry.example/api/v1/instances/remote/proxy/",
+      "my repo",
+      ["dataset/1.0/a '$HOME;$(whoami)#?.zip"],
+    );
+    expect(command).toContain("-o 'dataset/1.0/a '\\''$HOME;$(whoami)#?.zip'");
+    expect(command).toContain("/proxy/api/v1/repositories/my%20repo/download/dataset/1.0/a%20");
+    expect(command).toContain("%24HOME%3B%24(whoami)%23%3F.zip");
+  });
+
+  it.each(["/etc/passwd", "../escape", "dataset/../escape", "dataset/./file", "dataset//file"])(
+    "refuses unsafe output path %s",
+    (path) => expect(() => getPackageDownloadCommand("https://registry.example", "repo", [path])).toThrow("Unsafe artifact path"),
+  );
 });
 
 // Maven package names are stored colon-joined as `groupId:artifactId`
