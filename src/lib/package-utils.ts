@@ -174,15 +174,26 @@ export function getInstallCommand(
   }
 }
 
+function getSafeArtifactPathSegments(path: string): string[] {
+  const segments = path.split("/");
+  if (segments.some((part) => !part || part === "." || part === "..") || /[\\\x00-\x1f\x7f]/.test(path)) {
+    throw new Error("Unsafe artifact path");
+  }
+  return segments;
+}
+
+export function getPackagePullCommand(repoKey: string, path: string): string {
+  getSafeArtifactPathSegments(path);
+  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+  return `ak artifact pull ${quote(repoKey)} ${quote(path)}`;
+}
+
 export function getPackageDownloadCommand(
   baseUrl: string,
   repoKey: string,
   path: string,
 ): string {
-  const segments = path.split("/");
-  if (segments.some((part) => !part || part === "." || part === "..") || /[\\\x00-\x1f\x7f]/.test(path)) {
-    throw new Error("Unsafe artifact path");
-  }
+  const segments = getSafeArtifactPathSegments(path);
   const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
   return `curl -fLO -H "Authorization: Bearer $AK_TOKEN" '${url.replaceAll("'", "%27")}'`;
 }

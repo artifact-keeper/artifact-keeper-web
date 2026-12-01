@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getInstallCommand, getPackageDownloadCommand, FORMAT_OPTIONS } from "../package-utils";
+import { getInstallCommand, getPackageDownloadCommand, getPackagePullCommand, FORMAT_OPTIONS } from "../package-utils";
 
 const pkg = "my-package";
 const ver = "1.2.3";
@@ -225,6 +225,21 @@ describe("getPackageDownloadCommand", () => {
     "refuses unsafe output path %s",
     (path) => expect(() => getPackageDownloadCommand("https://registry.example", "repo", path)).toThrow("Unsafe artifact path"),
   );
+});
+
+describe("getPackagePullCommand", () => {
+  it("quotes the repository and artifact path as shell arguments", () => {
+    expect(getPackagePullCommand("my-generic", "my-dataset/2026-08-28/data.tar.gz")).toBe(
+      "ak artifact pull 'my-generic' 'my-dataset/2026-08-28/data.tar.gz'",
+    );
+    expect(getPackagePullCommand("my repo", "dataset/O'Brien; echo ignored")).toBe(
+      String.raw`ak artifact pull 'my repo' 'dataset/O'\''Brien; echo ignored'`,
+    );
+  });
+
+  it("refuses unsafe artifact paths", () => {
+    expect(() => getPackagePullCommand("repo", "../escape")).toThrow("Unsafe artifact path");
+  });
 });
 
 // Maven package names are stored colon-joined as `groupId:artifactId`

@@ -4,7 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { CopyButton } from "@/components/common/copy-button";
 import { artifactsApi } from "@/lib/api/artifacts";
 import { packageFilesRootPath } from "@/lib/package-files";
-import { currentRegistryHost, getInstallCommand, getPackageDownloadCommand } from "@/lib/package-utils";
+import {
+  currentRegistryHost,
+  getInstallCommand,
+  getPackageDownloadCommand,
+  getPackagePullCommand,
+} from "@/lib/package-utils";
 import { getActiveInstanceBaseUrl } from "@/lib/sdk-client";
 
 export function PackageInstallCommand({
@@ -42,10 +47,19 @@ export function PackageInstallCommand({
       }
       return files;
     },
-    select: (files) => version && files.filter((file) =>
-      file.path.startsWith(`${root}/`) &&
-      (file.version ? file.version === version : file.path.startsWith(`${root}/${version}/`)),
-    ).map((file) => getPackageDownloadCommand(baseUrl, repositoryKey, file.path)).join("\n"),
+    select: (files) => {
+      const paths = version ? files.filter((file) =>
+        file.path.startsWith(`${root}/`) &&
+        (file.version ? file.version === version : file.path.startsWith(`${root}/${version}/`)),
+      ).map((file) => file.path) : [];
+      if (paths.length === 0) return "";
+      return [
+        "# Try ak first; fall back to curl if it is unavailable or fails (requires AK_TOKEN):",
+        ...paths.map((path) =>
+          `${getPackagePullCommand(repositoryKey, path)} || ${getPackageDownloadCommand(baseUrl, repositoryKey, path)}`,
+        ),
+      ].join("\n");
+    },
   });
   const command = nativeCommand ?? downloadCommand;
 
@@ -74,7 +88,7 @@ export function PackageInstallCommand({
       </div>
       {nativeCommand === null && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Set AK_TOKEN to an API token with read access.
+          Authenticate the ak CLI to this instance; the curl fallback needs AK_TOKEN.
         </p>
       )}
     </div>
