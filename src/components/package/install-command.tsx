@@ -29,9 +29,8 @@ export function PackageInstallCommand({
     getActiveInstanceBaseUrl() || window.location.origin, window.location.origin,
   ).href;
   const { data: downloadCommand, isLoading, error } = useQuery({
-    queryKey: ["package-download-files", baseUrl, repositoryKey, root],
+    queryKey: ["artifacts", repositoryKey, "package-download-files", baseUrl, root],
     enabled: nativeCommand === null && !!root && !!version && !!baseUrl,
-    staleTime: 60_000,
     queryFn: async () => {
       const files: { path: string; version?: string }[] = [];
       for (let page = 1; ; page++) {

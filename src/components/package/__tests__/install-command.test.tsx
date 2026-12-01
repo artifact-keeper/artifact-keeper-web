@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PackageInstallCommand } from "../install-command";
 
@@ -70,6 +70,19 @@ describe("PackageInstallCommand (#1263)", () => {
     renderCommands(<PackageInstallCommand {...props} packageName="lodash" version="4.17.21" format="npm" />);
     expect(screen.getByText("npm install lodash@4.17.21")).toBeInTheDocument();
     expect(mocks.list).not.toHaveBeenCalled();
+  });
+
+  it("drops a removed file when its repository's artifacts are invalidated", async () => {
+    mocks.list.mockResolvedValueOnce({
+      items: [{ path: "my-dataset/2026-08-28/data.tar.gz" }],
+      pagination: { total_pages: 1 },
+    }).mockResolvedValueOnce({ items: [], pagination: { total_pages: 0 } });
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><PackageInstallCommand {...props} /></QueryClientProvider>);
+    await screen.findByRole("button", { name: "Copy install command" });
+    await act(() => client.invalidateQueries({ queryKey: ["artifacts", props.repositoryKey] }));
+    await screen.findByText("No files found for this version.");
+    expect(screen.queryByRole("button", { name: "Copy install command" })).not.toBeInTheDocument();
   });
 
   it("uses the API origin and active-instance proxy for the copied URL", async () => {
