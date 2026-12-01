@@ -47,7 +47,7 @@ describe("PackageInstallCommand (#1263)", () => {
     });
     const { container } = renderCommands(<>
       <PackageInstallCommand {...props} />
-      <PackageInstallCommand {...props} version="older" compact />
+      <PackageInstallCommand {...props} version="older" display="copy" />
     </>);
     expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading download commands");
     const buttons = await screen.findAllByRole("button", { name: "Copy install command" });
@@ -99,7 +99,7 @@ describe("PackageInstallCommand (#1263)", () => {
     mocks.list.mockResolvedValue({ items: [], pagination: { total_pages: 0 } });
     renderCommands(<>
       <PackageInstallCommand {...props} />
-      <PackageInstallCommand {...props} version={undefined} compact />
+      <PackageInstallCommand {...props} version={undefined} display="copy" />
     </>);
     await waitFor(() => expect(screen.getAllByText("No files found for this version.")).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "Copy install command" })).not.toBeInTheDocument();

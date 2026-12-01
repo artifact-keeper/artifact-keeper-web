@@ -392,7 +392,7 @@ function PackageDetailView({
                         version={v.version}
                         format={repositoryFormat}
                         repositoryKey={repositoryKey}
-                        compact
+                        display="copy"
                       />
                     </TableCell>
                   </TableRow>

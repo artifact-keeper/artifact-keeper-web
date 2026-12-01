@@ -356,6 +356,7 @@ function PackageDetailContent() {
                           version={v.version}
                           format={pkg.format}
                           repositoryKey={pkg.repository_key}
+                          display="inline"
                         />
                       </TableCell>
                     </TableRow>

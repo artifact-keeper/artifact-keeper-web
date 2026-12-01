@@ -206,13 +206,9 @@ describe("getInstallCommand", () => {
 });
 
 describe("getPackageDownloadCommand", () => {
-  it("downloads every file from this instance without inventing a version prefix or flattening folders", () => {
-    expect(getPackageDownloadCommand("http://localhost:3000", "my-generic", [
-      "my-dataset/2026-08-28/data.tar.gz",
-      "my-dataset/2026-08-28/nested/data.tar.gz",
-    ])).toBe(
-      'curl -fL --create-dirs -H "Authorization: Bearer $AK_TOKEN" -o \'my-dataset/2026-08-28/data.tar.gz\' \'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz\'\n' +
-      'curl -fL --create-dirs -H "Authorization: Bearer $AK_TOKEN" -o \'my-dataset/2026-08-28/nested/data.tar.gz\' \'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/nested/data.tar.gz\'',
+  it("downloads the actual version path from this instance without overwriting local files", () => {
+    expect(getPackageDownloadCommand("http://localhost:3000", "my-generic", "my-dataset/2026-08-28/data.tar.gz")).toBe(
+      `curl -fLO --no-clobber -H "Authorization: Bearer $AK_TOKEN" 'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz'`,
     );
   });
 
@@ -220,16 +216,14 @@ describe("getPackageDownloadCommand", () => {
     const command = getPackageDownloadCommand(
       "https://registry.example/api/v1/instances/remote/proxy/",
       "my repo",
-      ["dataset/1.0/a '$HOME;$(whoami)#?.zip"],
+      "dataset/1.0/O'Brien $5 (#3)?.zip",
     );
-    expect(command).toContain("-o 'dataset/1.0/a '\\''$HOME;$(whoami)#?.zip'");
-    expect(command).toContain("/proxy/api/v1/repositories/my%20repo/download/dataset/1.0/a%20");
-    expect(command).toContain("%24HOME%3B%24(whoami)%23%3F.zip");
+    expect(command).toContain("'https://registry.example/api/v1/instances/remote/proxy/api/v1/repositories/my%20repo/download/dataset/1.0/O%27Brien%20%245%20(%233)%3F.zip'");
   });
 
   it.each(["/etc/passwd", "../escape", "dataset/../escape", "dataset/./file", "dataset//file"])(
     "refuses unsafe output path %s",
-    (path) => expect(() => getPackageDownloadCommand("https://registry.example", "repo", [path])).toThrow("Unsafe artifact path"),
+    (path) => expect(() => getPackageDownloadCommand("https://registry.example", "repo", path)).toThrow("Unsafe artifact path"),
   );
 });
 

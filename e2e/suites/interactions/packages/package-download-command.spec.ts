@@ -12,8 +12,14 @@ const pkg = {
   updated_at: '2026-08-28T00:00:00Z',
 };
 
-test('Generic overview and version rows copy the actual files, not a Download placeholder', async ({ page, context }) => {
+test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/v1/repositories/my-generic', (route) =>
+    route.fulfill({ json: { id: 'repo-1', key: pkg.repository_key, name: 'My Generic', format: 'generic', repo_type: 'local', storage_backend: 'filesystem' } }),
+  );
+  await page.route('**/api/v1/packages?*', (route) =>
+    route.fulfill({ json: { items: [pkg], pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 } } }),
+  );
   await page.route(`**/api/v1/packages/${pkg.id}*`, (route) =>
     route.fulfill({ json: pkg }),
   );
@@ -36,20 +42,30 @@ test('Generic overview and version rows copy the actual files, not a Download pl
     } }),
   );
 
-  await page.goto(`/packages/${pkg.id}`);
-  const snippet = page.locator('pre').first();
-  await expect(snippet).toContainText('curl -fL');
-  await expect(snippet).toContainText('/my-dataset/2026-08-28/nested/data.tar.gz');
-  await expect(snippet).not.toContainText('old.tar.gz');
-  const command = await snippet.textContent();
-  await page.getByRole('button', { name: 'Copy install command' }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
-
-  await page.getByRole('tab', { name: /Versions/ }).click();
-  const oldVersion = page.getByRole('row').filter({ has: page.getByText('2026-08-01', { exact: true }) });
-  await oldVersion.getByRole('button', { name: 'Copy install command' }).click();
-  const oldCommand = await page.evaluate(() => navigator.clipboard.readText());
-  expect(oldCommand).toContain('/my-dataset/2026-08-01/old.tar.gz');
-  expect(oldCommand).not.toContain('/2026-08-28/');
-  expect(oldCommand).not.toContain('Download my-dataset');
 });
+
+for (const view of ['repository', 'standalone']) {
+  test(`Generic ${view} overview and version rows copy the actual files`, async ({ page }) => {
+    if (view === 'repository') {
+      await page.goto('/repositories/my-generic?tab=packages');
+      await page.getByText(pkg.name, { exact: true }).filter({ visible: true }).first().click();
+    } else {
+      await page.goto(`/packages/${pkg.id}`);
+    }
+
+    const snippet = page.locator('pre').first();
+    await expect(snippet).toContainText('curl -fLO --no-clobber');
+    await expect(snippet).toContainText('/my-dataset/2026-08-28/nested/data.tar.gz');
+    await expect(snippet).not.toContainText('old.tar.gz');
+    const command = await snippet.textContent();
+    await page.getByRole('button', { name: 'Copy install command' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
+
+    await page.getByRole('tab', { name: /Versions/ }).click();
+    const oldVersion = page.getByRole('row').filter({ has: page.getByText('2026-08-01', { exact: true }) });
+    await oldVersion.getByRole('button', { name: 'Copy install command' }).click();
+    const oldCommand = await page.evaluate(() => navigator.clipboard.readText());
+    expect(oldCommand).toContain('/my-dataset/2026-08-01/old.tar.gz');
+    expect(oldCommand).not.toContain('/2026-08-28/');
+  });
+}

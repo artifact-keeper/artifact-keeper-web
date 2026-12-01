@@ -177,18 +177,15 @@ export function getInstallCommand(
 export function getPackageDownloadCommand(
   baseUrl: string,
   repoKey: string,
-  paths: string[],
+  path: string,
 ): string {
-  const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
-  return paths.map((path) => {
-    const segments = path.split("/");
-    if (segments.some((part) => !part || part === "." || part === "..") || /[\\\x00-\x1f\x7f]/.test(path)) {
-      throw new Error("Unsafe artifact path");
-    }
-    const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
-    // Keep directories so two files with the same basename do not overwrite each other.
-    return `curl -fL --create-dirs -H "Authorization: Bearer $AK_TOKEN" -o ${quote(path)} ${quote(url)}`;
-  }).join("\n");
+  const segments = path.split("/");
+  if (segments.some((part) => !part || part === "." || part === "..") || /[\\\x00-\x1f\x7f]/.test(path)) {
+    throw new Error("Unsafe artifact path");
+  }
+  const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
+  // -O saves only the filename; --no-clobber keeps both files when names repeat.
+  return `curl -fLO --no-clobber -H "Authorization: Bearer $AK_TOKEN" '${url.replaceAll("'", "%27")}'`;
 }
 
 export const FORMAT_OPTIONS: string[] = [
