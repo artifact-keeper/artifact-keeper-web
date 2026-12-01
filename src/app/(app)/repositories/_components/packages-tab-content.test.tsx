@@ -149,7 +149,7 @@ describe("PackagesTabContent deep links (#1262)", () => {
     );
     expect(screen.getByRole("link", { name: "Open package page" })).toHaveAttribute(
       "href",
-      "/packages/pkg-1?repository_key=npm-virtual",
+      "/packages/pkg-1?repository_key=npm-virtual&package_tab=files",
     );
 
     // Browser Back to the list entry.
@@ -170,6 +170,11 @@ describe("PackagesTabContent deep links (#1262)", () => {
     renderTab("package=pkg-1&package_tab=metadata");
     const tabs = within(screen.getByRole("tablist"));
     expect(tabs.getByRole("tab", { name: /metadata/i })).toHaveAttribute("aria-selected", "true");
+    // The standalone page has no Metadata tab, so it opens on Overview.
+    expect(screen.getByRole("link", { name: "Open package page" })).toHaveAttribute(
+      "href",
+      "/packages/pkg-1?repository_key=npm-virtual",
+    );
 
     fireEvent.mouseDown(tabs.getByRole("tab", { name: /versions/i }));
     expect(router.replace).toHaveBeenCalledWith(

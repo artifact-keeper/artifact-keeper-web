@@ -311,7 +311,10 @@ function PackageDetailView({
         </div>
         <Button variant="outline" size="sm" asChild>
           <Link
-            href={`/packages/${encodeURIComponent(pkg.id)}?repository_key=${encodeURIComponent(repositoryKey)}`}
+            href={`/packages/${encodeURIComponent(pkg.id)}?repository_key=${encodeURIComponent(repositoryKey)}${
+              // The standalone page has only these sub-tabs besides Overview.
+              tab === "versions" || tab === "files" ? `&package_tab=${tab}` : ""
+            }`}
           >
             Open package page
           </Link>

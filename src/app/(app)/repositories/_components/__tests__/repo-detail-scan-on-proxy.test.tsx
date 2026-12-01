@@ -31,7 +31,7 @@ beforeAll(() => {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams("tab=security"),
 }));
 
 // Mutable per-test state driving the react-query mock.
@@ -134,16 +134,13 @@ vi.mock("@/components/common/copy-button", () => ({ CopyButton: () => <div /> })
 import { RepoDetailContent } from "../repo-detail-content";
 
 /**
- * Render the detail view, open the Security tab and return the proxy switch.
- * Radix unmounts inactive tab content, and `?tab=` only accepts the two
- * format-driven primary tabs (`resolveInitialRepoTab`), so the tab is opened
- * by clicking it rather than by deep-link.
+ * Render the detail view on the Security tab (`?tab=security`, mocked above)
+ * and return the proxy switch.
  */
 async function proxySwitch(format: string, repoType = "remote") {
   repository.format = format;
   repository.repo_type = repoType;
   render(<RepoDetailContent repoKey="proxy" />);
-  await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
   return screen.getByRole("switch", { name: "Scan on Proxy" });
 }
 
