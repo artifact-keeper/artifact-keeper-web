@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { packagesApi } from "@/lib/api/packages";
-import { getInstallCommand, currentRegistryHost } from "@/lib/package-utils";
+import { PackageInstallCommand } from "@/components/package/install-command";
 import { formatPackageDownloads, formatVersionLabel } from "@/lib/package-display";
 import { formatBytes, formatDate } from "@/lib/utils";
 import type { Package, PackageVersion } from "@/types/packages";
@@ -33,7 +33,6 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
-import { CopyButton } from "@/components/common/copy-button";
 import { PackageFileTree } from "@/components/package/file-tree";
 import { repositoryRelativeTreePath } from "@/lib/package-files";
 import {
@@ -255,13 +254,6 @@ function PackageDetailView({
   onBack: () => void;
 }) {
   const [selectedFile, setSelectedFile] = useState<TreeNode | null>(null);
-  const installLocation = { host: currentRegistryHost(), repoKey: repositoryKey };
-  const installCmd = getInstallCommand(
-    pkg.name,
-    pkg.version,
-    repositoryFormat,
-    installLocation
-  );
   // Hidden when the backend has no observed count (#1085).
   const downloads = formatPackageDownloads(pkg.download_count);
   const license = (pkg.metadata as Record<string, unknown> | undefined)?.license as string | undefined;
@@ -321,14 +313,12 @@ function PackageDetailView({
           {/* Install command */}
           <div>
             <h4 className="text-sm font-medium mb-2">Install</h4>
-            <div className="relative">
-              <pre className="rounded-lg bg-muted p-3 text-xs font-mono overflow-x-auto pr-10">
-                {installCmd}
-              </pre>
-              <div className="absolute top-2 right-2">
-                <CopyButton value={installCmd} />
-              </div>
-            </div>
+            <PackageInstallCommand
+              packageName={pkg.name}
+              version={pkg.version}
+              format={repositoryFormat}
+              repositoryKey={repositoryKey}
+            />
           </div>
 
           {/* Metadata grid */}
@@ -397,14 +387,12 @@ function PackageDetailView({
                       {formatDate(v.created_at)}
                     </TableCell>
                     <TableCell>
-                      <CopyButton
-                        value={getInstallCommand(
-                          pkg.name,
-                          v.version,
-                          repositoryFormat,
-                          installLocation
-                        )}
-                        label="Copy install command"
+                      <PackageInstallCommand
+                        packageName={pkg.name}
+                        version={v.version}
+                        format={repositoryFormat}
+                        repositoryKey={repositoryKey}
+                        display="copy"
                       />
                     </TableCell>
                   </TableRow>
