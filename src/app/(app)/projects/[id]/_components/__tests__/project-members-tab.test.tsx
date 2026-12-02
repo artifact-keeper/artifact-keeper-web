@@ -2,12 +2,61 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: mockToast }));
 
-const mockMembers = vi.hoisted(() => ({ data: [] as unknown[], isLoading: false, isError: false, error: null }));
+const mockAddMember = vi.hoisted(() => vi.fn());
+const mockRemoveMember = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/projects")>()),
+  projectsApi: { addMember: mockAddMember, removeMember: mockRemoveMember },
+}));
+
+vi.mock("@/components/ui/select", async () => {
+  // Radix Select does not open in jsdom; a native <select> keeps the same contract.
+  const R = await import("react");
+  const Item = ({ children }: { value: string; disabled?: boolean; children?: React.ReactNode }) => <>{children}</>;
+  const Trigger: React.FC<{ id?: string; "aria-label"?: string; className?: string; children?: React.ReactNode }> = () => null;
+  const Pass = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+  function walk(node: React.ReactNode, out: { trigger?: Record<string, unknown>; items: React.ReactElement[] }) {
+    R.Children.forEach(node, (child) => {
+      if (!R.isValidElement(child)) return;
+      const el = child as React.ReactElement<Record<string, unknown>>;
+      if (el.type === Trigger) out.trigger = el.props;
+      else if (el.type === Item) out.items.push(el);
+      walk(el.props.children as React.ReactNode, out);
+    });
+  }
+  const Select = ({ value, onValueChange, children }: { value?: string; onValueChange?: (v: string) => void; children?: React.ReactNode }) => {
+    const out: { trigger?: Record<string, unknown>; items: React.ReactElement[] } = { items: [] };
+    walk(children, out);
+    return (
+      <select
+        id={out.trigger?.id as string | undefined}
+        aria-label={out.trigger?.["aria-label"] as string | undefined}
+        value={value ?? ""}
+        onChange={(e) => onValueChange?.(e.target.value)}
+      >
+        <option value="" />
+        {out.items.map((el) => {
+          const p = el.props as { value: string; disabled?: boolean; children?: React.ReactNode };
+          return (
+            <option key={p.value} value={p.value} disabled={p.disabled}>
+              {R.Children.toArray(p.children).join("")}
+            </option>
+          );
+        })}
+      </select>
+    );
+  };
+  return { Select, SelectTrigger: Trigger, SelectValue: () => null, SelectContent: Pass, SelectItem: Item };
+});
+
+const mockMembers = vi.hoisted(() => ({ data: [] as unknown[], isLoading: false, isError: false, error: null as unknown }));
 vi.mock("@/hooks/use-projects", () => ({
   useProjectMembers: () => mockMembers,
   projectMembersKey: (id: string) => ["projects", id, "members"],
@@ -17,17 +66,18 @@ const mockListUsersPage = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/admin", () => ({ adminApi: { listUsersPage: mockListUsersPage } }));
 const mockGroupsList = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/groups", () => ({ groupsApi: { list: mockGroupsList } }));
-vi.mock("@/lib/api/service-accounts", () => ({ serviceAccountsApi: { list: vi.fn().mockResolvedValue([]) } }));
+const mockSaList = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/service-accounts", () => ({ serviceAccountsApi: { list: mockSaList } }));
 
 import { ProjectMembersTab } from "../project-members-tab";
 
 const user = (n: number) => ({ id: `u${n}`, username: `user${n}`, display_name: undefined });
 
-function renderTab(isGlobalAdmin = true) {
+function renderTab(isGlobalAdmin = true, canManage = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ProjectMembersTab projectId="p1" canManage={true} isGlobalAdmin={isGlobalAdmin} />
+      <ProjectMembersTab projectId="p1" canManage={canManage} isGlobalAdmin={isGlobalAdmin} />
     </QueryClientProvider>,
   );
 }
@@ -35,6 +85,13 @@ function renderTab(isGlobalAdmin = true) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockMembers.data = [];
+  mockMembers.isLoading = false;
+  mockMembers.isError = false;
+  mockMembers.error = null;
+  mockSaList.mockResolvedValue([]);
+  mockListUsersPage.mockResolvedValue({ items: [], total: 0 });
+  mockAddMember.mockResolvedValue({});
+  mockRemoveMember.mockResolvedValue(undefined);
   mockGroupsList.mockResolvedValue({
     items: [],
     pagination: { page: 1, per_page: 100, total: 0, total_pages: 1 },
@@ -91,5 +148,120 @@ describe("ProjectMembersTab - directory (#988 review)", () => {
     await waitFor(() => expect(mockGroupsList).toHaveBeenCalled());
     expect(mockListUsersPage).not.toHaveBeenCalled();
     expect(screen.getByText("u1")).toBeInTheDocument();
+  });
+});
+
+describe("ProjectMembersTab - managing members", () => {
+  it("shows an empty state, and an error state when the list fails", async () => {
+    const { unmount } = renderTab();
+    expect(screen.getByText("No members")).toBeInTheDocument();
+    unmount();
+    mockMembers.isError = true;
+    mockMembers.error = new Error("nope");
+    renderTab();
+    expect(screen.getByText("Could not load members")).toBeInTheDocument();
+  });
+
+  it("shows read-only role badges and no controls to a non-manager", async () => {
+    mockMembers.data = [{ principal_type: "group", principal_id: "g1", actions: ["read", "write"] }];
+    renderTab(false, false);
+    expect(screen.getByText("Developer")).toBeInTheDocument();
+    expect(screen.getByText("Group")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add member" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+  });
+
+  it("adds a user picked from the directory with the chosen role", async () => {
+    mockListUsersPage.mockResolvedValue({
+      items: [{ id: "u7", username: "ana", display_name: "Ana" }],
+      total: 1,
+    });
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Add member" }));
+    const dialog = await screen.findByRole("dialog");
+    const add = within(dialog).getByRole("button", { name: "Add" });
+    expect(add).toBeDisabled();
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "Ana (ana)" })).toBeInTheDocument());
+    await userEvent.selectOptions(within(dialog).getByLabelText("User"), "u7");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Role"), "maintainer");
+    await userEvent.click(add);
+    await waitFor(() =>
+      expect(mockAddMember).toHaveBeenCalledWith("p1", {
+        principal_type: "user",
+        principal_id: "u7",
+        actions: ["read", "write", "delete"],
+      }),
+    );
+    expect(mockToast.success).toHaveBeenCalledWith("Member saved");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("adds a service account from the directory", async () => {
+    mockSaList.mockResolvedValue([{ id: "s1", username: "ci-bot", display_name: undefined }]);
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Add member" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "service_account");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "ci-bot" })).toBeInTheDocument());
+    await userEvent.selectOptions(within(dialog).getByLabelText("Service account"), "s1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(mockAddMember).toHaveBeenCalledWith("p1", expect.objectContaining({ principal_type: "service_account", principal_id: "s1", actions: ["read", "write"] })),
+    );
+  });
+
+  it("lets a non-admin add a user by id, and keeps the dialog open on failure", async () => {
+    mockAddMember.mockRejectedValue(new Error("denied"));
+    renderTab(false);
+    await userEvent.click(screen.getByRole("button", { name: "Add member" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Only global admins can browse users/)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("User"), "  u-raw  ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(mockAddMember).toHaveBeenCalledWith("p1", { principal_type: "user", principal_id: "u-raw", actions: ["read", "write"] }),
+    );
+    await waitFor(() => expect(mockToast.error).toHaveBeenCalled());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("changes a member's role in place, ignoring the custom entry", async () => {
+    mockMembers.data = [{ principal_type: "user", principal_id: "u1", actions: ["read"] }];
+    renderTab();
+    const role = screen.getByLabelText("Role for u1");
+    expect(role).toHaveValue("viewer");
+    await userEvent.selectOptions(role, "admin");
+    await waitFor(() =>
+      expect(mockAddMember).toHaveBeenCalledWith("p1", {
+        principal_type: "user",
+        principal_id: "u1",
+        actions: ["read", "write", "delete", "admin"],
+      }),
+    );
+  });
+
+  it("shows a custom action set as Custom and disables picking it", () => {
+    mockMembers.data = [{ principal_type: "user", principal_id: "u2", actions: ["write"] }];
+    renderTab();
+    expect(screen.getByLabelText("Role for u2")).toHaveValue("custom");
+    expect(screen.getByRole("option", { name: "Custom (write)" })).toBeDisabled();
+  });
+
+  it("removes a member after confirmation", async () => {
+    mockGroupsList.mockResolvedValue({
+      items: [{ id: "g1", name: "Ops" }],
+      pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 },
+    });
+    mockMembers.data = [{ principal_type: "group", principal_id: "g1", actions: ["read"] }];
+    renderTab();
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Ops" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(mockRemoveMember).toHaveBeenCalledWith("p1", { principal_type: "group", principal_id: "g1", actions: ["read"] }),
+    );
+    expect(mockToast.success).toHaveBeenCalledWith("Member removed");
   });
 });

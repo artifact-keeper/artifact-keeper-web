@@ -131,6 +131,61 @@ describe("projectsApi", () => {
   });
 });
 
+describe("projectsApi CRUD", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("get encodes the id and adapts the project", async () => {
+    mockApiFetch.mockResolvedValue({ id: "a/b", key: "k", name: "N", description: null, quota_bytes: 5, created_at: "c", updated_at: "u" });
+    const p = await projectsApi.get("a/b");
+    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/projects/a%2Fb");
+    expect(p).toEqual({ id: "a/b", key: "k", name: "N", description: undefined, quota_bytes: 5, created_at: "c", updated_at: "u" });
+  });
+
+  it("create POSTs the input as JSON", async () => {
+    mockApiFetch.mockResolvedValue({ id: "p1", key: "k", name: "N", quota_bytes: 0, created_at: "c", updated_at: "u" });
+    const input = { key: "k", name: "N", description: "d", quota_bytes: 10 };
+    const p = await projectsApi.create(input);
+    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    expect(p.quota_bytes).toBeUndefined();
+  });
+
+  it("update PUTs to the project", async () => {
+    mockApiFetch.mockResolvedValue({ id: "p1", key: "k", name: "M", created_at: "c", updated_at: "u" });
+    const p = await projectsApi.update("p1", { name: "M", quota_bytes: 0 });
+    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/projects/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "M", quota_bytes: 0 }),
+    });
+    expect(p.name).toBe("M");
+  });
+
+  it("delete sends a DELETE", async () => {
+    mockApiFetch.mockResolvedValue(undefined);
+    await projectsApi.delete("p1");
+    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/projects/p1", { method: "DELETE" });
+  });
+
+  it("listMembers adapts unknown principal types and drops unknown actions", async () => {
+    mockApiFetch.mockResolvedValue({
+      items: [
+        { principal_type: "group", principal_id: "g1", actions: ["read", "write"] },
+        { principal_type: "robot", principal_id: "x", actions: ["admin", "fly"] },
+      ],
+    });
+    const members = await projectsApi.listMembers("p1");
+    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/projects/p1/members");
+    expect(members).toEqual([
+      { principal_type: "group", principal_id: "g1", actions: ["read", "write"] },
+      { principal_type: "user", principal_id: "x", actions: ["admin"] },
+    ]);
+  });
+});
+
 describe("project roles", () => {
   it("maps presets to actions and back", () => {
     expect(actionsForRole("developer")).toEqual(["read", "write"]);
