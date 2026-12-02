@@ -22,7 +22,7 @@ vi.mock("@/components/ui/command", () => ({
   CommandEmpty: ({ children }: Props) => <div>{children}</div>,
   CommandGroup: ({ children }: Props) => <div>{children}</div>,
   CommandItem: ({ children, onSelect }: Props) => (
-    <div role="option" onClick={() => (onSelect as () => void)()}>
+    <div role="option" aria-selected={false} onClick={() => (onSelect as () => void)()}>
       {children}
     </div>
   ),
