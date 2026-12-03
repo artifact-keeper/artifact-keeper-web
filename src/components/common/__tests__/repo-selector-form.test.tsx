@@ -597,6 +597,19 @@ describe("RepoSelectorForm", () => {
     );
   });
 
+  it("truncates a long backend 400 message like any other toast", () => {
+    mockToastError.mockClear();
+    render(<RepoSelectorForm value={{}} onChange={vi.fn()} />);
+
+    capturedMutationOpts.onError(
+      new ApiError(400, JSON.stringify({ code: "VALIDATION_ERROR", message: "x".repeat(300) }))
+    );
+
+    expect(mockToastError).toHaveBeenCalledWith(
+      `${"x".repeat(240)}… [truncated, 60 more chars]`
+    );
+  });
+
   it("falls back to the action label when the error has no message", () => {
     mockToastError.mockClear();
     render(<RepoSelectorForm value={{}} onChange={vi.fn()} />);

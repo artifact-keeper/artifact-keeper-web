@@ -75,7 +75,7 @@ export function RepoSelectorForm({ value, onChange, serviceAccountId }: RepoSele
       setPreviewResults(null);
       setUnreachable(undefined);
       toast.error(
-        apiErrorMessage(err) ?? toUserMessage(err, "Failed to preview repository selector")
+        toUserMessage(apiErrorMessage(err) ?? err, "Failed to preview repository selector")
       );
     },
   });
