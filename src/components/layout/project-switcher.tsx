@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SafeText } from "@/components/common/safe-text";
 import { useActiveProject } from "@/providers/project-provider";
+import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 import { cn } from "@/lib/utils";
 
 /**
@@ -37,11 +39,15 @@ export function ProjectSwitcher() {
             <PopoverTrigger asChild>
               <SidebarMenuButton
                 aria-label="Switch project"
-                tooltip={activeProject?.name ?? "All projects"}
+                tooltip={activeProject ? safeText(activeProject.name, { max: NAME_MAX_LENGTH }) : "All projects"}
                 className="border"
               >
                 <FolderKanban className="size-4" />
-                <span className="flex-1 truncate">{activeProject?.name ?? "All projects"}</span>
+                {activeProject ? (
+                  <SafeText className="flex-1 truncate" value={activeProject.name} max={NAME_MAX_LENGTH} />
+                ) : (
+                  <span className="flex-1 truncate">All projects</span>
+                )}
                 <ChevronsUpDown className="size-3 shrink-0 opacity-50" />
               </SidebarMenuButton>
             </PopoverTrigger>
@@ -66,7 +72,7 @@ export function ProjectSwitcher() {
                         value={`${p.name} ${p.key} ${p.id}`}
                         onSelect={() => choose(p.id)}
                       >
-                        <span className="flex-1 truncate">{p.name}</span>
+                        <SafeText className="flex-1 truncate" value={p.name} max={NAME_MAX_LENGTH} />
                         <code className="text-xs text-muted-foreground">{p.key}</code>
                         <Check
                           className={cn("size-4", activeProject?.id === p.id ? "opacity-100" : "opacity-0")}
