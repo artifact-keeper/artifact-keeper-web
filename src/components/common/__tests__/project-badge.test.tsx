@@ -24,6 +24,16 @@ describe("ProjectBadge", () => {
     expect(screen.getByRole("link", { name: "Alpha" })).toHaveAttribute("href", "/projects/p1");
   });
 
+  it("shows a bidi override in the name as an escape, not as reordered text", () => {
+    mockUseActiveProject.mockReturnValue({
+      projects: [{ ...project, name: "Alpha\u202Egpj.exe" }],
+    });
+    render(<ProjectBadge projectId="p1" />);
+    const link = screen.getByRole("link", { name: "Alpha[U+202E]gpj.exe" });
+    expect(link.textContent).not.toContain("\u202E");
+    expect(link.getAttribute("title")).toBe("Project: Alpha[U+202E]gpj.exe");
+  });
+
   it("renders nothing for a repository without a project", () => {
     mockUseActiveProject.mockReturnValue({ projects: [project] });
     const { container } = render(<ProjectBadge />);

@@ -17,6 +17,7 @@ import { projectsApi } from "@/lib/api/projects";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { invalidateGroup, QUERY_KEYS } from "@/lib/query-keys";
 import { formatQuota } from "@/lib/project-utils";
+import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 import { useAuth } from "@/providers/auth-provider";
 import { useActiveProject } from "@/providers/project-provider";
 import { FolderKanban } from "lucide-react";
@@ -103,7 +104,7 @@ export default function ProjectDetailPage() {
         </Link>
       </Button>
       <PageHeader
-        title={project.name}
+        title={safeText(project.name, { max: NAME_MAX_LENGTH })}
         description={project.description || `Project key: ${project.key}`}
         actions={
           canManage && (

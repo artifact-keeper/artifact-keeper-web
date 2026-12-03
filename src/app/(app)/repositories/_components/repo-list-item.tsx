@@ -7,6 +7,8 @@ import { REPO_TYPE_COLORS, cn } from "@/lib/utils";
 import { repoSizeLabel } from "@/lib/repo-size";
 import type { UpstreamModeInfo } from "@/lib/upstream-mode";
 import { CacheOnlyBadge } from "./upstream-mode-badge";
+import { SafeText } from "@/components/common/safe-text";
+import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -122,7 +124,7 @@ export function RepoListItem({ repo, isSelected, onSelect, onEdit, onDelete, art
             {projectName && (
               <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
                 <FolderKanban className="size-2.5" aria-hidden="true" />
-                <span className="truncate" title={`Project: ${projectName}`}>{projectName}</span>
+                <SafeText className="truncate" title={`Project: ${safeText(projectName, { max: NAME_MAX_LENGTH })}`} value={projectName} max={NAME_MAX_LENGTH} />
               </div>
             )}
             {artifactMatchCount && (
