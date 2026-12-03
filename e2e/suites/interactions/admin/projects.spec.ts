@@ -126,6 +126,9 @@ test.describe('Projects', () => {
     // A repository row is one button whose name starts with its key (the key
     // is also the display name here, so the bare text appears twice).
     const row = (key: string) => list.getByRole('button', { name: new RegExp(`^${key}\\b`) });
+    // Both keys hold the run id, so the search keeps them on the first page
+    // however many repositories the instance already has.
+    await list.getByPlaceholder('Search...').fill(RUN);
     await expect(row(REPO_KEY)).toBeVisible({ timeout: 15000 });
     // The row names the project it belongs to.
     await expect(list.getByText(PROJECT_NAME).first()).toBeVisible();
