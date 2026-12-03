@@ -343,6 +343,14 @@ function readProjectId(sdk: RepositoryResponse): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+// A backend before 1.11.2 answers 200 to a `project_id` it ignored, so read the
+// result back instead of trusting the status.
+function verifyProjectWrite(sdk: RepositoryResponse, requested: string | null | undefined): void {
+  if (requested !== undefined && readProjectId(sdk) !== (requested ?? undefined)) {
+    throw new Error('The backend did not apply the project change. Moving a repository between projects needs artifact-keeper 1.11.2 or later.');
+  }
+}
+
 function adaptRepository(sdk: RepositoryResponse): Repository {
   return {
     id: sdk.id,
@@ -591,6 +599,7 @@ export const repositoriesApi = {
     );
     const repository = assertData(data, 'repositoriesApi.update');
     verifyRepodataWrite(repository, input.repodata_depth);
+    verifyProjectWrite(repository, input.project_id);
     return adaptRepository(repository);
   },
 
