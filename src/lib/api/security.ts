@@ -173,6 +173,10 @@ function adaptScan(sdk: SdkScanResponse): ScanResult {
       (sdk as { scan_completeness_reason?: string | null }).scan_completeness_reason ?? null,
     is_reused: sdk.is_reused,
     source_scan_id: sdk.source_scan_id ?? null,
+    vuln_db_version:
+      (sdk as { vuln_db_version?: string | null }).vuln_db_version ?? null,
+    vuln_db_published_at:
+      (sdk as { vuln_db_published_at?: string | null }).vuln_db_published_at ?? null,
   };
 }
 

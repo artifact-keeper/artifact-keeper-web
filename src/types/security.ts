@@ -76,6 +76,14 @@ export interface ScanResult {
    */
   is_reused?: boolean;
   source_scan_id?: string | null;
+  /**
+   * The vulnerability database the scan ran against (backend #3014), e.g.
+   * `trivy-db-v2`, or `live:osv` for a live advisory feed. Absent on older
+   * backends.
+   */
+  vuln_db_version?: string | null;
+  /** When that database was built; for a live feed, the query time. */
+  vuln_db_published_at?: string | null;
 }
 
 export interface ScanFinding {
