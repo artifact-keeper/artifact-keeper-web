@@ -25,7 +25,9 @@ export default function ProjectsPage() {
   const isAdmin = user?.is_admin ?? false;
   const [createOpen, setCreateOpen] = useState(false);
 
-  const { data: projects = [], isLoading, isError, error } = useProjects();
+  const { data: projects = [], isLoading, isError, error } = useProjects({
+    isGlobalAdmin: user ? isAdmin : undefined,
+  });
 
   const createMutation = useMutation({
     mutationFn: (v: ProjectFormValues) =>
