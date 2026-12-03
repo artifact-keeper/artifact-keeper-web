@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockApiFetch = vi.fn();
 const mockRepoList = vi.fn();
-vi.mock("../fetch", () => {
+vi.mock("../fetch", async (importOriginal) => {
+  const { narrowEnum } = await importOriginal<typeof import("../fetch")>();
   class ApiError extends Error {
     constructor(
       public status: number,
@@ -11,7 +12,7 @@ vi.mock("../fetch", () => {
       super(`API error ${status}: ${body}`);
     }
   }
-  return { apiFetch: (...args: unknown[]) => mockApiFetch(...args), ApiError };
+  return { apiFetch: (...args: unknown[]) => mockApiFetch(...args), ApiError, narrowEnum };
 });
 vi.mock("../repositories", () => ({
   repositoriesApi: { list: (...args: unknown[]) => mockRepoList(...args) },
@@ -183,6 +184,21 @@ describe("projectsApi CRUD", () => {
       { principal_type: "group", principal_id: "g1", actions: ["read", "write"] },
       { principal_type: "user", principal_id: "x", actions: ["admin"] },
     ]);
+  });
+
+  it("listMembers warns about a principal type it does not know", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockApiFetch.mockResolvedValue({
+      items: [
+        { principal_type: "service_account", principal_id: "s1", actions: ["read"] },
+        { principal_type: "robot", principal_id: "x", actions: ["read"] },
+      ],
+    });
+    const members = await projectsApi.listMembers("p1");
+    expect(members.map((m) => m.principal_type)).toEqual(["service_account", "user"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"robot"'));
+    warn.mockRestore();
   });
 });
 

@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@/lib/api/fetch';
+import { ApiError, apiFetch, narrowEnum } from '@/lib/api/fetch';
 import { repositoriesApi } from '@/lib/api/repositories';
 import { BACKEND_MAX_PAGE_SIZE, fetchAllPages } from '@/lib/fetch-all-pages';
 
@@ -59,7 +59,7 @@ export interface UpdateProjectInput {
   quota_bytes?: number;
 }
 
-const PRINCIPAL_TYPES = new Set<string>(['user', 'service_account', 'group']);
+const PRINCIPAL_TYPES = new Set<ProjectPrincipalType>(['user', 'service_account', 'group']);
 const ACTIONS = new Set<string>(['read', 'write', 'delete', 'admin']);
 
 /** Project keys are URL-safe and become the `<key>-` prefix of repository keys. */
@@ -111,9 +111,12 @@ function adaptProject(sdk: WireProject): Project {
 
 function adaptMember(sdk: WireMember): ProjectMember {
   return {
-    principal_type: PRINCIPAL_TYPES.has(sdk.principal_type)
-      ? (sdk.principal_type as ProjectPrincipalType)
-      : 'user',
+    principal_type: narrowEnum(
+      sdk.principal_type,
+      PRINCIPAL_TYPES,
+      'user',
+      `projectsApi: unknown member principal_type "${sdk.principal_type}", shown as 'user'`,
+    ),
     principal_id: sdk.principal_id,
     actions: sdk.actions.filter((a): a is ProjectAction => ACTIONS.has(a)),
   };
