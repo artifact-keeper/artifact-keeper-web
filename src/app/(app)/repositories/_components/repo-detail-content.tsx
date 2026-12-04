@@ -1236,6 +1236,9 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const selectRepoTab = (next: string) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", next);
+    // A link copied from another tab shows only that tab, not a stale package.
+    params.delete("package");
+    params.delete("package_tab");
     router.replace(`?${params.toString()}`, { scroll: false });
   };
 

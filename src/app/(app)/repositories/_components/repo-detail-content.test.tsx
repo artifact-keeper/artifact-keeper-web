@@ -433,6 +433,13 @@ describe("RepoDetailContent tab strip", () => {
     expect(h.replace).toHaveBeenCalledWith("?selected=demo&tab=packages", { scroll: false });
   });
 
+  it("drops the open package when switching tabs (#1262)", async () => {
+    h.searchParams = new URLSearchParams("selected=demo&tab=packages&package=p1&package_tab=files");
+    render(<RepoDetailContent repoKey="demo" />);
+    await userEvent.click(screen.getByRole("tab", { name: /setup/i }));
+    expect(h.replace).toHaveBeenCalledWith("?selected=demo&tab=setup", { scroll: false });
+  });
+
   it("selects every tab it shows from ?tab=, by click and by direct load (#1262)", async () => {
     render(<RepoDetailContent repoKey="demo" />);
     // Last tab first, so every click changes the tab and writes `?tab=`.
