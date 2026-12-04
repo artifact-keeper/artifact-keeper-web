@@ -728,6 +728,30 @@ describe("repositoriesApi.update", () => {
     expect(result.versioning_enabled).toBe(true);
   });
 
+  it("returns the repository once the backend applied a project change", async () => {
+    mockUpdateRepository.mockResolvedValue({ data: sdkRepo({ project_id: "p2" }), error: undefined });
+    const result = await repositoriesApi.update("maven-local", { project_id: "p2" });
+    expect(result.project_id).toBe("p2");
+
+    mockUpdateRepository.mockResolvedValue({ data: sdkRepo(), error: undefined });
+    const cleared = await repositoriesApi.update("maven-local", { project_id: null });
+    expect(cleared.project_id).toBeUndefined();
+  });
+
+  it("throws when the backend ignored an unassign (before 1.11.2)", async () => {
+    mockUpdateRepository.mockResolvedValue({ data: sdkRepo({ project_id: "p1" }), error: undefined });
+    await expect(repositoriesApi.update("maven-local", { project_id: null })).rejects.toThrow(
+      /did not apply the project change/,
+    );
+  });
+
+  it("throws when the backend ignored an assign", async () => {
+    mockUpdateRepository.mockResolvedValue({ data: sdkRepo({ project_id: "p1" }), error: undefined });
+    await expect(repositoriesApi.update("maven-local", { project_id: "p2" })).rejects.toThrow(
+      /did not apply the project change/,
+    );
+  });
+
   it("omits versioning_enabled from the body when not provided so the flag is left unchanged", async () => {
     mockUpdateRepository.mockResolvedValue({ data: sdkRepo(), error: undefined });
 
