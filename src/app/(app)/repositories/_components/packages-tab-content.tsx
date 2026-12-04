@@ -291,7 +291,7 @@ function PackageDetailView({
       {/* Back button + header */}
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild className="gap-1">
-          <Link href={backHref} scroll={false}>
+          <Link href={backHref} replace scroll={false}>
             <ArrowLeft className="size-4" />
             Back
           </Link>

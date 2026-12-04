@@ -64,8 +64,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => searchParams,
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, className, onClick }: React.ComponentProps<"a">) => (
-    <a href={href} className={className} onClick={onClick}>
+  default: ({ href, children, className, onClick, replace }: React.ComponentProps<"a"> & { replace?: boolean }) => (
+    <a href={href} className={className} onClick={onClick} data-replace={replace}>
       {children}
     </a>
   ),
@@ -143,10 +143,10 @@ describe("PackagesTabContent deep links (#1262)", () => {
   it("opens the package in the URL, and returns to the list when it is gone", () => {
     const { rerender } = renderTab("selected=npm-virtual&tab=packages&package=pkg-1&package_tab=files");
     expect(screen.getByRole("heading", { name: "lodash" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /back/i })).toHaveAttribute(
-      "href",
-      "/repositories?selected=npm-virtual&tab=packages",
-    );
+    const back = screen.getByRole("link", { name: /back/i });
+    expect(back).toHaveAttribute("href", "/repositories?selected=npm-virtual&tab=packages");
+    // Replaces the package entry, so browser Back does not reopen it.
+    expect(back).toHaveAttribute("data-replace", "true");
     expect(screen.getByRole("link", { name: "Open package page" })).toHaveAttribute(
       "href",
       "/packages/pkg-1?repository_key=npm-virtual&package_tab=files",
