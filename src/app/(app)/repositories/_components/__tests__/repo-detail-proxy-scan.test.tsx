@@ -3,7 +3,6 @@ import React from "react";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 // ---------------------------------------------------------------------------
 // Repository Security tab audience (proxy scan visibility).
@@ -32,9 +31,9 @@ beforeAll(() => {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  // No `?tab=` override: the default tab is format-driven and the Security
-  // panel is opened by click below.
-  useSearchParams: () => new URLSearchParams(),
+  // Radix only mounts the active tab panel, so the Security panel is opened
+  // by deep-link (#1262).
+  useSearchParams: () => new URLSearchParams("tab=security"),
 }));
 
 // Mutable per-test knobs.
@@ -165,14 +164,9 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-/**
- * Radix only mounts the active tab panel, and the format-driven default tab
- * (#2793) is only ever Artifacts or Packages, so the Security panel has to be
- * opened before its contents can be asserted.
- */
+/** Renders on the Security tab (`?tab=security`, mocked above). */
 async function openSecurityTab() {
   render(<RepoDetailContent repoKey="npm-remote" />);
-  await userEvent.click(screen.getByRole("tab", { name: /security/i }));
 }
 
 describe("Repository Security tab — proxy scan audience", () => {

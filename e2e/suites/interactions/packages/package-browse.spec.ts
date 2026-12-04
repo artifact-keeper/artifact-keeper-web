@@ -77,7 +77,7 @@ test.describe('Package Browser (Repo Detail → Packages Tab)', () => {
     await page.waitForTimeout(1000);
 
     // Should show back button
-    const backBtn = page.getByRole('button', { name: /back/i });
+    const backBtn = page.getByRole('link', { name: /^back$/i });
     await expect(backBtn).toBeVisible({ timeout: 5000 });
   });
 
@@ -314,7 +314,7 @@ test.describe('Package Browser (Repo Detail → Packages Tab)', () => {
     await page.waitForTimeout(1000);
 
     // Click back
-    await page.getByRole('button', { name: /back/i }).click();
+    await page.getByRole('link', { name: /^back$/i }).click();
     await page.waitForTimeout(1000);
 
     // Should be back on the package list — search input should reappear

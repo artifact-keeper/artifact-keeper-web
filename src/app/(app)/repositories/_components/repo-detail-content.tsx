@@ -250,11 +250,6 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   // which is what the previously uncontrolled Tabs did by unmounting.
   const [artifactTab, setArtifactTab] = useState("details");
 
-  // The repository tab, once the user (or the allowlist summary line) picks
-  // one. Until then the Tabs show the URL/format default, exactly as the
-  // former uncontrolled `defaultValue` did.
-  const [repoTab, setRepoTab] = useState<string | null>(null);
-
   // Which quarantine decision the admin is confirming, and the optional reason
   // recorded with a rejection (#650).
   const [quarantineAction, setQuarantineAction] = useState<QuarantineAction | null>(null);
@@ -375,7 +370,6 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
       else params.delete("server");
       setDetailOpen(false);
       setSelectedArtifact(null);
-      setRepoTab("packages");
       router.replace(`?${params.toString()}`, { scroll: false });
     },
     [router, searchParams],
@@ -1201,6 +1195,32 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
     );
   }
 
+  // Every tab the strip below renders, with the same gates, so `?tab=` can
+  // only select a tab this repository and user get.
+  const visibleTabs = [
+    "artifacts",
+    "packages",
+    "setup",
+    isAuthenticated && "upload",
+    showBuildTab && "build",
+    repository.repo_type === "virtual" && "members",
+    user?.is_admin && isPypiTracksRepo && "pypi-tracks",
+    isConda && (repository.repo_type === "local" || repository.repo_type === "staging") && "notices",
+    canCurateMcp && "curation",
+    showEnvironments && "environments",
+    showSecurityTab && "security",
+    ...(user?.is_admin ? ["notifications", "settings", "labels"] : []),
+  ];
+  const urlTab = searchParams.get("tab");
+  const selectRepoTab = (next: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", next);
+    // A link copied from another tab shows only that tab, not a stale package.
+    params.delete("package");
+    params.delete("package_tab");
+    router.replace(`?${params.toString()}`, { scroll: false });
+  };
+
   return (
     <div className="space-y-6">
       {/* Header - conditional on standalone */}
@@ -1331,7 +1351,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
         repository={repository}
         enabled={isAuthenticated}
         onOpen={() => {
-          setRepoTab(user?.is_admin ? "settings" : "members");
+          selectRepoTab(user?.is_admin ? "settings" : "members");
           // After the tab panel mounts.
           setTimeout(() => {
             document
@@ -1357,24 +1377,19 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
         isAdmin={!!user?.is_admin}
       />
 
-      {/* Tabs. The default primary tab is format-driven (#2793): package-oriented
+      {/* Tabs. The selected tab is `?tab=` whenever it names a tab shown below
+          (#1262), so reload, Back and shared links agree with the address.
+          Otherwise the default is format-driven (#2793): package-oriented
           formats (Maven/npm/PyPI/…) open on Packages, where their catalog lives;
-          RAW/Generic and container formats keep Artifacts. An explicit `?tab=`
-          wins, and any `?view=` artifact deep-link pins Artifacts. `repository`
-          is loaded before this renders (guards above), so the format is known
-          when the uncontrolled Tabs mounts. */}
+          RAW/Generic and container formats keep Artifacts, and any `?view=`
+          artifact deep-link pins Artifacts. */}
       <Tabs
         value={
-          repoTab ??
-          (canCurateMcp && searchParams.get("tab") === "curation"
-            ? "curation"
-            : resolveInitialRepoTab(
-                searchParams.get("tab"),
-                searchParams.get("view"),
-                repoFormat,
-              ))
+          urlTab && visibleTabs.includes(urlTab)
+            ? urlTab
+            : resolveInitialRepoTab(urlTab, searchParams.get("view"), repoFormat)
         }
-        onValueChange={setRepoTab}
+        onValueChange={selectRepoTab}
       >
         {/* Wraps instead of running past a narrow detail pane (split view). */}
         <TabsList
