@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Dependency Audit passes again: cross-spawn, undici and vite updated** (#1270) - cross-spawn is pinned to ^7.1.2 through `overrides` (GHSA-ghv9-86vm-4v8m reached the production tree through the SDK's code generator). undici and vite, dev-only, move to their patched releases. No runtime code changes.
+
 ## [1.12.1] - 2026-11-20
 
 A patch on 1.12.0: sign-in hardening, remote-instance 401 handling and clearer login errors.
