@@ -34,6 +34,13 @@ import {
   describeProxyScanAction,
   isKnownProxyScanAction,
 } from "@/lib/proxy-scan-action";
+import {
+  SCAN_GATE_SCOPE,
+  SCAN_GATE_VIRTUAL_NOTE,
+  describeBlockOnPolicyViolation,
+  describeSeverityThreshold,
+  severityThresholdState,
+} from "@/lib/scan-gate";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { useRpmRepodataCapabilities } from "@/hooks/use-rpm-repodata-capabilities";
 import { parseRepodataDepth, supportsRpmRepodataDepth } from "@/lib/rpm-repodata";
@@ -727,6 +734,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     (isComparableVersion(health?.version)
       ? backendAtLeast(health?.version, RECORD_ONLY_MIN)
       : !healthPending && scanConfig?.proxy_scan_action_reported !== false);
+  // Whether the proxy scan gate uses the threshold being edited (#1255).
+  const severityState = scanForm
+    ? severityThresholdState(
+        scanForm.block_on_policy_violation,
+        scanForm.proxy_scan_action,
+      )
+    : "applied";
   const offeredProxyScanActions = PROXY_SCAN_ACTION_VALUES.filter(
     (action) => action !== "record_only" || recordOnlySupported
   );
@@ -1661,10 +1675,8 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                 Scanning &amp; enforcement
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Vulnerability scanning and inline scan-and-block for this
-                repository. When blocking is on, artifacts that violate the
-                policy are actively prevented from being downloaded rather than
-                only flagged after the fact.
+                Vulnerability scanning for this repository, and what the proxy
+                scan gate blocks when it scans a proxied download.
               </p>
             </div>
 
@@ -1757,13 +1769,22 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     <Label htmlFor="settings-scan-block">
                       Block on policy violation
                     </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Actively block downloads of artifacts that violate the
-                      severity policy, instead of only recording a finding.
+                    <p
+                      id="settings-scan-block-help"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {describeBlockOnPolicyViolation(
+                        scanForm.block_on_policy_violation,
+                        scanForm.proxy_scan_action,
+                      )}{" "}
+                      {SCAN_GATE_SCOPE}
+                      {repository.repo_type === "virtual" &&
+                        ` ${SCAN_GATE_VIRTUAL_NOTE}`}
                     </p>
                   </div>
                   <Switch
                     id="settings-scan-block"
+                    aria-describedby="settings-scan-block-help"
                     checked={scanForm.block_on_policy_violation}
                     disabled={!scanForm.scan_enabled}
                     onCheckedChange={(v) =>
@@ -1782,12 +1803,17 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     onValueChange={(v) =>
                       setScanField("severity_threshold", v)
                     }
-                    disabled={!scanForm.scan_enabled}
+                    // The backend ignores the threshold unless the switch
+                    // is on and the action enforces (#1255).
+                    disabled={
+                      !scanForm.scan_enabled || severityState !== "applied"
+                    }
                   >
                     <SelectTrigger
                       id="settings-scan-severity"
                       className="w-40"
                       aria-label="Severity threshold"
+                      aria-describedby="settings-scan-severity-help"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -1810,9 +1836,11 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       )}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Findings at or above this severity count as a policy
-                    violation.
+                  <p
+                    id="settings-scan-severity-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeSeverityThreshold(severityState)}
                   </p>
                 </div>
 
