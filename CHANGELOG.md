@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Release and reject of an OCI image are bound to the image you reviewed** (#1238) - On an OCI manifest row (`v2/<name>/manifests/<ref>`) the Release and Reject confirmations, and `quarantineApi.quarantine`, now send `expected_digest` (`sha256:` plus the row's checksum as the page loaded it), so if a push moved the tag before the click landed the action applies to the reviewed image and not to the one the tag names now. When the backend reports that the tag moved, a warning names both digests (`held_digest`, `moved_to_digest`) and says the new image was not changed, and the dialog keeps showing the row as held instead of reporting success. Other rows send the same body as before. The digest is sent to every backend: before 1.12.4 `/release` does not read its body, and `/reject` and `/quarantine` have taken `expected_digest` since 1.12.0 and ignore unknown fields, so an older 1.12.x backend binds to the row as before.
+- **The build detail shows the repository link, the metadata and every artifact of a module** (#1163, #618) - The Builds page never showed `vcs_url` or `metadata`, and a module with several artifacts was cut to its first one (`artifacts[0]`). The detail now shows the repository URL and each metadata key and value, with a URL as a link only when it is http or https (a `javascript:` or `data:` value stays text), and the Modules tab lists every artifact with its path and size. The data comes from backend `GET /api/v1/builds` and `GET /api/v1/builds/{id}`, which return the VCS fields, metadata and modules from backend 1.12.3 on (artifact-keeper#6269; the VCS fields and metadata go only to the build's creator and administrators, so another user's build still shows neither), and that change also makes the Date and Duration sort work. Against an older backend the dialog looks as before
+
 ### Security
 
 - **Dependency Audit passes again: cross-spawn, undici and vite updated** (#1270) - cross-spawn is pinned to ^7.1.2 through `overrides` (GHSA-ghv9-86vm-4v8m reached the production tree through the SDK's code generator). undici and vite, dev-only, move to their patched releases. No runtime code changes.
