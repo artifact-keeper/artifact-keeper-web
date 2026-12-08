@@ -68,11 +68,11 @@ describe("buildCiTokenSnippets", () => {
     expect(code).toContain('url = uri("');
   });
 
-  it("writes the token into .npmrc", () => {
-    const code = allCode(
-      steps(buildCiTokenSnippets(makeRepo({ format: "npm" }), TOKEN, USER), "npm"),
-    );
-    expect(code).toContain(`/npm/my-repo/:_authToken=${TOKEN}`);
+  it("writes the token into .npmrc and the npm CLI config", () => {
+    const content = buildCiTokenSnippets(makeRepo({ format: "npm" }), TOKEN, USER);
+    // The .npmrc file form is the pnpm / Bun variant; npm itself uses `npm config set`.
+    expect(allCode(steps(content, "pnpm"))).toContain(`/npm/my-repo/:_authToken=${TOKEN}`);
+    expect(allCode(steps(content, "npm"))).toContain(`/npm/my-repo/:_authToken ${TOKEN}`);
   });
 
   it("gives pip an authenticated index URL and twine the token as password", () => {
