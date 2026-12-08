@@ -75,6 +75,13 @@ import type { UpsertScanConfigRequest } from "@/types/security";
 import { supportsVersioning } from "@/lib/api/versions";
 import { supportsPackageAnalysis } from "@/lib/package-analysis-formats";
 import { supportsScanOnProxy } from "@/lib/scan-on-proxy-formats";
+import {
+  SCAN_GATE_SCOPE,
+  SCAN_GATE_VIRTUAL_NOTE,
+  describeBlockOnPolicyViolation,
+  describeSeverityThreshold,
+  severityThresholdState,
+} from "@/lib/scan-gate";
 import { ArtifactVersionsSection } from "./artifact-versions-section";
 import { SbomTabContent } from "./sbom-tab-content";
 import { SecurityTabContent } from "./security-tab-content";
@@ -541,6 +548,13 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
     severity_threshold: repoSecurity?.config?.severity_threshold ?? "high",
   };
   const currentSecForm: UpsertScanConfigRequest = { ...securityDefaults, ...secEdits };
+  // This form has no proxy scan action; it is read from the stored row only
+  // to explain the gate (#1255). Not reported: the backend default, fail open.
+  const secProxyScanAction = repoSecurity?.config?.proxy_scan_action;
+  const secSeverityState = severityThresholdState(
+    currentSecForm.block_on_policy_violation,
+    secProxyScanAction,
+  );
   const setSecField = <K extends keyof UpsertScanConfigRequest>(
     key: K,
     value: UpsertScanConfigRequest[K],
@@ -1787,25 +1801,47 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                     />
                   )}
                 </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="sec-block">Block on Violation</Label>
-                  <Switch
-                    id="sec-block"
-                    checked={currentSecForm.block_on_policy_violation}
-                    onCheckedChange={(v) =>
-                      setSecField("block_on_policy_violation", v)
-                    }
-                  />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="sec-block">Block on Violation</Label>
+                    <Switch
+                      id="sec-block"
+                      aria-describedby="sec-block-help"
+                      checked={currentSecForm.block_on_policy_violation}
+                      onCheckedChange={(v) =>
+                        setSecField("block_on_policy_violation", v)
+                      }
+                    />
+                  </div>
+                  <p
+                    id="sec-block-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeBlockOnPolicyViolation(
+                      currentSecForm.block_on_policy_violation,
+                      secProxyScanAction,
+                    )}{" "}
+                    {SCAN_GATE_SCOPE}
+                    {repository.repo_type === "virtual" &&
+                      ` ${SCAN_GATE_VIRTUAL_NOTE}`}
+                  </p>
                 </div>
                 <div className="space-y-2">
-                  <Label>Severity Threshold</Label>
+                  <Label htmlFor="sec-severity">Severity Threshold</Label>
                   <Select
                     value={currentSecForm.severity_threshold}
                     onValueChange={(v) =>
                       setSecField("severity_threshold", v)
                     }
+                    // The backend ignores the threshold unless the switch
+                    // is on and the action enforces (#1255).
+                    disabled={secSeverityState !== "applied"}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger
+                      id="sec-severity"
+                      className="w-full"
+                      aria-describedby="sec-severity-help"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1815,6 +1851,15 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       <SelectItem value="low">Low</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p
+                    id="sec-severity-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeSeverityThreshold(
+                      secSeverityState,
+                      "Block on Violation",
+                    )}
+                  </p>
                 </div>
                 {/* The lock is changed in Settings; here it is only shown
                     (#1213). */}
