@@ -22,7 +22,7 @@ export function getInstallCommand(
   version: string | undefined,
   format: string,
   location: InstallLocation = {}
-): string {
+): string | null {
   const v = version || "latest";
   const { host, repoKey } = location;
   // `host/repoKey/name` is how the OCI surface addresses a repository's image;
@@ -119,8 +119,6 @@ export function getInstallCommand(
       return `conan install ${packageName}/${v}@`;
     case "vscode":
       return `code --install-extension ${packageName}@${v}`;
-    case "jetbrains":
-      return `Download ${packageName} v${v}`;
     case "agentplugins": {
       // `ak agent plugins install` resolves the version itself; pin it only
       // when one is known (artifact-keeper#5251).
@@ -168,17 +166,25 @@ export function getInstallCommand(
       return `bower install ${packageName}#${v}`;
     case "gitlfs":
       return `git lfs pull ${packageName}`;
-    case "mlmodel":
-      return `Download ${packageName} v${v}`;
     case "opkg":
       return `opkg install ${packageName}`;
-    case "p2":
-      return `Download ${packageName} v${v}`;
-    case "protobuf":
-      return `Download ${packageName} v${v}`;
     default:
-      return `Download ${packageName} v${v}`;
+      // No client command: callers must resolve the version's actual files.
+      return null;
   }
+}
+
+export function getPackageDownloadCommand(
+  baseUrl: string,
+  repoKey: string,
+  path: string,
+): string {
+  const segments = path.split("/");
+  if (segments.some((part) => !part || part === "." || part === "..") || /[\\\x00-\x1f\x7f]/.test(path)) {
+    throw new Error("Unsafe artifact path");
+  }
+  const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
+  return `curl -fLO -H "Authorization: Bearer $AK_TOKEN" '${url.replaceAll("'", "%27")}'`;
 }
 
 export const FORMAT_OPTIONS: string[] = [

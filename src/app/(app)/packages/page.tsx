@@ -15,8 +15,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
-  Copy,
-  Check,
   ExternalLink,
   ArrowDownToLine,
   Tag,
@@ -49,11 +47,8 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useRepositories } from "@/hooks/use-repositories";
 import { packagesApi } from "@/lib/api/packages";
-import {
-  getInstallCommand,
-  currentRegistryHost,
-  FORMAT_OPTIONS,
-} from "@/lib/package-utils";
+import { FORMAT_OPTIONS } from "@/lib/package-utils";
+import { PackageInstallCommand } from "@/components/package/install-command";
 import { formatPackageDownloads, formatVersionLabel } from "@/lib/package-display";
 import { formatBytes as formatBytesUtil, formatDate, isSafeUrl } from "@/lib/utils";
 import type {
@@ -200,21 +195,6 @@ function PackageDetailPanel({
   versions: PackageVersion[];
   isLoadingDetail: boolean;
 }) {
-  const [copiedInstall, setCopiedInstall] = useState(false);
-
-  const installCmd = getInstallCommand(
-    pkg.name,
-    pkg.version,
-    pkg.format,
-    { host: currentRegistryHost(), repoKey: pkg.repository_key }
-  );
-
-  const handleCopyInstall = useCallback(() => {
-    navigator.clipboard.writeText(installCmd);
-    setCopiedInstall(true);
-    setTimeout(() => setCopiedInstall(false), 2000);
-  }, [installCmd]);
-
   // Hidden when the backend has no observed count (#1085).
   const downloads = formatPackageDownloads(pkg.download_count);
   const license = (pkg.metadata as Record<string, unknown> | undefined)?.license as string | undefined;
@@ -284,23 +264,12 @@ function PackageDetailPanel({
               {/* Install command */}
               <div>
                 <h3 className="text-sm font-medium mb-2">Install</h3>
-                <div className="relative">
-                  <pre className="rounded-lg bg-muted p-3 text-xs font-mono overflow-x-auto">
-                    {installCmd}
-                  </pre>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={handleCopyInstall}
-                    className="absolute top-2 right-2"
-                  >
-                    {copiedInstall ? (
-                      <Check className="size-3 text-green-500" />
-                    ) : (
-                      <Copy className="size-3" />
-                    )}
-                  </Button>
-                </div>
+                <PackageInstallCommand
+                  packageName={pkg.name}
+                  version={pkg.version}
+                  format={pkg.format}
+                  repositoryKey={pkg.repository_key}
+                />
               </div>
 
               {/* Metadata grid */}
