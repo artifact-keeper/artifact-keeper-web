@@ -77,6 +77,16 @@ vi.mock("@/components/ui/input", () => ({
 vi.mock("@/components/ui/label", () => ({
   Label: ({ children, htmlFor }: any) => <label htmlFor={htmlFor}>{children}</label>,
 }));
+vi.mock("@/components/ui/checkbox", () => ({
+  Checkbox: ({ id, checked, onCheckedChange }: any) => (
+    <input
+      type="checkbox"
+      id={id}
+      checked={checked ?? false}
+      onChange={(e) => onCheckedChange?.(e.target.checked)}
+    />
+  ),
+}));
 vi.mock("@/components/ui/badge", () => ({
   Badge: ({ children }: any) => <span>{children}</span>,
 }));
