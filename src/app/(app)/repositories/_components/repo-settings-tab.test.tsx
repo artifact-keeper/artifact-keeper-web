@@ -112,7 +112,12 @@ vi.mock("@/providers/auth-provider", () => ({
 
 // Mock the format-handlers hook (resolves WASM plugin layout names, #592).
 const mockUseFormatHandlers = vi.fn(
-  (): { data: { format_key: string; display_name: string }[] | undefined } => ({
+  (): {
+    data:
+      | { format_key: string; display_name: string; scan_on_proxy?: string }[]
+      | undefined;
+    isPending?: boolean;
+  } => ({
     data: undefined,
   })
 );
@@ -3388,6 +3393,37 @@ describe("RepoSettingsTab - Scan on proxy format coverage (#1274)", () => {
     expect(after.getAttribute("aria-checked")).toBe("false");
     // And it does not come back: the illusion cannot be re-enabled.
     expect(after).toHaveProperty("disabled", true);
+  });
+
+  it.each(["maven", "gradle"])(
+    "is enableable on a %s remote when the backend reports maven as enforced (#1259)",
+    async (format) => {
+      mockUseFormatHandlers.mockReturnValue({
+        data: [{ format_key: "maven", display_name: "Maven", scan_on_proxy: "enforced" }],
+        isPending: false,
+      });
+      try {
+        expect(await renderScanSection(format)).toHaveProperty("disabled", false);
+        expect(screen.getByText(VERDICTS_HELP)).toBeTruthy();
+        expect(screen.queryByText(UNENFORCED_NOTE)).toBeNull();
+      } finally {
+        mockUseFormatHandlers.mockReset();
+        mockUseFormatHandlers.mockReturnValue({ data: undefined });
+      }
+    }
+  );
+
+  it("holds the note back while the format list loads (#1259)", async () => {
+    mockUseFormatHandlers.mockReturnValue({ data: undefined, isPending: true });
+    try {
+      const toggle = await renderScanSection("maven");
+      expect(toggle).toHaveProperty("disabled", true);
+      expect(screen.queryByText(UNENFORCED_NOTE)).toBeNull();
+      expect(screen.queryByText(VERDICTS_HELP)).toBeNull();
+    } finally {
+      mockUseFormatHandlers.mockReset();
+      mockUseFormatHandlers.mockReturnValue({ data: undefined });
+    }
   });
 
   it("keeps the master switch in charge on a gated format", async () => {
