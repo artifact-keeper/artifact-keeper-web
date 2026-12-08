@@ -78,9 +78,12 @@ export interface CspOptions {
  *   - `style-src` keeps `'unsafe-inline'`: Shiki syntax highlighting renders
  *     colors as inline `style` attributes, and nonces do not cover style
  *     attributes. Inline styles are a much smaller XSS surface than scripts.
- *   - `object-src 'self'` (not `'none'`): the package file viewer renders
- *     PDFs via `<object type="application/pdf">` against a same-origin
- *     download URL (`/api/v1/repositories/.../download/...`).
+ *   - `object-src 'self' blob:` (not `'none'`): the package file viewer
+ *     renders PDFs via `<object type="application/pdf">` from a `blob:` URL
+ *     of bytes it fetched itself, because downloads carry a sandbox CSP with
+ *     `frame-ancestors 'none'` (backend 1.13.0) that keeps the download URL
+ *     out of an `<object>` (#1282). `blob:` is added here only; `script-src`
+ *     and `frame-ancestors` do not allow it.
  *   - `connect-src 'self' https:`: the remote-instances feature health-checks
  *     user-configured instances by fetching `https://<remote>/health`
  *     cross-origin from the browser (`instance-provider.tsx`). Plain-`http`
@@ -104,7 +107,7 @@ export function buildContentSecurityPolicy(
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "connect-src 'self' https:",
-    "object-src 'self'",
+    "object-src 'self' blob:",
     "worker-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

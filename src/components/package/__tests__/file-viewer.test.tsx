@@ -200,21 +200,216 @@ describe("FileViewer", () => {
     expect(treeApi.getContent).not.toHaveBeenCalled();
   });
 
-  // ---- PDF renderer ----
+  // ---- PDF renderer (#1282) ----
 
-  it("renders an object tag with the download URL for PDF files", () => {
-    renderFileViewer({
-      fileName: "report.pdf",
-      filePath: "docs/report.pdf",
+  describe("PDF preview", () => {
+    const PDF_BYTES = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n";
+    let fetchMock: Mock;
+    let createObjectURL: Mock;
+    let revokeObjectURL: Mock;
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+
+    beforeEach(() => {
+      fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      createObjectURL = vi.fn(() => "blob:pdf-preview");
+      revokeObjectURL = vi.fn();
+      URL.createObjectURL = createObjectURL as unknown as typeof URL.createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL as unknown as typeof URL.revokeObjectURL;
     });
 
-    const pdfObject = document.querySelector('object[type="application/pdf"]');
-    expect(pdfObject).not.toBeNull();
-    expect(pdfObject).toHaveAttribute(
-      "data",
-      "/api/v1/repositories/my-repo/download/docs/report.pdf"
-    );
-    expect(treeApi.getContent).not.toHaveBeenCalled();
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    });
+
+    function renderPdf(overrides: Partial<FileViewerProps> = {}) {
+      return renderFileViewer({
+        fileName: "report.pdf",
+        filePath: "docs/report.pdf",
+        fileSize: PDF_BYTES.length,
+        ...overrides,
+      });
+    }
+
+    it("renders the PDF from a blob: URL, not the download URL", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(PDF_BYTES, {
+          status: 200,
+          headers: {
+            "content-type": "application/pdf",
+            "content-security-policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+          },
+        }),
+      );
+
+      renderPdf();
+
+      expect(screen.getByText("Loading preview...")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(
+          document.querySelector('object[type="application/pdf"]'),
+        ).toHaveAttribute("data", "blob:pdf-preview");
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/repositories/my-repo/download/docs/report.pdf",
+        expect.objectContaining({ credentials: "include" }),
+      );
+      const blob = createObjectURL.mock.calls[0][0] as Blob;
+      expect(blob.type).toBe("application/pdf");
+      expect(blob.size).toBe(PDF_BYTES.length);
+      expect(treeApi.getContent).not.toHaveBeenCalled();
+    });
+
+    it("types the blob as application/pdf whatever the server sent", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(PDF_BYTES, {
+          status: 200,
+          headers: { "content-type": "application/octet-stream" },
+        }),
+      );
+
+      renderPdf();
+
+      await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+      expect((createObjectURL.mock.calls[0][0] as Blob).type).toBe(
+        "application/pdf",
+      );
+    });
+
+    it("revokes the blob URL on unmount", async () => {
+      fetchMock.mockResolvedValue(new Response(PDF_BYTES, { status: 200 }));
+
+      const { unmount } = renderPdf();
+      await waitFor(() => {
+        expect(
+          document.querySelector('object[type="application/pdf"]'),
+        ).toHaveAttribute("data", "blob:pdf-preview");
+      });
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      unmount();
+
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:pdf-preview");
+    });
+
+    it("aborts the fetch and creates no blob when unmounted while loading", async () => {
+      let signal: AbortSignal | undefined;
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+        signal = init.signal ?? undefined;
+        return new Promise(() => {});
+      });
+
+      const { unmount } = renderPdf();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      unmount();
+
+      expect(signal?.aborted).toBe(true);
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("shows the download message when the fetch fails", async () => {
+      fetchMock.mockResolvedValue(new Response("forbidden", { status: 403 }));
+
+      renderPdf();
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Preview is not available in this browser/),
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByRole("link", { name: "Download the file" })).toHaveAttribute(
+        "href",
+        "/api/v1/repositories/my-repo/download/docs/report.pdf",
+      );
+      expect(document.querySelector("object")).toBeNull();
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("shows the download message when the network request rejects", async () => {
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+      renderPdf();
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Preview is not available in this browser/),
+        ).toBeInTheDocument();
+      });
+      expect(document.querySelector("object")).toBeNull();
+    });
+
+    it("shows the download message when the bytes are not a PDF", async () => {
+      fetchMock.mockResolvedValue(
+        new Response("<html><script>alert(1)</script></html>", { status: 200 }),
+      );
+
+      renderPdf();
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Preview is not available in this browser/),
+        ).toBeInTheDocument();
+      });
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("does not fetch a PDF larger than the preview cap", () => {
+      renderPdf({ fileSize: 26 * 1024 * 1024 });
+
+      expect(
+        screen.getByText(/Preview is not available in this browser/),
+      ).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(document.querySelector("object")).toBeNull();
+    });
+
+    it("stops when the response declares a length above the cap", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(PDF_BYTES, {
+          status: 200,
+          headers: { "content-length": String(26 * 1024 * 1024) },
+        }),
+      );
+
+      renderPdf({ fileSize: undefined });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Preview is not available in this browser/),
+        ).toBeInTheDocument();
+      });
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("stops reading a body that grows past the cap", async () => {
+      const chunk = new Uint8Array(1024 * 1024);
+      chunk.set(new TextEncoder().encode("%PDF-1.7\n"));
+      let sent = 0;
+      const cancel = vi.fn();
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          sent++;
+          controller.enqueue(chunk);
+        },
+        cancel,
+      });
+      fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+
+      renderPdf({ fileSize: undefined });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Preview is not available in this browser/),
+        ).toBeInTheDocument();
+      });
+      expect(cancel).toHaveBeenCalled();
+      expect(sent).toBeLessThan(30);
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
   });
 
   // ---- Binary renderer ----
