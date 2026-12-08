@@ -95,3 +95,10 @@ export const EXCEPTIONS_MIN = "1.13.0";
  * hides the row checkboxes and the delete button.
  */
 export const BUILD_DELETE_MIN = "1.13.0";
+
+/**
+ * Backend release with OIDC RP-initiated logout (artifact-keeper#6505): the
+ * `rp_initiated_logout` and `post_logout_redirect_uri` provider settings, and
+ * `end_session_url` in the logout response. Earlier backends ignore both.
+ */
+export const OIDC_RP_LOGOUT_MIN = "1.13.0";
