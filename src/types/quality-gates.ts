@@ -57,8 +57,13 @@ export interface UpdateQualityGateRequest {
 
 export interface ArtifactHealth {
   artifact_id: string;
-  health_score: number;
-  health_grade: string;
+  /**
+   * `null` when the artifact is unrated: no security, license, quality or
+   * metadata score exists for it (backend 1.13.0, artifact-keeper#5656).
+   * Never `null` on a 1.12.x backend, which scored such an artifact 100 / A.
+   */
+  health_score: number | null;
+  health_grade: string | null;
   security_score?: number | null;
   license_score?: number | null;
   quality_score?: number | null;
