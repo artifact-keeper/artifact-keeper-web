@@ -9,7 +9,7 @@ import type { PackageException } from "@/lib/api/exceptions";
 
 let queryResult: { data?: { items: PackageException[]; total: number }; error?: unknown } = {};
 const queryConfigs: Array<{ queryKey: unknown; queryFn: () => unknown; retry?: unknown; enabled?: boolean }> = [];
-// The exception queue needs backend 1.13.0 (EXCEPTIONS_MIN); tests default
+// The exception queue needs backend 1.14.0 (EXCEPTIONS_MIN); tests default
 // to a backend that has it and the gate tests turn it off.
 const mockExceptionsSupported = vi.hoisted(() =>
   vi.fn(() => ({ supported: true, isLoading: false })),
@@ -128,7 +128,7 @@ describe("MyExceptionRequests", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it.each([["1.12.1"], [undefined]])(
+  it.each([["1.12.1"], ["1.13.0"], [undefined]])(
     "renders nothing, and does not ask, on backend %s",
     (version) => {
       onBackend(version);
@@ -139,8 +139,8 @@ describe("MyExceptionRequests", () => {
     },
   );
 
-  it("asks and shows the requests on backend 1.13.0", () => {
-    onBackend("1.13.0");
+  it("asks and shows the requests on backend 1.14.0", () => {
+    onBackend("1.14.0");
     queryResult = { data: { total: 1, items: [ROW] } };
     render(<MyExceptionRequests />);
     expect(queryConfigs[0].enabled).toBe(true);
