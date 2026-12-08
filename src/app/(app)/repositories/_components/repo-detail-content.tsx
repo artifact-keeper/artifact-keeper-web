@@ -284,7 +284,8 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
 
   // Installed format handlers — resolves the custom layout name for repos
   // backed by a WASM plugin (#592), which report `format: "generic"`.
-  const { data: formatHandlers } = useFormatHandlers();
+  const { data: formatHandlers, isPending: formatHandlersPending } =
+    useFormatHandlers();
 
   // A Remote's upstream mode for the "Cache-only" header badge (#1094).
   const { data: upstreamMode } = useUpstreamMode(repository);
@@ -561,20 +562,25 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   // So the Security tab is no longer admin-only: a non-admin developer gets
   // the summary, and only admins additionally get the form.
   const showProxyScanSummary =
-    isAuthenticated && hasProxyScanSummary(repository);
+    isAuthenticated && hasProxyScanSummary(repository, formatHandlers);
   const showSecurityTab = !!user?.is_admin || showProxyScanSummary;
 
-  // `scan_on_proxy` is accepted for every format but only *enforced* by four
-  // backend handlers (npm, PyPI, OCI/Docker, VS Code — artifact-keeper#1274).
-  // On a proxying repository of any other format the backend stores the flag,
+  // `scan_on_proxy` is accepted for every format but only *enforced* by the
+  // handlers `GET /api/v1/formats` reports as `enforced` (static fallback list
+  // on older backends; artifact-keeper#1274, #1259). On a proxying repository of any other format the backend stores the flag,
   // logs "unsupported for this format" and serves the upstream bytes unscanned,
   // so the toggle must not read as an enableable promise of scanning. Hosted
   // (local/staging) repositories proxy nothing and keep the control unchanged.
   const proxiesUpstream =
     repository?.repo_type === "remote" || repository?.repo_type === "virtual";
   const scanOnProxyEnforced =
-    proxiesUpstream && !!repoFormat && supportsScanOnProxy(repoFormat);
+    proxiesUpstream &&
+    !!repoFormat &&
+    supportsScanOnProxy(repoFormat, formatHandlers);
   const scanOnProxyUnenforced = proxiesUpstream && !scanOnProxyEnforced;
+  // Hold the note back until the format list answers, so a format only the
+  // backend knows is enforced does not flash "served unscanned" first.
+  const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // --- mutations ---
   const deleteMutation = useMutation({
@@ -1763,14 +1769,14 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       }
                       // Only a proxying repository renders a note to point at.
                       aria-describedby={
-                        proxiesUpstream ? "sec-proxy-note" : undefined
+                        showScanOnProxyNote ? "sec-proxy-note" : undefined
                       }
                       onCheckedChange={(v) =>
                         setSecField("scan_on_proxy", v)
                       }
                     />
                   </div>
-                  {proxiesUpstream && (
+                  {showScanOnProxyNote && (
                     <ScanOnProxyNote
                       id="sec-proxy-note"
                       enforced={scanOnProxyEnforced}
