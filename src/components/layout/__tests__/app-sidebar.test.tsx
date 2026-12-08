@@ -358,15 +358,16 @@ describe("AppSidebar", () => {
   });
 
   describe("package exceptions", () => {
-    // The queue needs backend 1.13.0 (EXCEPTIONS_MIN); the gate tests below
+    // The queue needs backend 1.14.0 (EXCEPTIONS_MIN); the gate tests below
     // override this.
     beforeEach(() => {
-      mockUseQuery.mockReturnValue({ data: { version: "1.13.0" } });
+      mockUseQuery.mockReturnValue({ data: { version: "1.14.0" } });
     });
 
     it.each([
       ["1.12.1", { version: "1.12.1" }],
-      ["a pre-release of 1.13.0", { version: "1.13.0-rc.1" }],
+      ["1.13.0", { version: "1.13.0" }],
+      ["a pre-release of 1.14.0", { version: "1.14.0-rc.1" }],
       ["an unknown version", undefined],
     ])("hides every exception entry on backend %s", (_label, health) => {
       mockUseQuery.mockReturnValue({ data: health });
