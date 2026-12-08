@@ -201,6 +201,11 @@ export interface ScanConfig {
   block_on_policy_violation: boolean;
   severity_threshold: string;
   /**
+   * `fail_open` | `fail_closed` | `record_only`, read-only here: the Security
+   * tab uses it to explain the gate (#1255). `undefined` when not reported.
+   */
+  proxy_scan_action?: string;
+  /**
    * The instance-admin lock on the proxy scan policy (artifact-keeper#4363).
    * `undefined` when the backend does not report it.
    */
