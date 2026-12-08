@@ -48,6 +48,10 @@ const repository: Record<string, unknown> = {
 
 // The stored scan config the Security form initialises from.
 let storedScanOnProxy = false;
+// `GET /api/v1/formats` as the `format-handlers` query returns it (#1259).
+let formatHandlers:
+  | { data?: { format_key: string; scan_on_proxy?: string }[]; isPending: boolean }
+  | undefined;
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[] }) => {
@@ -70,6 +74,7 @@ vi.mock("@tanstack/react-query", () => ({
         isFetching: false,
       };
     }
+    if (key === "format-handlers" && formatHandlers) return formatHandlers;
     return { data: undefined, isLoading: false, isFetching: false };
   },
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -151,6 +156,7 @@ beforeEach(() => {
   repository.format_key = null;
   repository.repo_type = "remote";
   storedScanOnProxy = false;
+  formatHandlers = undefined;
 });
 afterEach(() => cleanup());
 
@@ -179,9 +185,6 @@ describe("Scan on Proxy toggle (#1274)", () => {
     await proxySwitch("maven");
 
     expect(screen.getByText(/For MAVEN the backend accepts the setting/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/enforced for npm, PyPI, Docker\/OCI and VS Code remotes/i),
-    ).toBeInTheDocument();
   });
 
   it("applies the gate to virtual repositories too", async () => {
@@ -220,5 +223,50 @@ describe("Scan on Proxy toggle (#1274)", () => {
     await userEvent.click(toggle);
 
     expect(screen.getByRole("switch", { name: "Scan on Proxy" })).toBeDisabled();
+  });
+});
+
+describe("Scan on Proxy toggle — backend-reported coverage (#1259)", () => {
+  it.each(["maven", "gradle"])(
+    "is enableable on a %s remote when the backend reports maven as enforced",
+    async (format) => {
+      formatHandlers = {
+        data: [{ format_key: "maven", scan_on_proxy: "enforced" }],
+        isPending: false,
+      };
+
+      expect(await proxySwitch(format)).toBeEnabled();
+      expect(screen.getByText(VERDICTS_HELP)).toBeInTheDocument();
+      expect(screen.queryByText(UNENFORCED_NOTE)).not.toBeInTheDocument();
+    },
+  );
+
+  it("is disabled on a format the backend reports as only accepted", async () => {
+    formatHandlers = {
+      data: [{ format_key: "helm", scan_on_proxy: "accepted" }],
+      isPending: false,
+    };
+
+    expect(await proxySwitch("helm")).toBeDisabled();
+    expect(screen.getByText(UNENFORCED_NOTE)).toBeInTheDocument();
+  });
+
+  it("falls back to the static list when the backend does not report the field", async () => {
+    formatHandlers = { data: [{ format_key: "maven" }], isPending: false };
+
+    expect(await proxySwitch("maven")).toBeDisabled();
+    expect(screen.getByText(UNENFORCED_NOTE)).toBeInTheDocument();
+  });
+
+  it("does not flash the unenforced note while the format list loads", async () => {
+    formatHandlers = { data: undefined, isPending: true };
+
+    const toggle = await proxySwitch("maven");
+
+    // Conservatively not enableable yet, but no "served unscanned" claim.
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(UNENFORCED_NOTE)).not.toBeInTheDocument();
+    expect(screen.queryByText(VERDICTS_HELP)).not.toBeInTheDocument();
   });
 });
