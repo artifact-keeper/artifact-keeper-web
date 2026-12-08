@@ -212,7 +212,8 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
 
   // Installed format handlers — resolves the custom layout name when the
   // repo is backed by a WASM plugin (#592).
-  const { data: formatHandlers } = useFormatHandlers();
+  const { data: formatHandlers, isPending: formatHandlersPending } =
+    useFormatHandlers();
 
   // -- General settings form state (override-based, like the edit dialog) --
   const defaults = useMemo(
@@ -386,17 +387,20 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   // Generic/Mlmodel repositories (backend `versioning_applies`, #571).
   const versioningSupported = supportsVersioning(repository.format);
 
-  // `scan_on_proxy` is accepted for every format but only *enforced* by four
-  // backend handlers (npm, PyPI, OCI/Docker, VS Code — artifact-keeper#1274).
-  // Mirrors the Security tab's gate in `repo-detail-content.tsx`: on a
+  // `scan_on_proxy` is accepted for every format but only *enforced* by the
+  // handlers `GET /api/v1/formats` reports as `enforced` (static fallback list
+  // on older backends; artifact-keeper#1274, #1259). Mirrors the Security tab's gate in `repo-detail-content.tsx`: on a
   // proxying repository of any other format the flag is stored and the
   // upstream bytes are served unscanned, so the toggle must not read as an
   // enableable promise of scanning. Hosted repositories proxy nothing and keep
   // the control unchanged.
   const proxiesUpstream = isRemote || repository.repo_type === "virtual";
   const scanOnProxyEnforced =
-    proxiesUpstream && supportsScanOnProxy(repository.format);
+    proxiesUpstream && supportsScanOnProxy(repository.format, formatHandlers);
   const scanOnProxyUnenforced = proxiesUpstream && !scanOnProxyEnforced;
+  // Hold the note back until the format list answers, so a format only the
+  // backend knows is enforced does not flash "served unscanned" first.
+  const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // Detect whether the form has unsaved changes
   const hasChanges = useMemo(() => {
@@ -1717,7 +1721,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       Scan upstream artifacts inline as they are proxied
                       through this repository.
                     </p>
-                    {proxiesUpstream && (
+                    {showScanOnProxyNote && (
                       <ScanOnProxyNote
                         id="settings-scan-on-proxy-note"
                         enforced={scanOnProxyEnforced}
@@ -1739,7 +1743,9 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       (scanOnProxyUnenforced && !scanForm.scan_on_proxy)
                     }
                     aria-describedby={
-                      proxiesUpstream ? "settings-scan-on-proxy-note" : undefined
+                      showScanOnProxyNote
+                        ? "settings-scan-on-proxy-note"
+                        : undefined
                     }
                     onCheckedChange={(v) => setScanField("scan_on_proxy", v)}
                   />
