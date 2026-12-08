@@ -47,6 +47,7 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@/lib/api/service-accounts", () => ({
   serviceAccountsApi: {
+    previewRepoSelector: vi.fn(),
     list: vi.fn(),
     listTokens: vi.fn(),
     create: vi.fn(),
@@ -57,8 +58,9 @@ vi.mock("@/lib/api/service-accounts", () => ({
   },
 }));
 
+const mockPermissionCreate = vi.fn();
 vi.mock("@/lib/api/permissions", () => ({
-  permissionsApi: { list: vi.fn(), create: vi.fn() },
+  permissionsApi: { list: vi.fn(), create: (...a: any[]) => mockPermissionCreate(...a) },
 }));
 vi.mock("@/lib/api/projects", () => ({
   projectsApi: { list: vi.fn() },
@@ -111,7 +113,12 @@ vi.mock("@/components/ui/tooltip", () => ({
 }));
 
 vi.mock("@/components/common/page-header", () => ({
-  PageHeader: ({ title }: any) => <h1>{title}</h1>,
+  PageHeader: ({ title, actions }: any) => (
+    <div>
+      <h1>{title}</h1>
+      {actions}
+    </div>
+  ),
 }));
 vi.mock("@/components/common/confirm-dialog", () => ({
   ConfirmDialog: ({ open, title }: any) => (open ? <div>{title}</div> : null),
@@ -138,10 +145,13 @@ vi.mock("@/components/common/data-table", () => ({
   ),
 }));
 vi.mock("@/components/common/token-create-form", () => ({
-  TokenCreateForm: ({ onSubmit }: any) => (
-    <button data-testid="form-submit-btn" onClick={onSubmit}>
-      Create
-    </button>
+  TokenCreateForm: ({ onSubmit, scopes, notice }: any) => (
+    <div>
+      <button data-testid="form-submit-btn" data-scopes={scopes.join(",")} onClick={onSubmit}>
+        Create
+      </button>
+      {notice}
+    </div>
   ),
 }));
 vi.mock("@/components/common/token-created-alert", () => ({
@@ -190,12 +200,16 @@ const GRANT = {
 
 /** The page's useMutation options, in declaration order. */
 let mutationConfigs: any[] = [];
+/** What each useMutation call returned, in the same order. */
+let mutationResults: { mutate: ReturnType<typeof vi.fn>; isPending: boolean }[] = [];
+const CREATE_MUTATION = 0;
 
 /** Index of `createTokenMutation` among the page's useMutation calls. */
 const CREATE_TOKEN_MUTATION = 3;
 
 function setupMocks() {
   mutationConfigs = [];
+  mutationResults = [];
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey[0] === "service-accounts") {
       return { data: [ACCOUNT, OTHER_ACCOUNT], isLoading: false };
@@ -207,7 +221,9 @@ function setupMocks() {
   });
   mockUseMutation.mockImplementation((opts: any) => {
     mutationConfigs.push(opts);
-    return { mutate: vi.fn(), isPending: false };
+    const result = { mutate: vi.fn(), isPending: false };
+    mutationResults.push(result);
+    return result;
   });
 }
 
@@ -393,5 +409,103 @@ describe("ServiceAccountsPage — what an account can reach (artifact-keeper#694
     } finally {
       window.history.replaceState(null, "", "/");
     }
+  });
+});
+
+describe("ServiceAccountsPage — grant access at creation (artifact-keeper#6944)", () => {
+  function openCreate() {
+    render(<ServiceAccountsPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Create Service Account/ }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "deploy" } });
+  }
+  const submit = () => screen.getByRole("button", { name: "Create" });
+
+  it("asks what the account can reach, and needs a target before it creates", () => {
+    openCreate();
+    expect(screen.getByText("What can this account reach?")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Grant access now" })).toBeChecked();
+    expect(submit()).toBeDisabled();
+  });
+
+  it("makes No access an explicit choice, with a warning", () => {
+    openCreate();
+    fireEvent.click(screen.getByRole("radio", { name: "No access for now" }));
+    expect(screen.getByText(/refused everywhere until it is granted access/)).toBeInTheDocument();
+    expect(submit()).not.toBeDisabled();
+
+    fireEvent.click(submit());
+    expect(mutationResults[CREATE_MUTATION].mutate).toHaveBeenCalledWith({
+      req: { name: "deploy", description: undefined },
+      grant: null,
+    });
+  });
+
+  it("creates the account, then its rules, and keeps the account when a rule is refused", async () => {
+    const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
+    (serviceAccountsApi.create as any).mockResolvedValue({ id: "sa-new", username: "svc-deploy" });
+    mockPermissionCreate
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("repository is locked"));
+    render(<ServiceAccountsPage />);
+
+    const result = await mutationConfigs[CREATE_MUTATION].mutationFn({
+      req: { name: "deploy" },
+      grant: {
+        repositories: [
+          { id: "r1", label: "maven-releases" },
+          { id: "r2", label: "npm-local" },
+        ],
+        project: null,
+        actions: ["read", "write"],
+      },
+    });
+
+    expect(mockPermissionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        principal_type: "service_account",
+        principal_id: "sa-new",
+        target_id: "r1",
+        actions: ["read", "write"],
+      }),
+    );
+    expect(result.failed).toHaveLength(1);
+    expect(result.failed[0].label).toBe("npm-local");
+    expect(serviceAccountsApi.delete).not.toHaveBeenCalled();
+  });
+
+  it("shows which grants failed after the account was created, with a retry", () => {
+    openCreate();
+    act(() => {
+      mutationConfigs[CREATE_MUTATION].onSuccess({
+        account: { id: "sa-new", username: "svc-deploy" },
+        failed: [
+          {
+            label: "npm-local",
+            error: "repository is locked",
+            request: { target_type: "repository", target_id: "r2" },
+          },
+        ],
+      });
+    });
+    expect(screen.getByText(/svc-deploy was created, but some access was not granted/)).toBeInTheDocument();
+    expect(screen.getByText(/repository is locked/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByText(/The account is kept/)).toBeInTheDocument();
+  });
+});
+
+describe("ServiceAccountsPage — service account token defaults (artifact-keeper#6944)", () => {
+  it("starts a new token with read and write, and says scopes never add access", () => {
+    render(<ServiceAccountsPage />);
+    openTokenDialog();
+    fireEvent.click(screen.getByRole("button", { name: /Create Token/ }));
+
+    expect(screen.getByTestId("form-submit-btn")).toHaveAttribute(
+      "data-scopes",
+      "read:artifacts,write:artifacts",
+    );
+    expect(screen.getByText(/They never add access/)).toBeInTheDocument();
+    // ci-bot has no rules.
+    expect(screen.getByText(/this token will be refused everywhere/)).toBeInTheDocument();
   });
 });
