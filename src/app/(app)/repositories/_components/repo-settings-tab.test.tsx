@@ -180,10 +180,12 @@ vi.mock("@/components/ui/select", () => ({
   Select: ({
     value,
     onValueChange,
+    disabled,
     children,
   }: {
     value?: string;
     onValueChange?: (v: string) => void;
+    disabled?: boolean;
     children: React.ReactNode;
   }) => {
     const items: Array<{ value: string; label: string }> = [];
@@ -210,6 +212,7 @@ vi.mock("@/components/ui/select", () => ({
       <select
         value={value}
         onChange={(e) => onValueChange?.(e.target.value)}
+        disabled={disabled}
         data-testid="mock-select"
       >
         {items.map((item) => (
@@ -2252,6 +2255,109 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
     );
   });
 
+  describe("what the proxy scan gate blocks (#1255)", () => {
+    const scanning = {
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "critical",
+      proxy_scan_action: "fail_closed",
+    };
+    const severitySelect = () =>
+      screen
+        .getAllByTestId("mock-select")
+        .find((el) =>
+          Array.from((el as HTMLSelectElement).options).some(
+            (o) => o.value === "critical"
+          )
+        ) as HTMLSelectElement;
+
+    it("with the switch off, says any finding blocks and disables the threshold", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().value).toBe("critical"));
+      expect(severitySelect().disabled).toBe(true);
+      expect(
+        screen.getByText(
+          /^Off: a proxied download with any Low, Medium, High or Critical finding is blocked; the severity threshold is not used\./
+        )
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Not used while “Block on policy violation” is off: any finding blocks. Turn it on to use the threshold."
+        )
+      ).toBeTruthy();
+      expect(screen.getByText(/Uploaded artifacts are blocked by scan policies/)).toBeTruthy();
+      // The old copy read as "off means record only".
+      expect(screen.queryByText(/instead of only recording a finding/)).toBeNull();
+      expect(screen.queryByText(/count as a policy violation/)).toBeNull();
+    });
+
+    it("turning the switch on enables the threshold and changes the help", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().disabled).toBe(true));
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      expect(severitySelect().disabled).toBe(false);
+      expect(
+        screen.getByText(
+          /^On: a proxied download is blocked only if a finding is at or above the severity threshold\./
+        )
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Findings at or above this severity block the download; lower ones are let through. A finding with no recorded severity always blocks."
+        )
+      ).toBeTruthy();
+    });
+
+    it("under Record only, disables the threshold even with the switch on", async () => {
+      mockGetScanConfig.mockResolvedValue({
+        ...scanning,
+        block_on_policy_violation: true,
+        proxy_scan_action: "record_only",
+      });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(proxyActionSelect().value).toBe("record_only"));
+      expect(severitySelect().disabled).toBe(true);
+      expect(
+        screen.getByText(/^Not used: the proxy scan action is Record only, so no proxied download is blocked\./)
+      ).toBeTruthy();
+      expect(
+        screen.getByText("Not used: the proxy scan action is Record only, which never blocks.")
+      ).toBeTruthy();
+      // The switch itself stays editable, so it can be set before enforcing.
+      expect(screen.getByLabelText("Block on policy violation")).toHaveProperty("disabled", false);
+    });
+
+    it("follows the edited action: picking Record only disables an applied threshold", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning, block_on_policy_violation: true });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().disabled).toBe(false));
+      await user.selectOptions(proxyActionSelect(), "record_only");
+      expect(severitySelect().disabled).toBe(true);
+      await user.selectOptions(proxyActionSelect(), "fail_open");
+      expect(severitySelect().disabled).toBe(false);
+    });
+
+    it("adds the stricter-of-two note on a virtual repository only", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning });
+      const { unmount } = render(<RepoSettingsTab repository={baseRepo} />, {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(severitySelect()).toBeTruthy());
+      expect(screen.queryByText(/stricter of its own settings/)).toBeNull();
+      unmount();
+      render(<RepoSettingsTab repository={{ ...baseRepo, repo_type: "virtual" }} />, {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(screen.getByText(/stricter of its own settings/)).toBeTruthy());
+    });
+  });
+
   it("reflects a fail_closed config and enabled toggles from the backend", async () => {
     mockGetScanConfig.mockResolvedValue({
       scan_enabled: true,
@@ -2506,7 +2612,12 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
         ) as HTMLSelectElement;
 
     it("sends a handed-back lock back unchanged when another field is saved", async () => {
-      mockGetScanConfig.mockResolvedValue({ ...base, instance_locked: false });
+      // The threshold is editable only with the switch on (#1255).
+      mockGetScanConfig.mockResolvedValue({
+        ...base,
+        block_on_policy_violation: true,
+        instance_locked: false,
+      });
       mockUpdateScanConfig.mockResolvedValue({
         ...base,
         severity_threshold: "critical",
@@ -2664,7 +2775,11 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
     });
 
     it("can pick a stored info threshold again after choosing another, and that is no change", async () => {
-      mockGetScanConfig.mockResolvedValue({ ...base, severity_threshold: "info" });
+      mockGetScanConfig.mockResolvedValue({
+        ...base,
+        block_on_policy_violation: true,
+        severity_threshold: "info",
+      });
       const user = userEvent.setup();
       render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
       await waitFor(() => expect(severitySelect().value).toBe("info"));
@@ -2727,7 +2842,8 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
     });
 
     it("sends nothing for a field toggled and toggled back", async () => {
-      mockGetScanConfig.mockResolvedValue({ ...base });
+      // Switch on, so the threshold stays editable after the round trip (#1255).
+      mockGetScanConfig.mockResolvedValue({ ...base, block_on_policy_violation: true });
       mockUpdateScanConfig.mockResolvedValue({ ...base, severity_threshold: "critical" });
       const user = userEvent.setup();
       render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
