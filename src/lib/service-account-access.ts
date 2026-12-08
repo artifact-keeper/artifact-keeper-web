@@ -47,22 +47,27 @@ export function grantsByAccount(grants: readonly Permission[]): Map<string, Perm
 /** The actions an access form offers. `admin` stays on the Permissions page. */
 export const GRANT_ACTIONS: readonly PermissionAction[] = ["read", "write", "delete"];
 
+/** A chosen target with the name to show for it. */
+export interface GrantTarget {
+  id: string;
+  label: string;
+}
+
 export interface AccessGrantValue {
-  repositoryIds: string[];
-  /** "" for none. */
-  projectId: string;
+  repositories: GrantTarget[];
+  project: GrantTarget | null;
   actions: PermissionAction[];
 }
 
 /** CI both pulls and pushes, so a new grant starts with read and write. */
 export const DEFAULT_ACCESS_GRANT: AccessGrantValue = {
-  repositoryIds: [],
-  projectId: "",
+  repositories: [],
+  project: null,
   actions: ["read", "write"],
 };
 
 export function isAccessGrantComplete(value: AccessGrantValue): boolean {
-  return (value.repositoryIds.length > 0 || !!value.projectId) && value.actions.length > 0;
+  return (value.repositories.length > 0 || !!value.project) && value.actions.length > 0;
 }
 
 export interface PendingGrant {
@@ -76,17 +81,13 @@ export interface FailedGrant extends PendingGrant {
 }
 
 /** One permission rule per chosen repository, plus one for the project. */
-export function buildGrants(
-  accountId: string,
-  value: AccessGrantValue,
-  labelFor: (targetId: string) => string,
-): PendingGrant[] {
+export function buildGrants(accountId: string, value: AccessGrantValue): PendingGrant[] {
   const targets = [
-    ...value.repositoryIds.map((id) => ({ type: "repository" as const, id })),
-    ...(value.projectId ? [{ type: "project" as const, id: value.projectId }] : []),
+    ...value.repositories.map((t) => ({ type: "repository" as const, ...t })),
+    ...(value.project ? [{ type: "project" as const, ...value.project }] : []),
   ];
-  return targets.map(({ type, id }) => ({
-    label: labelFor(id),
+  return targets.map(({ type, id, label }) => ({
+    label,
     request: {
       principal_type: "service_account",
       principal_id: accountId,

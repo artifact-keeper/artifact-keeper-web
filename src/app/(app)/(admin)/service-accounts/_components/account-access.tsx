@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AccessGrantForm, type RepositoryOption } from "./access-grant-form";
+import { AccessGrantForm } from "./access-grant-form";
 
 export const ACCESS_MODEL_COPY =
   "A service account can only do what it has been granted. Token scopes and repository limits narrow that further; they never add access.";
@@ -95,7 +95,6 @@ interface AccountAccessProps {
   loading: boolean;
   /** The rules could not be read; say so instead of "No access". */
   error?: boolean;
-  repositories: readonly RepositoryOption[];
   projects?: readonly Project[];
   /** Open with the grant form showing (the list's "Add access"). */
   initialAdding?: boolean;
@@ -107,7 +106,6 @@ export function AccountAccess({
   grants,
   loading,
   error = false,
-  repositories,
   projects,
   initialAdding = false,
 }: AccountAccessProps) {
@@ -116,11 +114,6 @@ export function AccountAccess({
   const [value, setValue] = useState<AccessGrantValue>(DEFAULT_ACCESS_GRANT);
   const [failed, setFailed] = useState<FailedGrant[]>([]);
   const [pending, setPending] = useState(false);
-
-  const labelFor = (id: string) =>
-    repositories.find((r) => r.id === id)?.key ??
-    projects?.find((p) => p.id === id)?.name ??
-    id;
 
   const run = async (toApply: Parameters<typeof applyGrants>[0]) => {
     setPending(true);
@@ -194,13 +187,12 @@ export function AccountAccess({
           className="space-y-3 border-t pt-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(buildGrants(account.id, value, labelFor));
+            void run(buildGrants(account.id, value));
           }}
         >
           <AccessGrantForm
             value={value}
             onChange={setValue}
-            repositories={repositories}
             projects={projects}
             grantedTargetIds={granted}
             idPrefix={`grant-${account.id}`}

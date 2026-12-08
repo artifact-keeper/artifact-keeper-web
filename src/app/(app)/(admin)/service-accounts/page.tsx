@@ -15,7 +15,6 @@ import { toast } from "sonner";
 
 import { serviceAccountsApi } from "@/lib/api/service-accounts";
 import { projectsApi } from "@/lib/api/projects";
-import { useRepositories } from "@/hooks/use-repositories";
 import {
   SERVICE_ACCOUNT_GRANTS_KEY,
   grantsByAccount,
@@ -166,15 +165,6 @@ export default function ServiceAccountsPage() {
     enabled: !!currentUser?.is_admin,
   });
   const grantsFor = useMemo(() => grantsByAccount(allGrants), [allGrants]);
-
-  const { data: repositoriesData } = useRepositories(
-    { per_page: 1000 },
-    { enabled: !!currentUser?.is_admin },
-  );
-  const repositoryOptions = useMemo(
-    () => (repositoriesData?.items ?? []).map((r) => ({ id: r.id, key: r.key })),
-    [repositoriesData],
-  );
 
   // Optional: without it the grant form simply offers no project picker.
   const { data: projects } = useQuery({
@@ -783,7 +773,6 @@ export default function ServiceAccountsPage() {
                   grants={grantsFor.get(tokenAccount.id) ?? []}
                   loading={grantsLoading}
                   error={grantsError}
-                  repositories={repositoryOptions}
                   projects={projects}
                   initialAdding={addAccessOnOpen}
                 />

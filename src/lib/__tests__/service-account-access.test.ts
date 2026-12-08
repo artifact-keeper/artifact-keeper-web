@@ -76,21 +76,25 @@ describe("access grant value", () => {
 
   it("needs a target and at least one action", () => {
     expect(isAccessGrantComplete(DEFAULT_ACCESS_GRANT)).toBe(false);
-    expect(isAccessGrantComplete({ ...DEFAULT_ACCESS_GRANT, repositoryIds: ["r1"] })).toBe(true);
-    expect(isAccessGrantComplete({ ...DEFAULT_ACCESS_GRANT, projectId: "p1" })).toBe(true);
+    const repo = { id: "r1", label: "maven-releases" };
+    expect(isAccessGrantComplete({ ...DEFAULT_ACCESS_GRANT, repositories: [repo] })).toBe(true);
     expect(
-      isAccessGrantComplete({ repositoryIds: ["r1"], projectId: "", actions: [] }),
-    ).toBe(false);
+      isAccessGrantComplete({ ...DEFAULT_ACCESS_GRANT, project: { id: "p1", label: "Team A" } }),
+    ).toBe(true);
+    expect(isAccessGrantComplete({ repositories: [repo], project: null, actions: [] })).toBe(false);
   });
 });
 
 describe("buildGrants", () => {
   it("makes one service_account rule per repository and one for the project", () => {
-    const grants = buildGrants(
-      "sa-1",
-      { repositoryIds: ["r1", "r2"], projectId: "p1", actions: ["read", "write"] },
-      (id) => `label-${id}`,
-    );
+    const grants = buildGrants("sa-1", {
+      repositories: [
+        { id: "r1", label: "label-r1" },
+        { id: "r2", label: "label-r2" },
+      ],
+      project: { id: "p1", label: "label-p1" },
+      actions: ["read", "write"],
+    });
     expect(grants).toEqual([
       {
         label: "label-r1",
@@ -116,11 +120,14 @@ describe("applyGrants", () => {
     mockCreate
       .mockResolvedValueOnce(perm({ id: "ok" }))
       .mockRejectedValueOnce(new Error("Conflict: duplicate permission"));
-    const grants = buildGrants(
-      "sa-1",
-      { repositoryIds: ["r1", "r2"], projectId: "", actions: ["read"] },
-      (id) => id,
-    );
+    const grants = buildGrants("sa-1", {
+      repositories: [
+        { id: "r1", label: "r1" },
+        { id: "r2", label: "r2" },
+      ],
+      project: null,
+      actions: ["read"],
+    });
 
     const failed = await applyGrants(grants);
 

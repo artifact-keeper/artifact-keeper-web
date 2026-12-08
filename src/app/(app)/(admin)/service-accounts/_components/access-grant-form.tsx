@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { Check, ChevronsUpDown, X } from "lucide-react";
 
 import type { PermissionAction } from "@/lib/api/permissions";
 import type { Project } from "@/lib/api/projects";
-import { GRANT_ACTIONS, type AccessGrantValue } from "@/lib/service-account-access";
+import { useRepositories } from "@/hooks/use-repositories";
+import {
+  GRANT_ACTIONS,
+  type AccessGrantValue,
+  type GrantTarget,
+} from "@/lib/service-account-access";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -27,19 +32,17 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-
-export interface RepositoryOption {
-  id: string;
-  key: string;
-}
+import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 
 /** Radix Select refuses an empty item value. */
 const NO_PROJECT = "__none__";
 
+/** The backend caps the repository listing at 100 per page. */
+const REPO_PAGE_SIZE = 100;
+
 interface AccessGrantFormProps {
   value: AccessGrantValue;
   onChange: (value: AccessGrantValue) => void;
-  repositories: readonly RepositoryOption[];
   /** Omit to hide the project picker (the project list did not load). */
   projects?: readonly Project[];
   /** Targets the account already has a rule on; not offered again. */
@@ -51,22 +54,28 @@ interface AccessGrantFormProps {
 export function AccessGrantForm({
   value,
   onChange,
-  repositories,
   projects,
   grantedTargetIds,
   idPrefix = "grant",
 }: AccessGrantFormProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const repoKey = new Map(repositories.map((r) => [r.id, r.key]));
-  const offered = repositories.filter((r) => !grantedTargetIds?.has(r.id));
+  const [search, setSearch] = useState("");
+  // Searched on the server, so repositories past the first 100 can be found.
+  const q = useDeferredValue(search).trim();
+  const { data: reposData, isLoading: reposLoading } = useRepositories(
+    { per_page: REPO_PAGE_SIZE, q: q || undefined },
+    { enabled: pickerOpen },
+  );
+  const offered = (reposData?.items ?? []).filter((r) => !grantedTargetIds?.has(r.id));
   const offeredProjects = projects?.filter((p) => !grantedTargetIds?.has(p.id));
+  const chosen = new Set(value.repositories.map((r) => r.id));
 
-  const toggleRepo = (id: string) =>
+  const toggleRepo = (repo: GrantTarget) =>
     onChange({
       ...value,
-      repositoryIds: value.repositoryIds.includes(id)
-        ? value.repositoryIds.filter((r) => r !== id)
-        : [...value.repositoryIds, id],
+      repositories: chosen.has(repo.id)
+        ? value.repositories.filter((r) => r.id !== repo.id)
+        : [...value.repositories, repo],
     });
 
   const toggleAction = (action: PermissionAction) =>
@@ -81,7 +90,13 @@ export function AccessGrantForm({
     <div className="space-y-4">
       <div className="space-y-2">
         <Label>Repositories</Label>
-        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <Popover
+          open={pickerOpen}
+          onOpenChange={(open) => {
+            setPickerOpen(open);
+            if (!open) setSearch("");
+          }}
+        >
           <PopoverTrigger asChild>
             <Button
               type="button"
@@ -92,24 +107,38 @@ export function AccessGrantForm({
               className="w-full justify-between font-normal"
             >
               <span className="truncate">
-                {value.repositoryIds.length === 0
+                {value.repositories.length === 0
                   ? "Select repositories..."
-                  : `${value.repositoryIds.length} selected`}
+                  : `${value.repositories.length} selected`}
               </span>
               <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-            <Command>
-              <CommandInput aria-label="Search repositories" placeholder="Search repositories..." />
+            <Command shouldFilter={false}>
+              <CommandInput
+                aria-label="Search repositories"
+                placeholder="Search repositories..."
+                value={search}
+                onValueChange={setSearch}
+              />
               <CommandList>
-                <CommandEmpty>No repositories match.</CommandEmpty>
+                {!reposLoading && offered.length === 0 && (
+                  <CommandEmpty>No repositories match.</CommandEmpty>
+                )}
+                <ListTruncationNotice
+                  shown={reposData?.items?.length ?? 0}
+                  total={reposData?.pagination?.total ?? 0}
+                  className="px-3 py-2 text-xs"
+                />
                 <CommandGroup>
                   {offered.map((r) => (
-                    <CommandItem key={r.id} value={r.key} onSelect={() => toggleRepo(r.id)}>
-                      <Check
-                        className={`size-4 ${value.repositoryIds.includes(r.id) ? "opacity-100" : "opacity-0"}`}
-                      />
+                    <CommandItem
+                      key={r.id}
+                      value={r.id}
+                      onSelect={() => toggleRepo({ id: r.id, label: r.key })}
+                    >
+                      <Check className={`size-4 ${chosen.has(r.id) ? "opacity-100" : "opacity-0"}`} />
                       <span className="min-w-0 flex-1 truncate">{r.key}</span>
                     </CommandItem>
                   ))}
@@ -118,16 +147,12 @@ export function AccessGrantForm({
             </Command>
           </PopoverContent>
         </Popover>
-        {value.repositoryIds.length > 0 && (
+        {value.repositories.length > 0 && (
           <div className="flex flex-wrap gap-1">
-            {value.repositoryIds.map((id) => (
-              <Badge key={id} variant="secondary" className="gap-1 text-xs">
-                {repoKey.get(id) ?? id}
-                <button
-                  type="button"
-                  aria-label={`Remove ${repoKey.get(id) ?? id}`}
-                  onClick={() => toggleRepo(id)}
-                >
+            {value.repositories.map((r) => (
+              <Badge key={r.id} variant="secondary" className="gap-1 text-xs">
+                {r.label}
+                <button type="button" aria-label={`Remove ${r.label}`} onClick={() => toggleRepo(r)}>
                   <X className="size-3" />
                 </button>
               </Badge>
@@ -140,8 +165,11 @@ export function AccessGrantForm({
         <div className="space-y-2">
           <Label>Project (optional)</Label>
           <Select
-            value={value.projectId || NO_PROJECT}
-            onValueChange={(v) => onChange({ ...value, projectId: v === NO_PROJECT ? "" : v })}
+            value={value.project?.id ?? NO_PROJECT}
+            onValueChange={(v) => {
+              const p = offeredProjects.find((x) => x.id === v);
+              onChange({ ...value, project: p ? { id: p.id, label: p.name || p.key } : null });
+            }}
           >
             <SelectTrigger className="w-full" aria-label="Project">
               <SelectValue />
