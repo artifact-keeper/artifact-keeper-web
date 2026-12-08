@@ -85,9 +85,11 @@ export const RECORD_ONLY_MIN = "1.11.0";
  * Backend release with the package exception queue: `/api/v1/exceptions/reviews`,
  * `/api/v1/exceptions/requests`, `/api/v1/admin/security-reviewers` and the
  * `exception_request_url` setting (artifact-keeper#5782, artifact-keeper#5783).
+ * Both backend PRs moved from the 1.13.0 to the 1.14.0 milestone, and backend
+ * 1.13.0 has no `/api/v1/exceptions` routes (#1290).
  * Earlier backends answer 404, so every entry point is hidden on them.
  */
-export const EXCEPTIONS_MIN = "1.13.0";
+export const EXCEPTIONS_MIN = "1.14.0";
 
 /**
  * Backend release with bulk build delete (`POST /api/v1/builds/delete`,
