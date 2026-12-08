@@ -22,6 +22,9 @@ vi.mock("lucide-react", () => {
     Key: stub("Key"),
     ToggleLeft: stub("ToggleLeft"),
     ToggleRight: stub("ToggleRight"),
+    Check: stub("Check"),
+    ChevronsUpDown: stub("ChevronsUpDown"),
+    X: stub("X"),
   };
 });
 
@@ -52,6 +55,13 @@ vi.mock("@/lib/api/service-accounts", () => ({
     createToken: vi.fn(),
     revokeToken: vi.fn(),
   },
+}));
+
+vi.mock("@/lib/api/permissions", () => ({
+  permissionsApi: { list: vi.fn(), create: vi.fn() },
+}));
+vi.mock("@/lib/api/projects", () => ({
+  projectsApi: { list: vi.fn() },
 }));
 
 vi.mock("@/lib/constants/token", () => ({
@@ -153,6 +163,21 @@ const ACCOUNT = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
+const OTHER_ACCOUNT = { ...ACCOUNT, id: "sa-2", username: "svc-deploy", display_name: "Deploy" };
+
+const GRANT = {
+  id: "perm-1",
+  principal_type: "service_account",
+  principal_id: "sa-2",
+  principal_name: "svc-deploy",
+  target_type: "repository",
+  target_id: "repo-1",
+  target_name: "maven-releases",
+  actions: ["read", "write"],
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
 /** The page's useMutation options, in declaration order. */
 let mutationConfigs: any[] = [];
 
@@ -161,11 +186,15 @@ const CREATE_TOKEN_MUTATION = 3;
 
 function setupMocks() {
   mutationConfigs = [];
-  mockUseQuery.mockImplementation((opts: any) =>
-    opts.queryKey[0] === "service-accounts"
-      ? { data: [ACCOUNT], isLoading: false }
-      : { data: [], isLoading: false },
-  );
+  mockUseQuery.mockImplementation((opts: any) => {
+    if (opts.queryKey[0] === "service-accounts") {
+      return { data: [ACCOUNT, OTHER_ACCOUNT], isLoading: false };
+    }
+    if (opts.queryKey[1] === "service-account-grants") {
+      return { data: [GRANT], isLoading: false };
+    }
+    return { data: [], isLoading: false };
+  });
   mockUseMutation.mockImplementation((opts: any) => {
     mutationConfigs.push(opts);
     return { mutate: vi.fn(), isPending: false };
@@ -260,7 +289,9 @@ describe("ServiceAccountsPage — token read scope (#1279)", () => {
     mockUseQuery.mockImplementation((opts: any) =>
       opts.queryKey[0] === "service-accounts"
         ? { data: [ACCOUNT], isLoading: false }
-        : {
+        : opts.queryKey[0] !== "service-account-tokens"
+          ? { data: [], isLoading: false }
+          : {
             data: [
               { id: "t-sync", name: "sync", token_prefix: "akt_s", scopes: ["trigger:sync"], created_at: "2026-01-01T00:00:00Z" },
               { id: "t-read", name: "pull", token_prefix: "akt_r", scopes: ["read:artifacts"], created_at: "2026-01-01T00:00:00Z" },
@@ -286,5 +317,71 @@ describe("ServiceAccountsPage — token read scope (#1279)", () => {
     });
 
     expect(toast.error).toHaveBeenCalledWith(message);
+  });
+});
+
+describe("ServiceAccountsPage — what an account can reach (artifact-keeper#6944)", () => {
+  it("marks an account without grants as No access, with Add access inline", () => {
+    render(<ServiceAccountsPage />);
+    const row = screen.getByText("ci-bot").closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("No access");
+    expect(row).toHaveTextContent("Add access");
+  });
+
+  it("summarizes an account's grants in the list", () => {
+    render(<ServiceAccountsPage />);
+    const row = screen.getByText("svc-deploy").closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("1 repository");
+    expect(row).not.toHaveTextContent("No access");
+  });
+
+  it("does not claim No access when the rules could not be read", () => {
+    mockUseQuery.mockImplementation((opts: any) => {
+      if (opts.queryKey[0] === "service-accounts") return { data: [ACCOUNT], isLoading: false };
+      if (opts.queryKey[1] === "service-account-grants") {
+        return { data: undefined, isLoading: false, isError: true };
+      }
+      return { data: [], isLoading: false };
+    });
+    render(<ServiceAccountsPage />);
+    const row = screen.getByText("ci-bot").closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("Unavailable");
+    expect(row).not.toHaveTextContent("No access");
+  });
+
+  it("shows the account's grants next to its tokens, with a Manage access link", () => {
+    render(<ServiceAccountsPage />);
+    const manage = screen.getAllByTestId("icon-Key")[1].closest("button") as HTMLButtonElement;
+    fireEvent.click(manage);
+
+    const access = screen.getByRole("region", { name: "Access" });
+    expect(access).toHaveTextContent("maven-releases");
+    expect(access).toHaveTextContent("read");
+    expect(access).toHaveTextContent("write");
+    expect(access).toHaveTextContent("they never add access");
+    expect(screen.getByText("Manage access").closest("a")).toHaveAttribute(
+      "href",
+      "/permissions?service_account=sa-2",
+    );
+  });
+
+  it("opens the grant form straight away from the list's Add access", () => {
+    render(<ServiceAccountsPage />);
+    fireEvent.click(screen.getByText("Add access"));
+
+    const access = screen.getByRole("region", { name: "Access" });
+    expect(access).toHaveTextContent("No access");
+    expect(access).toHaveTextContent("refused everywhere");
+    expect(screen.getByRole("button", { name: "Grant access" })).toBeDisabled();
+  });
+
+  it("opens the account named by ?account= on load", () => {
+    window.history.replaceState(null, "", "/service-accounts?account=sa-2");
+    try {
+      render(<ServiceAccountsPage />);
+      expect(screen.getByRole("heading", { name: "svc-deploy" })).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
   });
 });

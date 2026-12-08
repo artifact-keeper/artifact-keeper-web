@@ -1298,4 +1298,89 @@ describe("PermissionsPage", () => {
       });
     });
   });
+
+  // -- opened from a service account (artifact-keeper#6944) ----------------
+
+  describe("opened from a service account's Manage access", () => {
+    const SA_PERM = {
+      ...PERM_1,
+      id: "perm-sa",
+      principal_type: "service_account" as const,
+      principal_id: "service-account-1",
+      principal_name: "svc-release-bot",
+    };
+
+    beforeEach(() => {
+      window.history.replaceState(null, "", "/permissions?service_account=service-account-1");
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [SA_PERM],
+        pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 },
+      });
+    });
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("asks the server for that account's rules only", async () => {
+      renderPage();
+      await waitFor(() => expect(mockPermissionsApi.list).toHaveBeenCalled());
+      expect(mockPermissionsApi.list).toHaveBeenCalledWith(
+        expect.objectContaining({
+          principal_type: "service_account",
+          principal_id: "service-account-1",
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByText(/Showing rules for service account/)).toBeTruthy(),
+      );
+    });
+
+    it("links the account back to its Service Accounts entry", async () => {
+      renderPage();
+      await waitFor(() => expect(screen.getByText("svc-release-bot")).toBeTruthy());
+      expect(screen.getByText("svc-release-bot").closest("a")?.getAttribute("href")).toBe(
+        "/service-accounts?account=service-account-1",
+      );
+    });
+
+    it("prefills a new rule with the account as principal", async () => {
+      const user = userEvent.setup();
+      mockPermissionsApi.create.mockResolvedValue(SA_PERM);
+      renderPage();
+      await waitFor(() => expect(screen.getByText("svc-release-bot")).toBeTruthy());
+      await openCreateDialog(user);
+
+      expect(getFormSelects()[0].value).toBe("service_account");
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: "Principal" }).textContent).toContain(
+          "Release Bot",
+        ),
+      );
+
+      await user.selectOptions(getFormSelects()[2], "repo-1");
+      const submitButtons = screen.getAllByText(/Create Permission/);
+      await user.click(submitButtons[submitButtons.length - 1]);
+      await waitFor(() =>
+        expect(mockPermissionsApi.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            principal_type: "service_account",
+            principal_id: "service-account-1",
+          }),
+        ),
+      );
+    });
+
+    it("Show all rules drops the account scope", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await waitFor(() =>
+        expect(screen.getByText(/Showing rules for service account/)).toBeTruthy(),
+      );
+      await user.click(screen.getByRole("button", { name: "Show all rules" }));
+      expect(new URLSearchParams(window.location.search).get("service_account")).toBeNull();
+      await waitFor(() =>
+        expect(mockPermissionsApi.list).toHaveBeenLastCalledWith(
+          expect.not.objectContaining({ principal_id: "service-account-1" }),
+        ),
+      );
+    });
+  });
 });
