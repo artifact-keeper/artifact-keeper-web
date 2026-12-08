@@ -75,6 +75,13 @@ import type { UpsertScanConfigRequest } from "@/types/security";
 import { supportsVersioning } from "@/lib/api/versions";
 import { supportsPackageAnalysis } from "@/lib/package-analysis-formats";
 import { supportsScanOnProxy } from "@/lib/scan-on-proxy-formats";
+import {
+  SCAN_GATE_SCOPE,
+  SCAN_GATE_VIRTUAL_NOTE,
+  describeBlockOnPolicyViolation,
+  describeSeverityThreshold,
+  severityThresholdState,
+} from "@/lib/scan-gate";
 import { ArtifactVersionsSection } from "./artifact-versions-section";
 import { SbomTabContent } from "./sbom-tab-content";
 import { SecurityTabContent } from "./security-tab-content";
@@ -282,7 +289,8 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
 
   // Installed format handlers — resolves the custom layout name for repos
   // backed by a WASM plugin (#592), which report `format: "generic"`.
-  const { data: formatHandlers } = useFormatHandlers();
+  const { data: formatHandlers, isPending: formatHandlersPending } =
+    useFormatHandlers();
 
   const repoFormat = repository?.format;
   // Derive effective view mode: explicit user choice wins; otherwise default
@@ -536,6 +544,13 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
     severity_threshold: repoSecurity?.config?.severity_threshold ?? "high",
   };
   const currentSecForm: UpsertScanConfigRequest = { ...securityDefaults, ...secEdits };
+  // This form has no proxy scan action; it is read from the stored row only
+  // to explain the gate (#1255). Not reported: the backend default, fail open.
+  const secProxyScanAction = repoSecurity?.config?.proxy_scan_action;
+  const secSeverityState = severityThresholdState(
+    currentSecForm.block_on_policy_violation,
+    secProxyScanAction,
+  );
   const setSecField = <K extends keyof UpsertScanConfigRequest>(
     key: K,
     value: UpsertScanConfigRequest[K],
@@ -557,20 +572,25 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   // So the Security tab is no longer admin-only: a non-admin developer gets
   // the summary, and only admins additionally get the form.
   const showProxyScanSummary =
-    isAuthenticated && hasProxyScanSummary(repository);
+    isAuthenticated && hasProxyScanSummary(repository, formatHandlers);
   const showSecurityTab = !!user?.is_admin || showProxyScanSummary;
 
-  // `scan_on_proxy` is accepted for every format but only *enforced* by four
-  // backend handlers (npm, PyPI, OCI/Docker, VS Code — artifact-keeper#1274).
-  // On a proxying repository of any other format the backend stores the flag,
+  // `scan_on_proxy` is accepted for every format but only *enforced* by the
+  // handlers `GET /api/v1/formats` reports as `enforced` (static fallback list
+  // on older backends; artifact-keeper#1274, #1259). On a proxying repository of any other format the backend stores the flag,
   // logs "unsupported for this format" and serves the upstream bytes unscanned,
   // so the toggle must not read as an enableable promise of scanning. Hosted
   // (local/staging) repositories proxy nothing and keep the control unchanged.
   const proxiesUpstream =
     repository?.repo_type === "remote" || repository?.repo_type === "virtual";
   const scanOnProxyEnforced =
-    proxiesUpstream && !!repoFormat && supportsScanOnProxy(repoFormat);
+    proxiesUpstream &&
+    !!repoFormat &&
+    supportsScanOnProxy(repoFormat, formatHandlers);
   const scanOnProxyUnenforced = proxiesUpstream && !scanOnProxyEnforced;
+  // Hold the note back until the format list answers, so a format only the
+  // backend knows is enforced does not flash "served unscanned" first.
+  const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // --- mutations ---
   const deleteMutation = useMutation({
@@ -1755,14 +1775,14 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       }
                       // Only a proxying repository renders a note to point at.
                       aria-describedby={
-                        proxiesUpstream ? "sec-proxy-note" : undefined
+                        showScanOnProxyNote ? "sec-proxy-note" : undefined
                       }
                       onCheckedChange={(v) =>
                         setSecField("scan_on_proxy", v)
                       }
                     />
                   </div>
-                  {proxiesUpstream && (
+                  {showScanOnProxyNote && (
                     <ScanOnProxyNote
                       id="sec-proxy-note"
                       enforced={scanOnProxyEnforced}
@@ -1773,25 +1793,47 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                     />
                   )}
                 </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="sec-block">Block on Violation</Label>
-                  <Switch
-                    id="sec-block"
-                    checked={currentSecForm.block_on_policy_violation}
-                    onCheckedChange={(v) =>
-                      setSecField("block_on_policy_violation", v)
-                    }
-                  />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="sec-block">Block on Violation</Label>
+                    <Switch
+                      id="sec-block"
+                      aria-describedby="sec-block-help"
+                      checked={currentSecForm.block_on_policy_violation}
+                      onCheckedChange={(v) =>
+                        setSecField("block_on_policy_violation", v)
+                      }
+                    />
+                  </div>
+                  <p
+                    id="sec-block-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeBlockOnPolicyViolation(
+                      currentSecForm.block_on_policy_violation,
+                      secProxyScanAction,
+                    )}{" "}
+                    {SCAN_GATE_SCOPE}
+                    {repository.repo_type === "virtual" &&
+                      ` ${SCAN_GATE_VIRTUAL_NOTE}`}
+                  </p>
                 </div>
                 <div className="space-y-2">
-                  <Label>Severity Threshold</Label>
+                  <Label htmlFor="sec-severity">Severity Threshold</Label>
                   <Select
                     value={currentSecForm.severity_threshold}
                     onValueChange={(v) =>
                       setSecField("severity_threshold", v)
                     }
+                    // The backend ignores the threshold unless the switch
+                    // is on and the action enforces (#1255).
+                    disabled={secSeverityState !== "applied"}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger
+                      id="sec-severity"
+                      className="w-full"
+                      aria-describedby="sec-severity-help"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1801,6 +1843,15 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       <SelectItem value="low">Low</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p
+                    id="sec-severity-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeSeverityThreshold(
+                      secSeverityState,
+                      "Block on Violation",
+                    )}
+                  </p>
                 </div>
                 {/* The lock is changed in Settings; here it is only shown
                     (#1213). */}

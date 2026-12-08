@@ -34,6 +34,13 @@ import {
   describeProxyScanAction,
   isKnownProxyScanAction,
 } from "@/lib/proxy-scan-action";
+import {
+  SCAN_GATE_SCOPE,
+  SCAN_GATE_VIRTUAL_NOTE,
+  describeBlockOnPolicyViolation,
+  describeSeverityThreshold,
+  severityThresholdState,
+} from "@/lib/scan-gate";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { useRpmRepodataCapabilities } from "@/hooks/use-rpm-repodata-capabilities";
 import { parseRepodataDepth, supportsRpmRepodataDepth } from "@/lib/rpm-repodata";
@@ -211,7 +218,8 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
 
   // Installed format handlers — resolves the custom layout name when the
   // repo is backed by a WASM plugin (#592).
-  const { data: formatHandlers } = useFormatHandlers();
+  const { data: formatHandlers, isPending: formatHandlersPending } =
+    useFormatHandlers();
 
   // -- General settings form state (override-based, like the edit dialog) --
   const defaults = useMemo(
@@ -385,17 +393,20 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   // Generic/Mlmodel repositories (backend `versioning_applies`, #571).
   const versioningSupported = supportsVersioning(repository.format);
 
-  // `scan_on_proxy` is accepted for every format but only *enforced* by four
-  // backend handlers (npm, PyPI, OCI/Docker, VS Code — artifact-keeper#1274).
-  // Mirrors the Security tab's gate in `repo-detail-content.tsx`: on a
+  // `scan_on_proxy` is accepted for every format but only *enforced* by the
+  // handlers `GET /api/v1/formats` reports as `enforced` (static fallback list
+  // on older backends; artifact-keeper#1274, #1259). Mirrors the Security tab's gate in `repo-detail-content.tsx`: on a
   // proxying repository of any other format the flag is stored and the
   // upstream bytes are served unscanned, so the toggle must not read as an
   // enableable promise of scanning. Hosted repositories proxy nothing and keep
   // the control unchanged.
   const proxiesUpstream = isRemote || repository.repo_type === "virtual";
   const scanOnProxyEnforced =
-    proxiesUpstream && supportsScanOnProxy(repository.format);
+    proxiesUpstream && supportsScanOnProxy(repository.format, formatHandlers);
   const scanOnProxyUnenforced = proxiesUpstream && !scanOnProxyEnforced;
+  // Hold the note back until the format list answers, so a format only the
+  // backend knows is enforced does not flash "served unscanned" first.
+  const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // Detect whether the form has unsaved changes
   const hasChanges = useMemo(() => {
@@ -722,6 +733,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     (isComparableVersion(health?.version)
       ? backendAtLeast(health?.version, RECORD_ONLY_MIN)
       : !healthPending && scanConfig?.proxy_scan_action_reported !== false);
+  // Whether the proxy scan gate uses the threshold being edited (#1255).
+  const severityState = scanForm
+    ? severityThresholdState(
+        scanForm.block_on_policy_violation,
+        scanForm.proxy_scan_action,
+      )
+    : "applied";
   const offeredProxyScanActions = PROXY_SCAN_ACTION_VALUES.filter(
     (action) => action !== "record_only" || recordOnlySupported
   );
@@ -1649,10 +1667,8 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                 Scanning &amp; enforcement
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Vulnerability scanning and inline scan-and-block for this
-                repository. When blocking is on, artifacts that violate the
-                policy are actively prevented from being downloaded rather than
-                only flagged after the fact.
+                Vulnerability scanning for this repository, and what the proxy
+                scan gate blocks when it scans a proxied download.
               </p>
             </div>
 
@@ -1709,7 +1725,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       Scan upstream artifacts inline as they are proxied
                       through this repository.
                     </p>
-                    {proxiesUpstream && (
+                    {showScanOnProxyNote && (
                       <ScanOnProxyNote
                         id="settings-scan-on-proxy-note"
                         enforced={scanOnProxyEnforced}
@@ -1731,7 +1747,9 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       (scanOnProxyUnenforced && !scanForm.scan_on_proxy)
                     }
                     aria-describedby={
-                      proxiesUpstream ? "settings-scan-on-proxy-note" : undefined
+                      showScanOnProxyNote
+                        ? "settings-scan-on-proxy-note"
+                        : undefined
                     }
                     onCheckedChange={(v) => setScanField("scan_on_proxy", v)}
                   />
@@ -1743,13 +1761,22 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     <Label htmlFor="settings-scan-block">
                       Block on policy violation
                     </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Actively block downloads of artifacts that violate the
-                      severity policy, instead of only recording a finding.
+                    <p
+                      id="settings-scan-block-help"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {describeBlockOnPolicyViolation(
+                        scanForm.block_on_policy_violation,
+                        scanForm.proxy_scan_action,
+                      )}{" "}
+                      {SCAN_GATE_SCOPE}
+                      {repository.repo_type === "virtual" &&
+                        ` ${SCAN_GATE_VIRTUAL_NOTE}`}
                     </p>
                   </div>
                   <Switch
                     id="settings-scan-block"
+                    aria-describedby="settings-scan-block-help"
                     checked={scanForm.block_on_policy_violation}
                     disabled={!scanForm.scan_enabled}
                     onCheckedChange={(v) =>
@@ -1768,12 +1795,17 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     onValueChange={(v) =>
                       setScanField("severity_threshold", v)
                     }
-                    disabled={!scanForm.scan_enabled}
+                    // The backend ignores the threshold unless the switch
+                    // is on and the action enforces (#1255).
+                    disabled={
+                      !scanForm.scan_enabled || severityState !== "applied"
+                    }
                   >
                     <SelectTrigger
                       id="settings-scan-severity"
                       className="w-40"
                       aria-label="Severity threshold"
+                      aria-describedby="settings-scan-severity-help"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -1796,9 +1828,11 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       )}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Findings at or above this severity count as a policy
-                    violation.
+                  <p
+                    id="settings-scan-severity-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeSeverityThreshold(severityState)}
                   </p>
                 </div>
 
