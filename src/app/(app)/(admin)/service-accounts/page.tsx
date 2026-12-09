@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
@@ -14,6 +14,12 @@ import {
 import { toast } from "sonner";
 
 import { serviceAccountsApi } from "@/lib/api/service-accounts";
+import { projectsApi } from "@/lib/api/projects";
+import {
+  SERVICE_ACCOUNT_GRANTS_KEY,
+  grantsByAccount,
+  listServiceAccountGrants,
+} from "@/lib/service-account-access";
 import { apiErrorMessage } from "@/lib/api/fetch";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import type {
@@ -58,6 +64,11 @@ import { EmptyState } from "@/components/common/empty-state";
 import { TokenCreatedAlert } from "@/components/common/token-created-alert";
 import { TokenCreateForm } from "@/components/common/token-create-form";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
+import {
+  AccountAccess,
+  NoAccessBadge,
+  summarizeGrants,
+} from "./_components/account-access";
 
 function renderRepoAccess(t: ServiceAccountToken) {
   if (t.repo_selector) {
@@ -124,12 +135,43 @@ export default function ServiceAccountsPage() {
     useState<CreateTokenResponse | null>(null);
   const [revokeTokenId, setRevokeTokenId] = useState<string | null>(null);
   const [tokenRepoSelector, setTokenRepoSelector] = useState<RepoSelector>({});
+  // The list's "Add access" opens the account with the grant form showing.
+  const [addAccessOnOpen, setAddAccessOnOpen] = useState(false);
+  // `?account=<id>` opens that account, e.g. from a Permissions page link.
+  const [linkedAccountId, setLinkedAccountId] = useState<string | null>(() =>
+    globalThis.window === undefined
+      ? null
+      : new URLSearchParams(globalThis.window.location.search).get("account"),
+  );
 
   // Queries
   const { data: accounts = [], isLoading } = useQuery({
     queryKey: ["service-accounts"],
     queryFn: () => serviceAccountsApi.list(),
     enabled: !!currentUser?.is_admin,
+  });
+
+  // What each account can reach (#6944): its permission rules, read in one
+  // paged sweep and grouped by account. No API on backend 1.12.x lists a
+  // principal's role assignments, and a new account has none, so grants are
+  // the whole picture shown here.
+  const {
+    data: allGrants = [],
+    isLoading: grantsLoading,
+    isError: grantsError,
+  } = useQuery({
+    queryKey: SERVICE_ACCOUNT_GRANTS_KEY,
+    queryFn: listServiceAccountGrants,
+    enabled: !!currentUser?.is_admin,
+  });
+  const grantsFor = useMemo(() => grantsByAccount(allGrants), [allGrants]);
+
+  // Optional: without it the grant form simply offers no project picker.
+  const { data: projects } = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => projectsApi.list(),
+    enabled: !!currentUser?.is_admin,
+    retry: false,
   });
 
   const { data: tokens = [], isLoading: tokensLoading } = useQuery({
@@ -226,10 +268,28 @@ export default function ServiceAccountsPage() {
     setEditOpen(true);
   }, []);
 
-  const handleManageTokens = useCallback((account: ServiceAccount) => {
-    setTokenAccount(account);
-    setTokenDialogOpen(true);
+  const handleManageTokens = useCallback(
+    (account: ServiceAccount, addAccess = false) => {
+      setTokenAccount(account);
+      setAddAccessOnOpen(addAccess);
+      setTokenDialogOpen(true);
+    },
+    [],
+  );
+
+  // Back from the token form, the access panel opens closed.
+  const openCreateToken = useCallback(() => {
+    setAddAccessOnOpen(false);
+    setCreateTokenOpen(true);
   }, []);
+
+  // Open a linked account once the list has it. Adjusted during render,
+  // React's pattern for state derived from loaded data.
+  if (linkedAccountId && accounts.length > 0) {
+    const linked = accounts.find((a) => a.id === linkedAccountId);
+    setLinkedAccountId(null);
+    if (linked) handleManageTokens(linked);
+  }
 
   if (!currentUser?.is_admin) {
     return (
@@ -276,6 +336,36 @@ export default function ServiceAccountsPage() {
       ),
     },
     {
+      id: "access",
+      header: "Access",
+      cell: (a) => {
+        if (grantsLoading) {
+          return <span className="text-xs text-muted-foreground">...</span>;
+        }
+        // Not "No access": the rules could not be read, so nothing is known.
+        if (grantsError) {
+          return <span className="text-xs text-muted-foreground">Unavailable</span>;
+        }
+        const grants = grantsFor.get(a.id) ?? [];
+        if (grants.length > 0) {
+          return <span className="text-sm">{summarizeGrants(grants)}</span>;
+        }
+        return (
+          <div className="flex items-center gap-2">
+            <NoAccessBadge />
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              onClick={() => handleManageTokens(a, true)}
+            >
+              Add access
+            </Button>
+          </div>
+        );
+      },
+    },
+    {
       id: "tokens",
       header: "Tokens",
       accessor: (a) => a.token_count,
@@ -311,7 +401,7 @@ export default function ServiceAccountsPage() {
                 <Key className="size-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Manage Tokens</TooltipContent>
+            <TooltipContent>Access and tokens</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -620,13 +710,11 @@ export default function ServiceAccountsPage() {
             could not fit — the table spilled over the dialog's edge. Same idiom
             the other wide dialogs in this app use; past the cap the table
             scrolls horizontally inside the dialog. */}
-        <DialogContent className="w-[min(72rem,calc(100vw-2rem))] max-w-[calc(100%-2rem)] sm:max-w-none">
+        <DialogContent className="max-h-[90vh] w-[min(72rem,calc(100vw-2rem))] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-none">
           <DialogHeader>
-            <DialogTitle>
-              Tokens: {tokenAccount?.username}
-            </DialogTitle>
+            <DialogTitle>{tokenAccount?.username}</DialogTitle>
             <DialogDescription>
-              Manage API tokens for this service account.
+              What this service account can reach, and its API tokens.
             </DialogDescription>
           </DialogHeader>
 
@@ -678,10 +766,22 @@ export default function ServiceAccountsPage() {
             />
           ) : (
             <div className="space-y-4">
-              <div className="flex justify-end">
+              {tokenAccount && (
+                <AccountAccess
+                  key={tokenAccount.id}
+                  account={tokenAccount}
+                  grants={grantsFor.get(tokenAccount.id) ?? []}
+                  loading={grantsLoading}
+                  error={grantsError}
+                  projects={projects}
+                  initialAdding={addAccessOnOpen}
+                />
+              )}
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">Tokens</h3>
                 <Button
                   size="sm"
-                  onClick={() => setCreateTokenOpen(true)}
+                  onClick={openCreateToken}
                 >
                   <Plus className="size-4" />
                   Create Token
@@ -696,7 +796,7 @@ export default function ServiceAccountsPage() {
                   action={
                     <Button
                       size="sm"
-                      onClick={() => setCreateTokenOpen(true)}
+                      onClick={openCreateToken}
                     >
                       <Plus className="size-4" />
                       Create Token
