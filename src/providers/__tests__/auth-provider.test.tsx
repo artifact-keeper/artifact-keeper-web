@@ -79,6 +79,9 @@ function TestConsumer() {
       <span data-testid="must-change">{String(auth.mustChangePassword)}</span>
       <span data-testid="expires-at">{auth.passwordExpiresAt ?? "null"}</span>
       <span data-testid="remote-key-rejected">{String(auth.remoteKeyRejected)}</span>
+      <span data-testid="session-unavailable">
+        {auth.sessionUnavailable ? String(auth.sessionUnavailable.retryInSeconds) : "null"}
+      </span>
     </div>
   );
 }
@@ -631,6 +634,125 @@ describe("AuthProvider", () => {
     expect(capturedAuthRef.current!.totpRequired).toBe(false);
     expect(capturedAuthRef.current!.totpToken).toBeNull();
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
+  });
+
+  describe("a busy server on the session check (#1281)", () => {
+    const USER = {
+      id: "u1",
+      username: "admin",
+      email: "admin@test.com",
+      is_admin: true,
+      must_change_password: false,
+    };
+    const shed = (retryAfter: string) => ({
+      data: undefined,
+      error: { code: "POOL_EXHAUSTED", message: "busy", status: 503 },
+      response: new Response("", { status: 503, headers: { "Retry-After": retryAfter } }),
+    });
+
+    it("does not treat a 503 on the first /auth/me as signed out, and recovers on retry", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("20"))
+        .mockResolvedValueOnce({ data: USER, error: undefined, response: new Response("{}") });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("20");
+      });
+      // Still loading, so guarded pages wait instead of redirecting to /login.
+      expect(screen.getByTestId("loading").textContent).toBe("true");
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      // The anonymous path (demo auto-login probe) did not run.
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+
+      await act(async () => {
+        capturedAuthRef.current!.retrySessionCheck();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      });
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+
+    it("checks again by itself after Retry-After", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("1"))
+        .mockResolvedValueOnce({ data: USER, error: undefined, response: new Response("{}") });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("1");
+      });
+      await waitFor(
+        () => {
+          expect(screen.getByTestId("authenticated").textContent).toBe("true");
+        },
+        { timeout: 3000 }
+      );
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes anonymous once the retried check says 401", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("20"))
+        .mockResolvedValueOnce({
+          data: undefined,
+          error: { code: "UNAUTHORIZED" },
+          response: new Response("", { status: 401 }),
+        });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("20");
+      });
+      await act(async () => {
+        capturedAuthRef.current!.retrySessionCheck();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("loading").textContent).toBe("false");
+      });
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+
+    it("keeps a signed-in user when refreshUser is shed", async () => {
+      mockSdkGetCurrentUser.mockResolvedValueOnce({ data: USER, error: undefined });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      });
+
+      mockSdkGetCurrentUser.mockResolvedValueOnce(shed("5"));
+      await act(async () => {
+        await capturedAuthRef.current!.refreshUser();
+      });
+
+      expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
   });
 
   it("throws error when useAuth is used outside AuthProvider", () => {

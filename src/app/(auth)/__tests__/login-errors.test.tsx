@@ -258,7 +258,10 @@ describe("LoginPage sign-in errors", () => {
     render(<LoginPage />);
     for (let i = 0; i < 3; i++) await submit();
     await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(3));
-    expect(screen.getByText("Database unavailable")).toBeInTheDocument();
+    // A 503 reads as temporary (#1281), not as a failed sign-in.
+    expect(
+      screen.getByText("The server's database is temporarily unavailable. Try again in a moment.")
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Still can't sign in/)).not.toBeInTheDocument();
   });
 
