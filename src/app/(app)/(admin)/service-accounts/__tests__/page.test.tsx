@@ -203,6 +203,8 @@ let mutationConfigs: any[] = [];
 /** What each useMutation call returned, in the same order. */
 let mutationResults: { mutate: ReturnType<typeof vi.fn>; isPending: boolean }[] = [];
 const CREATE_MUTATION = 0;
+/** How many useMutation calls the page makes per render. */
+const MUTATIONS_PER_RENDER = 5;
 
 /** Index of `createTokenMutation` among the page's useMutation calls. */
 const CREATE_TOKEN_MUTATION = 3;
@@ -434,10 +436,14 @@ describe("ServiceAccountsPage — grant access at creation (artifact-keeper#6944
     expect(submit()).not.toBeDisabled();
 
     fireEvent.click(submit());
-    expect(mutationResults[CREATE_MUTATION].mutate).toHaveBeenCalledWith({
-      req: { name: "deploy", description: undefined },
-      grant: null,
-    });
+    // Every render calls useMutation again, so the form submits through the
+    // latest render's create mutation, not the first one: look across all.
+    const createCalls = mutationResults
+      .filter((_, i) => i % MUTATIONS_PER_RENDER === CREATE_MUTATION)
+      .flatMap((r) => r.mutate.mock.calls);
+    expect(createCalls).toContainEqual([
+      { req: { name: "deploy", description: undefined }, grant: null },
+    ]);
   });
 
   it("creates the account, then its rules, and keeps the account when a rule is refused", async () => {
