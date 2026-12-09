@@ -68,6 +68,13 @@ vi.mock("@/lib/api/sso", () => ({
   ssoApi: mockSsoApi,
 }));
 
+// The backend version gates the OIDC logout settings (#1272). Defaults to a
+// 1.12 backend, which predates them.
+const mockGetHealth = vi.fn();
+vi.mock("@/lib/api/admin", () => ({
+  adminApi: { getHealth: () => mockGetHealth() },
+}));
+
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
@@ -274,6 +281,7 @@ async function renderPage() {
 beforeEach(async () => {
   vi.clearAllMocks();
   mockUseAuth.mockReturnValue({ user: ADMIN_USER });
+  mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.12.6" });
   mockSsoApi.listOidc.mockResolvedValue([OIDC_WITH_EXTRA_MAPPING]);
   mockSsoApi.listLdap.mockResolvedValue([]);
   mockSsoApi.listSaml.mockResolvedValue([SAML_WITH_EXTRA_MAPPING]);
@@ -840,5 +848,124 @@ describe("SSO OIDC allow_legacy_rsa_keys toggle", () => {
     expect(
       screen.getByText(/Below the OWASP ASVS 4\.0 baseline/i),
     ).toBeTruthy();
+  });
+});
+
+describe("SSO OIDC identity provider sign-out settings (#1272)", () => {
+  const LOGOUT_SWITCH = /Sign out of the identity provider/i;
+  const REDIRECT_URI = /Post-logout redirect URI/i;
+
+  async function openEditDialog() {
+    const user = userEvent.setup();
+    await renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Corporate IdP")).toBeTruthy();
+    });
+    await user.click(
+      screen.getByRole("button", { name: /Edit OIDC provider Corporate IdP/i }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Edit OIDC Provider")).toBeTruthy();
+    });
+    return user;
+  }
+
+  async function savedMapping(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: /Save Changes/i }));
+    await waitFor(() => {
+      expect(mockSsoApi.updateOidc).toHaveBeenCalledTimes(1);
+    });
+    const [, payload] = mockSsoApi.updateOidc.mock.calls[0] as [
+      string,
+      { attribute_mapping?: Record<string, unknown> },
+    ];
+    return payload.attribute_mapping ?? {};
+  }
+
+  it("hides the settings and sends neither key on a backend before 1.13.0", async () => {
+    const user = await openEditDialog();
+    // Give the /health query time to settle before asserting absence.
+    await waitFor(() => expect(mockGetHealth).toHaveBeenCalled());
+    expect(screen.queryByLabelText(LOGOUT_SWITCH)).toBeNull();
+    expect(screen.queryByLabelText(REDIRECT_URI)).toBeNull();
+    const mapping = await savedMapping(user);
+    expect(mapping).not.toHaveProperty("rp_initiated_logout");
+    expect(mapping).not.toHaveProperty("post_logout_redirect_uri");
+  });
+
+  it("shows the settings on backend 1.13.0, off by default, and clears an empty URI", async () => {
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.13.0" });
+    const user = await openEditDialog();
+    const toggle = (await screen.findByLabelText(LOGOUT_SWITCH)) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    // The URI only matters while the switch is on.
+    expect((screen.getByLabelText(REDIRECT_URI) as HTMLInputElement).disabled).toBe(true);
+    const mapping = await savedMapping(user);
+    expect(mapping.rp_initiated_logout).toBe(false);
+    // null removes the key under the backend's merge-patch.
+    expect(mapping.post_logout_redirect_uri).toBeNull();
+    expect(mapping.custom_claim).toBe("department_code");
+  });
+
+  it("sends the switch as a boolean and the trimmed redirect URI", async () => {
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.13.2" });
+    const user = await openEditDialog();
+    await user.click(await screen.findByLabelText(LOGOUT_SWITCH));
+    await user.type(
+      screen.getByLabelText(REDIRECT_URI),
+      "  https://ak.example.com/login ",
+    );
+    const mapping = await savedMapping(user);
+    expect(mapping.rp_initiated_logout).toBe(true);
+    expect(mapping.post_logout_redirect_uri).toBe("https://ak.example.com/login");
+  });
+
+  it("shows stored settings when the provider carries them, whatever the version", async () => {
+    // ssoApi stringifies mapping values, so the stored boolean arrives as "true".
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "dev" });
+    mockSsoApi.listOidc.mockResolvedValue([
+      {
+        ...OIDC_WITH_EXTRA_MAPPING,
+        attribute_mapping: {
+          ...OIDC_WITH_EXTRA_MAPPING.attribute_mapping,
+          rp_initiated_logout: "true",
+          post_logout_redirect_uri: "https://ak.example.com/",
+        },
+      },
+    ]);
+    const user = await openEditDialog();
+    expect(((await screen.findByLabelText(LOGOUT_SWITCH)) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(REDIRECT_URI) as HTMLInputElement).value).toBe(
+      "https://ak.example.com/",
+    );
+    const mapping = await savedMapping(user);
+    // A boolean again, not the stringified copy (the backend rejects "true").
+    expect(mapping.rp_initiated_logout).toBe(true);
+    expect(mapping.post_logout_redirect_uri).toBe("https://ak.example.com/");
+  });
+
+  it("leaves an empty redirect URI out of a new provider", async () => {
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.13.0" });
+    mockSsoApi.createOidc.mockResolvedValue(OIDC_WITH_EXTRA_MAPPING);
+    const user = userEvent.setup();
+    await renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Corporate IdP")).toBeTruthy();
+    });
+    await user.click(screen.getAllByRole("button", { name: /^Add Provider$/i })[0]);
+    await user.type(screen.getByLabelText(/^Name$/i), "New IdP");
+    await user.type(screen.getByLabelText(/Issuer URL/i), "https://idp.example.com");
+    await user.type(screen.getByLabelText(/Client ID/i), "client");
+    await user.type(screen.getByLabelText(/Client Secret/i), "secret");
+    await user.click(await screen.findByLabelText(LOGOUT_SWITCH));
+    await user.click(screen.getByRole("button", { name: /Create Provider/i }));
+    await waitFor(() => {
+      expect(mockSsoApi.createOidc).toHaveBeenCalledTimes(1);
+    });
+    const [payload] = mockSsoApi.createOidc.mock.calls[0] as [
+      { attribute_mapping?: Record<string, unknown> },
+    ];
+    expect(payload.attribute_mapping?.rp_initiated_logout).toBe(true);
+    expect(payload.attribute_mapping).not.toHaveProperty("post_logout_redirect_uri");
   });
 });

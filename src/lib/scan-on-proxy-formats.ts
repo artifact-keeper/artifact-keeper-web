@@ -1,7 +1,12 @@
 import type { RepositoryFormat } from "@/types";
+import type { FormatHandler } from "@/lib/api/format-handlers";
 
 // ---------------------------------------------------------------------------
 // Scan-on-proxy format coverage (backend artifact-keeper#1274)
+//
+// FALLBACK ONLY: backends from 1.11.0 report coverage per handler in
+// `GET /api/v1/formats` (`scan_on_proxy`), which `supportsScanOnProxy` prefers
+// (#1259). This list is what backend 1.10.0 enforced.
 //
 // Shared logic, so it lives in `src/lib` next to the sibling per-format
 // capability predicates (`supportsPackageAnalysis`, `supportsVersioning`)
@@ -52,11 +57,54 @@ export const SCAN_ON_PROXY_GATED_FORMATS: ReadonlySet<RepositoryFormat> = new Se
 ]);
 
 /**
+ * Alias formats and the backend handler key that serves them, mirroring
+ * `RepositoryFormat::handler_key` (`backend/src/models/repository.rs`).
+ * `GET /api/v1/formats` lists one entry per handler key, so a `gradle`
+ * repository is answered by the `maven` entry and `docker` by `oci`.
+ * Unlisted formats are their own handler key.
+ */
+const FORMAT_HANDLER_KEY_ALIASES: Readonly<Record<string, string>> = {
+  github: "generic",
+  mise: "generic",
+  aqua: "generic",
+  gradle: "maven",
+  yarn: "npm",
+  bower: "npm",
+  pnpm: "npm",
+  poetry: "pypi",
+  jupyter: "pypi",
+  chocolatey: "nuget",
+  powershell: "nuget",
+  docker: "oci",
+  podman: "oci",
+  buildx: "oci",
+  oras: "oci",
+  wasm_oci: "oci",
+  helm_oci: "oci",
+  opentofu: "terraform",
+  lxc: "incus",
+};
+
+/** The `GET /api/v1/formats` `format_key` that serves repository `format`. */
+export function formatHandlerKey(format: string): string {
+  return FORMAT_HANDLER_KEY_ALIASES[format] ?? format;
+}
+
+type ScanOnProxyHandler = Pick<FormatHandler, "format_key" | "scan_on_proxy">;
+
+/**
  * Whether the backend actually enforces `scan_on_proxy` for this format.
  *
  * `false` means the flag is stored and echoed back but proxied content is
  * served without a scan verdict, so the toggle must not be presented as an
  * enableable control and no proxy-scan verdict view can have anything to show.
+ *
+ * The backend's own answer wins: from 1.11.0 `GET /api/v1/formats` reports
+ * `scan_on_proxy` per handler (`enforced` / `accepted` / `unsupported`), and
+ * the enforced set has grown well past the static list above (Maven, NuGet,
+ * Cargo, Go, … — #1259). `SCAN_ON_PROXY_GATED_FORMATS` is only the fallback
+ * for when `handlers` is not loaded yet, failed, or comes from an older
+ * backend that does not report the field.
  *
  * Accepts a loose `string` (and a not-yet-loaded `null`/`undefined`) because
  * callers reach it from raw API shapes as well as typed `Repository` values;
@@ -64,6 +112,11 @@ export const SCAN_ON_PROXY_GATED_FORMATS: ReadonlySet<RepositoryFormat> = new Se
  */
 export function supportsScanOnProxy(
   format: string | null | undefined,
+  handlers?: readonly ScanOnProxyHandler[] | null,
 ): boolean {
+  if (!format) return false;
+  const key = formatHandlerKey(format);
+  const reported = handlers?.find((h) => h.format_key === key)?.scan_on_proxy;
+  if (reported !== undefined) return reported === "enforced";
   return SCAN_ON_PROXY_GATED_FORMATS.has(format as RepositoryFormat);
 }

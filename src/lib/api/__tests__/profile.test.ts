@@ -348,8 +348,71 @@ describe("profileApi", () => {
         scopes: [],
         expires_at: undefined,
         last_used_at: undefined,
+        repo_access_reported: false,
       },
     ]);
+  });
+
+  // Backend 1.12.x / 1.13.0 send no restriction field for a personal token
+  // (web #1278); artifact-keeper#6943 adds `repo_selector`.
+  it("listAccessTokens carries a reported repo_selector through", async () => {
+    mockGetCurrentUser.mockResolvedValue({ data: { id: "user-1" }, error: undefined });
+    mockListUserTokens.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: "tok-1",
+            name: "Scoped",
+            token_prefix: "akt_",
+            created_at: "2025-01-01",
+            scopes: ["read:artifacts"],
+            repo_selector: { match_formats: ["maven"] },
+          },
+          {
+            id: "tok-2",
+            name: "Unrestricted",
+            token_prefix: "akt_",
+            created_at: "2025-01-01",
+            scopes: ["read:artifacts"],
+            repo_selector: null,
+          },
+        ],
+      },
+      error: undefined,
+    });
+
+    const { profileApi } = await import("../profile");
+    const [scoped, open] = await profileApi.listAccessTokens();
+
+    expect(scoped.repo_selector).toEqual({ match_formats: ["maven"] });
+    expect(scoped.repo_access_reported).toBe(true);
+    expect(open).not.toHaveProperty("repo_selector");
+    expect(open.repo_access_reported).toBe(true);
+  });
+
+  it("listAccessTokens marks a token without restriction fields as not reported", async () => {
+    mockGetCurrentUser.mockResolvedValue({ data: { id: "user-1" }, error: undefined });
+    mockListUserTokens.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: "tok-1",
+            name: "Old backend",
+            token_prefix: "akt_",
+            created_at: "2025-01-01",
+            scopes: ["read:artifacts"],
+          },
+        ],
+      },
+      error: undefined,
+    });
+
+    const { profileApi } = await import("../profile");
+    const [token] = await profileApi.listAccessTokens();
+
+    expect(token.repo_access_reported).toBe(false);
+    expect(token).not.toHaveProperty("repo_selector");
+    expect(token).not.toHaveProperty("repository_ids");
   });
 
   it("listAccessTokens returns empty array when data is empty", async () => {

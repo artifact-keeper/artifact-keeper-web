@@ -135,6 +135,19 @@ export interface PopularityConfig {
   action?: "flag" | "block";
   /** Optional explicit list of popular packages to compare against. */
   popular_packages?: string[];
+  /** Download-count window; informational in the backend today. */
+  window?: string;
+  /** With `action: "block"`, an unknown download count blocks; default false. */
+  block_unknown?: boolean;
+  /** A typo-squat match blocks instead of flagging; default false. */
+  block_typosquat?: boolean;
+  /** Also run the name checks on Remote and Virtual downloads; default false. */
+  download_name_checks?: boolean;
+  /**
+   * Backend 1.13.0 (#5840): whether a download name check blocks an
+   * all-ASCII lookalike under `block_typosquat`; default `flag`.
+   */
+  ascii_lookalikes?: "block" | "flag";
 }
 
 export type RuleConfig =
@@ -185,7 +198,10 @@ export interface CreateRuleRequest {
   enabled?: boolean;
 }
 
-/** Update body — same shape; the backend PUT replaces the rule. */
+/**
+ * Update body, same shape. The backend PUT replaces the rule, `config`
+ * included, so an edit has to send back every config key it wants kept.
+ */
 export type UpdateRuleRequest = Partial<CreateRuleRequest>;
 
 // ---------------------------------------------------------------------------

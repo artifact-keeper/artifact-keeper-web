@@ -9,6 +9,7 @@ const requestInterceptors: Array<(req: Request) => Request> = [];
 const responseInterceptors: Array<
   (res: Response, req: Request) => Response | Promise<Response>
 > = [];
+const errorInterceptors: Array<(err: unknown, res: Response | undefined) => unknown> = [];
 
 vi.mock("@artifact-keeper/sdk/client", () => ({
   client: {
@@ -27,6 +28,11 @@ vi.mock("@artifact-keeper/sdk/client", () => ({
             responseInterceptors.push(fn);
           }
         ),
+      },
+      error: {
+        use: vi.fn((fn: (err: unknown, res: Response | undefined) => unknown) => {
+          errorInterceptors.push(fn);
+        }),
       },
     },
   },
@@ -1148,11 +1154,13 @@ describe("sdk-client", () => {
       expect(client.interceptors.response.use).toHaveBeenCalled();
     });
 
-    it("registers exactly one request and one response interceptor", async () => {
+    it("registers one request interceptor, the 401 and overload response interceptors, and one error interceptor", async () => {
       setupBrowserEnv();
+      errorInterceptors.length = 0;
       await import("../sdk-client");
       expect(requestInterceptors).toHaveLength(1);
-      expect(responseInterceptors).toHaveLength(1);
+      expect(responseInterceptors).toHaveLength(2);
+      expect(errorInterceptors).toHaveLength(1);
     });
   });
 
@@ -1320,5 +1328,80 @@ describe("sdk-client", () => {
       const mod = await import("../sdk-client");
       expect(typeof mod.getActiveInstanceBaseUrl).toBe("function");
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Overload: 503 / 429 (#1281)
+// ---------------------------------------------------------------------------
+
+describe("sdk-client overload handling (#1281)", () => {
+  const shed = (retryAfter = "0") =>
+    new Response(JSON.stringify({ code: "POOL_EXHAUSTED", message: "busy" }), {
+      status: 503,
+      headers: { "Retry-After": retryAfter },
+    });
+
+  async function load() {
+    await import("../sdk-client");
+    // The 401 interceptor is first; the overload one is registered after it.
+    return { overload: responseInterceptors[1], error: errorInterceptors[0] };
+  }
+
+  beforeEach(() => {
+    vi.resetModules();
+    requestInterceptors.length = 0;
+    responseInterceptors.length = 0;
+    errorInterceptors.length = 0;
+    setupBrowserEnv();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("retries a shed GET after Retry-After and hands on the success", async () => {
+    const mockFetch = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", mockFetch);
+    const { overload } = await load();
+    const request = new Request("http://localhost:3000/api/v1/repositories");
+    const result = await overload(shed(), request);
+    expect(result.status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect((mockFetch.mock.calls[0][0] as Request).url).toBe(request.url);
+  });
+
+  it("does not resend a mutation", async () => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal("fetch", mockFetch);
+    const { overload } = await load();
+    const request = new Request("http://localhost:3000/api/v1/repositories", {
+      method: "POST",
+      body: "{}",
+    });
+    const result = await overload(shed(), request);
+    expect(result.status).toBe(503);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("passes other responses through untouched", async () => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal("fetch", mockFetch);
+    const { overload } = await load();
+    const response = new Response("nope", { status: 500 });
+    expect(await overload(response, new Request("http://localhost:3000/x"))).toBe(response);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("puts status and Retry-After on the thrown SDK error", async () => {
+    const { error } = await load();
+    expect(error({ code: "POOL_EXHAUSTED", message: "busy" }, shed("6"))).toEqual({
+      code: "POOL_EXHAUSTED",
+      message: "busy",
+      status: 503,
+      retryAfter: 6,
+    });
+    const notFound = { code: "NOT_FOUND", message: "gone" };
+    expect(error(notFound, new Response("", { status: 404 }))).toBe(notFound);
   });
 });

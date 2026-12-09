@@ -25,7 +25,7 @@ describe("session guard", () => {
     expect(sessionStorage.getItem(SILENT_SSO_ATTEMPTED_KEY)).toBe("1");
   });
 
-  it("clears on demand (sign-in / sign-out reset)", () => {
+  it("clears on demand (sign-in reset)", () => {
     markSilentSsoAttempted();
     clearSilentSsoAttempt();
     expect(hasAttemptedSilentSso()).toBe(false);

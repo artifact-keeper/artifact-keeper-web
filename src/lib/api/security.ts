@@ -250,6 +250,10 @@ function adaptScanConfig(sdk: SdkScanConfigResponse): ScanConfig {
     scan_on_proxy: sdk.scan_on_proxy,
     block_on_policy_violation: sdk.block_on_policy_violation,
     severity_threshold: sdk.severity_threshold,
+    // Read-only, to explain the proxy scan gate (#1255).
+    ...(typeof (sdk as { proxy_scan_action?: unknown }).proxy_scan_action === 'string'
+      ? { proxy_scan_action: (sdk as { proxy_scan_action: string }).proxy_scan_action }
+      : {}),
     // Not on the SDK 1.7.0 type; anything but a boolean means not reported.
     ...(typeof (sdk as { instance_locked?: unknown }).instance_locked === 'boolean'
       ? { instance_locked: (sdk as { instance_locked?: boolean }).instance_locked }
