@@ -1491,6 +1491,33 @@ describe("UsersPage", () => {
     expect(screen.getByText("CI Pipeline")).toBeInTheDocument();
   });
 
+  // #1279: from backend 1.13.0 a token without an artifact read scope sees
+  // only what anonymous users see in internal and private repositories.
+  it("marks a token without an artifact read scope", () => {
+    setupMocks({
+      tokens: [
+        { ...mockTokens[0], id: "t-del", name: "Cleanup", scopes: ["delete:artifacts"] },
+        { ...mockTokens[0], id: "t-read", name: "Reader", scopes: ["read:artifacts"] },
+      ],
+    });
+    render(<UsersPage />);
+
+    const keyIcons = screen.getAllByTestId("icon-Key");
+    fireEvent.click(keyIcons[1]);
+
+    expect(screen.getAllByText("No read scope")).toHaveLength(1);
+  });
+
+  it("does not mark a token whose scopes were not reported", () => {
+    setupMocks({ tokens: [{ ...mockTokens[0], scopes: null }] });
+    render(<UsersPage />);
+
+    const keyIcons = screen.getAllByTestId("icon-Key");
+    fireEvent.click(keyIcons[1]);
+
+    expect(screen.queryByText("No read scope")).toBeNull();
+  });
+
   it("renders token with null scopes", () => {
     setupMocks({
       tokens: [
