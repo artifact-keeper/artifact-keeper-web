@@ -65,6 +65,14 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { ScanTypeBadge } from "@/components/common/scan-type-badge";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
+import { asVulnDbReport, useVulnDbStatus } from "@/components/security/vuln-db-panel";
+import {
+  dbAgeAtScan,
+  formatDbAge,
+  formatDbLimit,
+  isLiveFeed,
+  wasDbStaleAtScan,
+} from "@/lib/vuln-db";
 
 // -- constants --
 
@@ -174,6 +182,13 @@ function ScanDetailContent() {
   // uses the row's repository, or asks with a 409 when that is ambiguous.
   const viewingRepositoryId =
     copyRepositoryId ?? (copyArtifactId ? undefined : scan?.repository_id);
+
+  // The instance's age limit, to flag a scan that ran on a database past it.
+  // Null on an older backend or for a non-admin: then nothing is flagged.
+  const { data: vulnDbData } = useVulnDbStatus();
+  const vulnDbMaxAge = asVulnDbReport(vulnDbData)?.max_age_seconds ?? null;
+  const scanDbStale = !!scan && wasDbStaleAtScan(scan, vulnDbMaxAge);
+  const scanDbAge = scan ? dbAgeAtScan(scan) : null;
 
   const { data: repositories } = useRepositories({ per_page: 1000 });
   const viewingRepositoryLabel = viewingRepositoryId
@@ -581,6 +596,29 @@ function ScanDetailContent() {
                     : "-"}
                 </p>
               </div>
+              {(scan.vuln_db_version || scan.vuln_db_published_at) && (
+                <div data-testid="scan-vuln-db">
+                  <p className="text-xs text-muted-foreground mb-1">
+                    Vulnerability DB
+                  </p>
+                  <p className="text-sm">
+                    {scan.vuln_db_version ? (
+                      <code className="text-xs">{scan.vuln_db_version}</code>
+                    ) : (
+                      "-"
+                    )}
+                  </p>
+                  {scan.vuln_db_published_at && (
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {isLiveFeed(scan.vuln_db_version)
+                        ? `queried ${new Date(scan.vuln_db_published_at).toLocaleString()}`
+                        : `built ${new Date(scan.vuln_db_published_at).toLocaleString()}`}
+                      {scanDbAge != null &&
+                        `, ${formatDbAge(scanDbAge)} before the scan`}
+                    </p>
+                  )}
+                </div>
+              )}
               {scan.error_message && (
                 <div className="col-span-full">
                   <p className="text-xs text-muted-foreground mb-1">Error</p>
@@ -651,6 +689,29 @@ function ScanDetailContent() {
                 ? `${scan.scan_completeness_reason}. `
                 : ""}
               {NOT_CATALOGED_EXPLANATION}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Scanned on a database past the instance's age limit (#1254) */}
+      {scan && scanDbStale && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30"
+          data-testid="scan-vuln-db-stale"
+        >
+          <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+              Scanned on an out-of-date database
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
+              The database was built {formatDbAge(scanDbAge)} before this scan,
+              past the current {formatDbLimit(vulnDbMaxAge as number, "adjective")}{" "}
+              limit. Vulnerabilities
+              published since then are not in these results. Rescan once the
+              database is updated.
             </p>
           </div>
         </div>

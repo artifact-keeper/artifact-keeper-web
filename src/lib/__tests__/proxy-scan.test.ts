@@ -393,6 +393,20 @@ describe("hasProxyScanSummary", () => {
     ).toBe(true);
   });
 
+  it("follows the backend's per-format report when given one (#1259)", () => {
+    const handlers = [{ format_key: "maven", scan_on_proxy: "enforced" as const }];
+    expect(
+      hasProxyScanSummary({ repo_type: "remote", format: "maven" }, handlers),
+    ).toBe(true);
+    expect(
+      hasProxyScanSummary({ repo_type: "remote", format: "gradle" }, handlers),
+    ).toBe(true);
+    // Still Remote only.
+    expect(
+      hasProxyScanSummary({ repo_type: "virtual", format: "maven" }, handlers),
+    ).toBe(false);
+  });
+
   it("tolerates a repository that has not loaded yet", () => {
     expect(hasProxyScanSummary(null)).toBe(false);
     expect(hasProxyScanSummary(undefined)).toBe(false);
