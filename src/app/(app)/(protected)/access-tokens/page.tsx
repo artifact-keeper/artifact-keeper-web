@@ -55,6 +55,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { EmptyState } from "@/components/common/empty-state";
 import { TokenCreatedAlert } from "@/components/common/token-created-alert";
 import { TokenCreateForm } from "@/components/common/token-create-form";
+import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { selectorHasFilters } from "@/components/common/repo-selector-form";
 
 /**
@@ -73,18 +74,6 @@ function DateCell({ value }: { value?: string | null }) {
     <span className="text-sm text-muted-foreground">
       {new Date(value).toLocaleDateString()}
     </span>
-  );
-}
-
-function ScopeBadges({ scopes }: { scopes?: string[] }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {(scopes ?? []).map((s) => (
-        <Badge key={s} variant="secondary" className="text-xs">
-          {s}
-        </Badge>
-      ))}
-    </div>
   );
 }
 
@@ -277,7 +266,7 @@ export default function AccessTokensPage() {
       ),
     },
     { id: "prefix", header: "Key Prefix", cell: (k) => <TokenPrefix prefix={k.key_prefix} /> },
-    { id: "scopes", header: "Scopes", cell: (k) => <ScopeBadges scopes={k.scopes} /> },
+    { id: "scopes", header: "Scopes", cell: (k) => <TokenScopeBadges scopes={k.scopes} /> },
     { id: "expires", header: "Expires", accessor: (k) => k.expires_at ?? "", cell: (k) => <DateCell value={k.expires_at} /> },
     { id: "last_used", header: "Last Used", accessor: (k) => k.last_used_at ?? "", cell: (k) => <DateCell value={k.last_used_at} /> },
     { id: "created", header: "Created", accessor: (k) => k.created_at, sortable: true, cell: (k) => <DateCell value={k.created_at} /> },
@@ -318,7 +307,7 @@ export default function AccessTokensPage() {
       ),
     },
     { id: "prefix", header: "Token Prefix", cell: (t) => <TokenPrefix prefix={t.token_prefix} /> },
-    { id: "scopes", header: "Scopes", cell: (t) => <ScopeBadges scopes={t.scopes} /> },
+    { id: "scopes", header: "Scopes", cell: (t) => <TokenScopeBadges scopes={t.scopes} /> },
     { id: "repo_access", header: "Repo Access", cell: renderRepoAccess },
     { id: "expires", header: "Expires", accessor: (t) => t.expires_at ?? "", cell: (t) => <DateCell value={t.expires_at} /> },
     { id: "last_used", header: "Last Used", accessor: (t) => t.last_used_at ?? "", cell: (t) => <DateCell value={t.last_used_at} /> },

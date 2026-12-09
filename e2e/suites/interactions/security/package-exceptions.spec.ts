@@ -5,7 +5,7 @@ import { backendAtLeast, EXCEPTIONS_MIN } from '../../../../src/lib/backend-vers
  * Request-and-grant, end to end: a user asks for a package a gate is
  * withholding, then a reviewer grants the exception from the queue.
  *
- * The UI offers the queue only when `/health` reports backend 1.13.0 or later
+ * The UI offers the queue only when `/health` reports backend 1.14.0 or later
  * (`EXCEPTIONS_MIN`), so the request-and-grant test skips unless both the
  * route answers and the version clears the gate; the other test checks the
  * notice shown when it does not. Vitest already covers the
@@ -35,7 +35,7 @@ test.describe('Package exceptions', () => {
   test('a user requests a package and a reviewer grants it', async ({ page, request }) => {
     test.skip(
       !(await queueAvailable(request)) || !(await uiOffersQueue(request)),
-      'This backend has no package exception queue, or reports a version below 1.13.0',
+      `This backend has no package exception queue, or reports a version below ${EXCEPTIONS_MIN}`,
     );
 
     // --- ask ---------------------------------------------------------------
@@ -94,13 +94,13 @@ test.describe('Package exceptions', () => {
     await expect(granted).toContainText(/until /i);
   });
 
-  test('the queue says so plainly when the backend is older than 1.13.0', async ({
+  test('the queue says so plainly when the backend is older than EXCEPTIONS_MIN', async ({
     page,
     request,
   }) => {
     test.skip(
       await uiOffersQueue(request),
-      'This backend reports 1.13.0 or later, so the version notice is unreachable',
+      `This backend reports ${EXCEPTIONS_MIN} or later, so the version notice is unreachable`,
     );
 
     await page.goto('/exceptions');
@@ -110,7 +110,7 @@ test.describe('Package exceptions', () => {
     // but a bookmark or a refusal link still lands here, so the page has to
     // name the release it needs rather than call routes that 404.
     await expect(
-      page.getByText(/requires backend 1\.13\.0 or later/i),
+      page.getByText(`requires backend ${EXCEPTIONS_MIN} or later`, { exact: false }),
     ).toBeVisible({ timeout: 10000 });
     expect(await page.textContent('body')).not.toContain('Application error');
   });
