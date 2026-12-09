@@ -57,6 +57,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { EmptyState } from "@/components/common/empty-state";
 import { TokenCreatedAlert } from "@/components/common/token-created-alert";
 import { TokenCreateForm } from "@/components/common/token-create-form";
+import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 
 function renderRepoAccess(t: ServiceAccountToken) {
   if (t.repo_selector) {
@@ -400,15 +401,7 @@ export default function ServiceAccountsPage() {
     {
       id: "scopes",
       header: "Scopes",
-      cell: (t) => (
-        <div className="flex flex-wrap gap-1">
-          {t.scopes.map((s) => (
-            <Badge key={s} variant="secondary" className="text-xs">
-              {s}
-            </Badge>
-          ))}
-        </div>
-      ),
+      cell: (t) => <TokenScopeBadges scopes={t.scopes} />,
     },
     {
       id: "repo_access",

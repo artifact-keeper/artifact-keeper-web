@@ -343,3 +343,80 @@ describe("SecurityScanDetailPage findings filters (#858)", () => {
     expect(screen.getByText(/No findings match these filters/i)).toBeInTheDocument();
   });
 });
+
+describe("SecurityScanDetailPage vulnerability database (#1254)", () => {
+  const DAY = 86_400;
+  const DB_SCAN = {
+    ...SCAN,
+    scan_type: "image",
+    vuln_db_version: "trivy-db-v2",
+    vuln_db_published_at: "2026-04-01T00:01:00Z",
+  };
+
+  function setup(scan: Record<string, unknown>, vulnDb: unknown) {
+    mockListFindings.mockResolvedValue({ items: [], total: 0 });
+    mockUseQuery.mockImplementation((opts: { queryKey: unknown[] }) => {
+      if (opts.queryKey?.[1] === "findings") {
+        return { data: { items: [], total: 0 }, isLoading: false, isError: false };
+      }
+      if (opts.queryKey?.[1] === "vuln-db") {
+        return { data: vulnDb, isLoading: false, isError: false };
+      }
+      return { data: scan, isLoading: false, isError: false };
+    });
+  }
+
+  it("shows the database the scan ran against and how old it was then", () => {
+    setup(DB_SCAN, null);
+    render(<SecurityScanDetailPage />);
+    const field = screen.getByTestId("scan-vuln-db");
+    expect(field).toHaveTextContent("trivy-db-v2");
+    expect(field).toHaveTextContent("built");
+    expect(field).toHaveTextContent("30 days before the scan");
+  });
+
+  it("flags a scan whose database was past the instance's limit", () => {
+    setup(DB_SCAN, {
+      checked_at: "2026-05-01T00:00:00Z",
+      max_age_seconds: 7 * DAY,
+      any_stale: true,
+      affects_verdicts: false,
+      engines: [],
+    });
+    render(<SecurityScanDetailPage />);
+    const notice = screen.getByTestId("scan-vuln-db-stale");
+    expect(notice).toHaveTextContent("Scanned on an out-of-date database");
+    expect(notice).toHaveTextContent("built 30 days before this scan, past the current 7-day limit");
+  });
+
+  it("does not flag within the limit, with the check off, or without the report", () => {
+    for (const vulnDb of [
+      { max_age_seconds: 31 * DAY, engines: [] },
+      { max_age_seconds: null, engines: [] },
+      null,
+    ]) {
+      setup(DB_SCAN, vulnDb);
+      render(<SecurityScanDetailPage />);
+      expect(screen.getByTestId("scan-vuln-db")).toBeInTheDocument();
+      expect(screen.queryByTestId("scan-vuln-db-stale")).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("labels a live feed's date as its query time and never flags it", () => {
+    setup(
+      { ...DB_SCAN, vuln_db_version: "live:osv" },
+      { max_age_seconds: 1, engines: [] },
+    );
+    render(<SecurityScanDetailPage />);
+    expect(screen.getByTestId("scan-vuln-db")).toHaveTextContent("queried");
+    expect(screen.getByTestId("scan-vuln-db")).not.toHaveTextContent("before the scan");
+    expect(screen.queryByTestId("scan-vuln-db-stale")).not.toBeInTheDocument();
+  });
+
+  it("hides the field on a scan from an older backend", () => {
+    setup(SCAN, null);
+    render(<SecurityScanDetailPage />);
+    expect(screen.queryByTestId("scan-vuln-db")).not.toBeInTheDocument();
+  });
+});
