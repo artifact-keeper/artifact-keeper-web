@@ -1,4 +1,13 @@
 import { expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import { formatUntrustedText } from '../../../src/lib/untrusted-text';
+
+/**
+ * How the UI shows a stored string (#1107): control and bidi characters become
+ * a visible `[U+XXXX]`. Uses the UI's own formatter so the two cannot drift.
+ * Strings without such characters come back unchanged, so this is safe to
+ * apply to every expected text.
+ */
+export const shown = (s: string): string => formatUntrustedText(s, { max: Number.MAX_SAFE_INTEGER }).text;
 
 /**
  * RT-15 rig (artifact-keeper#5472): hostile MCP content stored through the
@@ -295,7 +304,14 @@ export async function seedRt15Remote(admin: APIRequestContext, viewer: APIReques
     ((await (await ok('read the catalog', await admin.get(`${base}/catalog?limit=200`))).json()) as { items?: CatalogItem[] })
       .items ?? [];
   if ((await catalog()).length < 2) {
-    await ok('start a sync', await admin.post(`${base}/sync`), [409]);
+    // The UI triggers a sync through `apiFetch` (`mcpApi.triggerSync`), which
+    // sends `X-Requested-With`; a bodyless cookie POST without it is refused
+    // by the backend's CSRF contract.
+    await ok(
+      'start a sync',
+      await admin.post(`${base}/sync`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }),
+      [409],
+    );
     const deadline = Date.now() + 30_000;
     type SyncStatus = { running?: boolean; lastError?: string | null; lastSummary?: { pages?: number } };
     let status: SyncStatus = { running: true };

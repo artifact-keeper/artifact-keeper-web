@@ -49,7 +49,13 @@ describe("QueryProvider", () => {
 
     const defaults = clientRef.current!.getDefaultOptions();
     expect(defaults.queries?.staleTime).toBe(2 * 60 * 1000);
-    expect(defaults.queries?.retry).toBe(1);
+    // One retry, except for an overload error the fetch layer already
+    // retried (#1281).
+    const retry = defaults.queries?.retry as (n: number, e: unknown) => boolean;
+    expect(retry(0, new Error("boom"))).toBe(true);
+    expect(retry(1, new Error("boom"))).toBe(false);
+    expect(retry(0, { status: 503, code: "POOL_EXHAUSTED" })).toBe(false);
+    expect(retry(0, { status: 429 })).toBe(false);
     expect(defaults.queries?.refetchOnWindowFocus).toBe(true);
     expect(defaults.queries?.refetchOnReconnect).toBe(true);
   });

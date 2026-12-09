@@ -4,6 +4,8 @@ import { useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { adminApi } from "@/lib/api/admin";
+import { SCAN_POLICY_LOCK_MIN, backendAtLeast } from "@/lib/backend-version";
 import {
   ArrowLeft,
   Boxes,
@@ -45,6 +47,7 @@ import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { isPluginBackedRepo, repoFormatLabel } from "@/lib/repo-format";
 import {
   isActivelyQuarantined,
+  ociExpectedDigest,
   quarantineBadgeKind,
   isQuarantineRejected,
   quarantineKnowledge,
@@ -72,6 +75,13 @@ import type { UpsertScanConfigRequest } from "@/types/security";
 import { supportsVersioning } from "@/lib/api/versions";
 import { supportsPackageAnalysis } from "@/lib/package-analysis-formats";
 import { supportsScanOnProxy } from "@/lib/scan-on-proxy-formats";
+import {
+  SCAN_GATE_SCOPE,
+  SCAN_GATE_VIRTUAL_NOTE,
+  describeBlockOnPolicyViolation,
+  describeSeverityThreshold,
+  severityThresholdState,
+} from "@/lib/scan-gate";
 import { ArtifactVersionsSection } from "./artifact-versions-section";
 import { SbomTabContent } from "./sbom-tab-content";
 import { SecurityTabContent } from "./security-tab-content";
@@ -86,6 +96,8 @@ import { supportsCondaAllowlist } from "@/lib/api/conda-allowlist";
 import { PypiTracksPanel } from "./pypi-tracks-panel";
 import { RepoLabelsPanel } from "./repo-labels-panel";
 import { StorageBackendBadge } from "./storage-backend-badge";
+import { CacheOnlyBadge } from "./upstream-mode-badge";
+import { useUpstreamMode } from "@/hooks/use-upstream-mode";
 import { ScanOnProxyNote } from "./scan-on-proxy-note";
 import { ArtifactOriginSection } from "./artifact-origin-section";
 import { artifactDetailKey } from "@/lib/query-keys";
@@ -190,6 +202,9 @@ import { withoutAttestationBundle } from "@/lib/attestation";
 import { ArtifactAttestationSection } from "./artifact-attestation-section";
 import { CondaPackageSection } from "./conda-package-section";
 import { EnvironmentsTabContent } from "./environments-tab-content";
+import { SafeText } from "@/components/common/safe-text";
+import { environmentsApi } from "@/lib/api/environments";
+import { formatHasLockfiles, showEnvironmentsTab } from "@/lib/environment-formats";
 import { CondaWithdrawButton } from "./conda-withdraw-dialog";
 import { ChannelNoticesPanel } from "./channel-notices-panel";
 import { FileUpload } from "@/components/common/file-upload";
@@ -263,7 +278,9 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const [actionAnnounce, setActionAnnounce] = useState("");
 
   // security form local state
-  const [secForm, setSecForm] = useState<UpsertScanConfigRequest | null>(null);
+  // Only the operator's edits are held, over the fetched row, so a save sends
+  // just those and cannot write back fields saved from Settings since (#1229).
+  const [secEdits, setSecEdits] = useState<Partial<UpsertScanConfigRequest>>({});
 
   // --- queries ---
   const { data: repository, isLoading: repoLoading } = useQuery({
@@ -274,8 +291,11 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
 
   // Installed format handlers — resolves the custom layout name for repos
   // backed by a WASM plugin (#592), which report `format: "generic"`.
-  const { data: formatHandlers } = useFormatHandlers();
+  const { data: formatHandlers, isPending: formatHandlersPending } =
+    useFormatHandlers();
 
+  // A Remote's upstream mode for the "Cache-only" header badge (#1094).
+  const { data: upstreamMode } = useUpstreamMode(repository);
   const repoFormat = repository?.format;
   // Derive effective view mode: explicit user choice wins; otherwise default
   // to `grouped` for formats that support grouping.
@@ -494,11 +514,30 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   // rejected artifact would only ever produce a 409.
   const quarantineActionable = quarantineBlocked && !isQuarantineRejected(quarantine);
 
-  const { data: repoSecurity, isLoading: securityLoading } = useQuery({
+  const {
+    data: repoSecurity,
+    isLoading: securityLoading,
+    isFetching: securityFetching,
+  } = useQuery({
     queryKey: ["repository-security", repoKey],
     queryFn: () => securityApi.getRepoSecurity(repoKey),
     enabled: !!repoKey && !!user?.is_admin,
   });
+
+  // The backend version, from the same cached `/health` query the sidebar and
+  // Settings use: 1.12.0 locks the proxy scan policy on an instance
+  // administrator's first save, from this tab as from Settings (#1229).
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => adminApi.getHealth(),
+    staleTime: 5 * 60 * 1000,
+    enabled: !!user?.is_admin,
+  });
+  const secFirstSaveLocks =
+    !!user?.is_admin &&
+    !!repoSecurity &&
+    !repoSecurity.config &&
+    backendAtLeast(health?.version, SCAN_POLICY_LOCK_MIN);
 
   // initialise security form from fetched data
   const securityDefaults: UpsertScanConfigRequest = {
@@ -508,7 +547,28 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
     block_on_policy_violation: repoSecurity?.config?.block_on_policy_violation ?? false,
     severity_threshold: repoSecurity?.config?.severity_threshold ?? "high",
   };
-  const currentSecForm = secForm ?? securityDefaults;
+  const currentSecForm: UpsertScanConfigRequest = { ...securityDefaults, ...secEdits };
+  // This form has no proxy scan action; it is read from the stored row only
+  // to explain the gate (#1255). Not reported: the backend default, fail open.
+  const secProxyScanAction = repoSecurity?.config?.proxy_scan_action;
+  const secSeverityState = severityThresholdState(
+    currentSecForm.block_on_policy_violation,
+    secProxyScanAction,
+  );
+  const setSecField = <K extends keyof UpsertScanConfigRequest>(
+    key: K,
+    value: UpsertScanConfigRequest[K],
+  ) => setSecEdits((e) => ({ ...e, [key]: value }));
+  // With no row yet the whole form is the first save; otherwise only the
+  // fields that differ from the stored row are sent, as Settings does (#1122).
+  const secPatch: Partial<UpsertScanConfigRequest> = repoSecurity?.config
+    ? Object.fromEntries(
+        (Object.keys(secEdits) as (keyof UpsertScanConfigRequest)[])
+          .filter((k) => secEdits[k] !== undefined && secEdits[k] !== securityDefaults[k])
+          .map((k) => [k, secEdits[k]]),
+      )
+    : currentSecForm;
+  const secChanged = !repoSecurity?.config || Object.keys(secPatch).length > 0;
 
   // Proxy-cache scan verdicts are readable by any authenticated user with
   // repository visibility, matching the endpoint's own authorization — the
@@ -516,20 +576,25 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   // So the Security tab is no longer admin-only: a non-admin developer gets
   // the summary, and only admins additionally get the form.
   const showProxyScanSummary =
-    isAuthenticated && hasProxyScanSummary(repository);
+    isAuthenticated && hasProxyScanSummary(repository, formatHandlers);
   const showSecurityTab = !!user?.is_admin || showProxyScanSummary;
 
-  // `scan_on_proxy` is accepted for every format but only *enforced* by four
-  // backend handlers (npm, PyPI, OCI/Docker, VS Code — artifact-keeper#1274).
-  // On a proxying repository of any other format the backend stores the flag,
+  // `scan_on_proxy` is accepted for every format but only *enforced* by the
+  // handlers `GET /api/v1/formats` reports as `enforced` (static fallback list
+  // on older backends; artifact-keeper#1274, #1259). On a proxying repository of any other format the backend stores the flag,
   // logs "unsupported for this format" and serves the upstream bytes unscanned,
   // so the toggle must not read as an enableable promise of scanning. Hosted
   // (local/staging) repositories proxy nothing and keep the control unchanged.
   const proxiesUpstream =
     repository?.repo_type === "remote" || repository?.repo_type === "virtual";
   const scanOnProxyEnforced =
-    proxiesUpstream && !!repoFormat && supportsScanOnProxy(repoFormat);
+    proxiesUpstream &&
+    !!repoFormat &&
+    supportsScanOnProxy(repoFormat, formatHandlers);
   const scanOnProxyUnenforced = proxiesUpstream && !scanOnProxyEnforced;
+  // Hold the note back until the format list answers, so a format only the
+  // backend knows is enforced does not flash "served unscanned" first.
+  const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // --- mutations ---
   const deleteMutation = useMutation({
@@ -594,15 +659,34 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
       artifactId,
       action,
       reason,
+      expectedDigest,
     }: {
       artifactId: string;
       action: QuarantineAction;
       reason: string;
+      /** The OCI manifest digest the admin reviewed (#1238). */
+      expectedDigest?: string;
     }) =>
       action === "release"
-        ? quarantineApi.release(artifactId)
-        : quarantineApi.reject(artifactId, reason || undefined),
-    onSuccess: (_result, { artifactId, action }) => {
+        ? quarantineApi.release(artifactId, expectedDigest)
+        : quarantineApi.reject(artifactId, reason || undefined, expectedDigest),
+    onSuccess: (result, { artifactId, action }) => {
+      // The tag moved before the action landed (#1238): the backend applied it
+      // to the reviewed image's row and left the image the tag names now, and
+      // so this row, unchanged. Refetch rather than rewrite the dialog copy.
+      if (result?.moved_to_digest) {
+        queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
+        queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
+        queryClient.invalidateQueries({ queryKey: ["quarantine-status", artifactId] });
+        closeQuarantineDialog();
+        const verb = action === "release" ? "released" : "rejected";
+        const message = `The tag moved to ${result.moved_to_digest} before the action landed. The image you reviewed${
+          result.held_digest ? ` (${result.held_digest})` : ""
+        } was ${verb}; the new image was not changed.`;
+        toast.warning(message);
+        setActionAnnounce(message);
+        return;
+      }
       // The listing row for this artifact now carries a stale verdict, as does
       // any cached status lookup for it.
       queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
@@ -645,11 +729,23 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   });
 
   const updateSecurityMutation = useMutation({
-    mutationFn: (values: UpsertScanConfigRequest) =>
-      securityApi.updateRepoSecurity(repoKey, values),
+    mutationFn: (values: Partial<UpsertScanConfigRequest>) => {
+      // The instance lock (#1185): an instance administrator's PUT without
+      // `instance_locked` LOCKS the proxy scan policy, so send the stored value
+      // back when the GET reported it, and never from anyone else (403).
+      const locked = repoSecurity?.config?.instance_locked;
+      return securityApi.updateRepoSecurity(repoKey, {
+        ...values,
+        ...(user?.is_admin && locked !== undefined
+          ? { instance_locked: locked }
+          : {}),
+      });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["repository-security", repoKey] });
-      setSecForm(null); // reset to refetched defaults
+      // The Settings tab caches the same row under its own key.
+      queryClient.invalidateQueries({ queryKey: ["scan-config", repoKey] });
+      setSecEdits({}); // reset to refetched defaults
       toast.success("Security settings saved");
     },
     onError: mutationErrorToast("Failed to save security settings"),
@@ -751,6 +847,25 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   // path parser as fallback (#482).
   const isMavenFamily = repoFormat === "maven" || repoFormat === "gradle";
   const isConda = isCondaFormat(repoFormat);
+  // PEP 708 tracks are declared on the hosted repository that owns the
+  // project; the backend refuses them on remote and virtual repositories, so
+  // the tab belongs on local and staging PyPI repositories (#1066).
+  const isPypiTracksRepo =
+    repoFormat === "pypi" &&
+    (repository?.repo_type === "local" || repository?.repo_type === "staging");
+  // The Environments tab only helps where the ecosystem has a supported
+  // lockfile, or where environments are already registered. The stored list is
+  // only fetched when the format alone does not decide it, and shares its cache
+  // entry with the tab's own query (#1037).
+  const formatLocksEnvironments = formatHasLockfiles(repoFormat);
+  const { data: storedEnvironments } = useQuery({
+    queryKey: ["environments", repoKey],
+    queryFn: () => environmentsApi.list(repoKey),
+    retry: false,
+    enabled: isAuthenticated && !!repoFormat && !formatLocksEnvironments,
+  });
+  const showEnvironments =
+    isAuthenticated && showEnvironmentsTab(repoFormat, storedEnvironments?.length ?? 0);
   const artifactGavc = (a: Artifact) =>
     mavenGavcFromMetadata(a.metadata) ?? parseMavenGav(a.path);
   // Whether a download count is a real number or an unmeasured blank (#808).
@@ -1158,15 +1273,19 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                 className="text-xs font-normal"
               />
               <StorageBackendBadge storageBackend={repository.storage_backend} />
+              {/* Only a Remote's mode is read (#1094). */}
+              <CacheOnlyBadge upstreamMode={upstreamMode} className="text-xs" />
               <span className="text-sm text-muted-foreground ml-2">
                 {repoHeaderSize(repository)}
               </span>
             </div>
 
             {repository.description && (
-              <p className="text-sm text-muted-foreground max-w-2xl">
-                {repository.description}
-              </p>
+              <SafeText
+                as="p"
+                className="text-sm text-muted-foreground max-w-2xl"
+                value={repository.description}
+              />
             )}
           </div>
         </>
@@ -1204,12 +1323,18 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
               className="text-xs font-normal"
             />
             <StorageBackendBadge storageBackend={repository.storage_backend} />
+            {/* Only a Remote's mode is read (#1094). */}
+            <CacheOnlyBadge upstreamMode={upstreamMode} className="text-xs" />
             <span className="text-sm text-muted-foreground ml-2">
               {repoHeaderSize(repository)}
             </span>
           </div>
           {repository.description && (
-            <p className="text-sm text-muted-foreground max-w-2xl">{repository.description}</p>
+            <SafeText
+              as="p"
+              className="text-sm text-muted-foreground max-w-2xl"
+              value={repository.description}
+            />
           )}
         </div>
       )}
@@ -1306,14 +1431,12 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
               Members
             </TabsTrigger>
           )}
-          {user?.is_admin &&
-            repository.format === "pypi" &&
-            repository.repo_type === "virtual" && (
-              <TabsTrigger value="pypi-tracks">
-                <Link2 className="size-3.5 mr-1" />
-                Tracks
-              </TabsTrigger>
-            )}
+          {user?.is_admin && isPypiTracksRepo && (
+            <TabsTrigger value="pypi-tracks">
+              <Link2 className="size-3.5 mr-1" />
+              Tracks
+            </TabsTrigger>
+          )}
           {isConda &&
             (repository.repo_type === "local" || repository.repo_type === "staging") && (
               <TabsTrigger value="notices">
@@ -1327,7 +1450,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
               Curation
             </TabsTrigger>
           )}
-          {isAuthenticated && (
+          {showEnvironments && (
             <TabsTrigger value="environments">
               <Boxes className="size-3.5 mr-1" />
               Environments
@@ -1577,14 +1700,12 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
           </TabsContent>
         )}
 
-        {/* --- PyPI Tracks Tab (PEP 708, virtual PyPI repos) --- */}
-        {user?.is_admin &&
-          repository.format === "pypi" &&
-          repository.repo_type === "virtual" && (
-            <TabsContent value="pypi-tracks" className="mt-4">
-              <PypiTracksPanel repository={repository} />
-            </TabsContent>
-          )}
+        {/* --- PyPI Tracks Tab (PEP 708, hosted PyPI repos) --- */}
+        {user?.is_admin && isPypiTracksRepo && (
+          <TabsContent value="pypi-tracks" className="mt-4">
+            <PypiTracksPanel repository={repository} />
+          </TabsContent>
+        )}
 
         {/* --- Notices Tab (conda CEP-6 channel notices, #913) --- */}
         {isConda &&
@@ -1595,7 +1716,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
           )}
 
         {/* --- Environments Tab (registered lockfiles, PURL lookup) --- */}
-        {isAuthenticated && (
+        {showEnvironments && (
           <TabsContent value="environments" className="mt-4">
             <EnvironmentsTabContent repoKey={repoKey} canRegister={!!user?.is_admin} />
           </TabsContent>
@@ -1625,7 +1746,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                 className="space-y-5 max-w-md"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  updateSecurityMutation.mutate(currentSecForm);
+                  updateSecurityMutation.mutate(secPatch);
                 }}
               >
                 <div className="flex items-center justify-between">
@@ -1634,7 +1755,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                     id="sec-enabled"
                     checked={currentSecForm.scan_enabled}
                     onCheckedChange={(v) =>
-                      setSecForm({ ...currentSecForm, scan_enabled: v })
+                      setSecField("scan_enabled", v)
                     }
                   />
                 </div>
@@ -1644,7 +1765,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                     id="sec-upload"
                     checked={currentSecForm.scan_on_upload}
                     onCheckedChange={(v) =>
-                      setSecForm({ ...currentSecForm, scan_on_upload: v })
+                      setSecField("scan_on_upload", v)
                     }
                   />
                 </div>
@@ -1662,14 +1783,14 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       }
                       // Only a proxying repository renders a note to point at.
                       aria-describedby={
-                        proxiesUpstream ? "sec-proxy-note" : undefined
+                        showScanOnProxyNote ? "sec-proxy-note" : undefined
                       }
                       onCheckedChange={(v) =>
-                        setSecForm({ ...currentSecForm, scan_on_proxy: v })
+                        setSecField("scan_on_proxy", v)
                       }
                     />
                   </div>
-                  {proxiesUpstream && (
+                  {showScanOnProxyNote && (
                     <ScanOnProxyNote
                       id="sec-proxy-note"
                       enforced={scanOnProxyEnforced}
@@ -1680,28 +1801,47 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                     />
                   )}
                 </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="sec-block">Block on Violation</Label>
-                  <Switch
-                    id="sec-block"
-                    checked={currentSecForm.block_on_policy_violation}
-                    onCheckedChange={(v) =>
-                      setSecForm({
-                        ...currentSecForm,
-                        block_on_policy_violation: v,
-                      })
-                    }
-                  />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="sec-block">Block on Violation</Label>
+                    <Switch
+                      id="sec-block"
+                      aria-describedby="sec-block-help"
+                      checked={currentSecForm.block_on_policy_violation}
+                      onCheckedChange={(v) =>
+                        setSecField("block_on_policy_violation", v)
+                      }
+                    />
+                  </div>
+                  <p
+                    id="sec-block-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeBlockOnPolicyViolation(
+                      currentSecForm.block_on_policy_violation,
+                      secProxyScanAction,
+                    )}{" "}
+                    {SCAN_GATE_SCOPE}
+                    {repository.repo_type === "virtual" &&
+                      ` ${SCAN_GATE_VIRTUAL_NOTE}`}
+                  </p>
                 </div>
                 <div className="space-y-2">
-                  <Label>Severity Threshold</Label>
+                  <Label htmlFor="sec-severity">Severity Threshold</Label>
                   <Select
                     value={currentSecForm.severity_threshold}
                     onValueChange={(v) =>
-                      setSecForm({ ...currentSecForm, severity_threshold: v })
+                      setSecField("severity_threshold", v)
                     }
+                    // The backend ignores the threshold unless the switch
+                    // is on and the action enforces (#1255).
+                    disabled={secSeverityState !== "applied"}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger
+                      id="sec-severity"
+                      className="w-full"
+                      aria-describedby="sec-severity-help"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1711,10 +1851,42 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       <SelectItem value="low">Low</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p
+                    id="sec-severity-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeSeverityThreshold(
+                      secSeverityState,
+                      "Block on Violation",
+                    )}
+                  </p>
                 </div>
+                {/* The lock is changed in Settings; here it is only shown
+                    (#1213). */}
+                {repoSecurity?.config?.instance_locked !== undefined && (
+                  <p className="text-xs text-muted-foreground">
+                    {repoSecurity.config.instance_locked
+                      ? "Proxy scan policy locked: a repository administrator can tighten it but not weaken it. Change the lock in Settings, under Scanning & enforcement."
+                      : "Proxy scan policy not locked: the repository's administrators can change it. Lock it in Settings, under Scanning & enforcement."}
+                  </p>
+                )}
+                {/* No config row yet: the backend locks the policy on an
+                    instance administrator's first save (#1213, #1229). */}
+                {secFirstSaveLocks && (
+                  <p className="text-xs text-muted-foreground">
+                    This repository has no scanning settings yet. Saving them
+                    for the first time locks the proxy scan policy; you can
+                    hand it back to the repository&apos;s administrators
+                    afterwards in Settings, under Scanning &amp; enforcement.
+                  </p>
+                )}
+                {/* A save sends the stored lock back, so wait for a refetch
+                    to finish rather than send a stale one (#1213). */}
                 <Button
                   type="submit"
-                  disabled={updateSecurityMutation.isPending}
+                  disabled={
+                    updateSecurityMutation.isPending || securityFetching || !secChanged
+                  }
                 >
                   {updateSecurityMutation.isPending
                     ? "Saving..."
@@ -2213,6 +2385,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                   artifactId: selectedArtifact.id,
                   action: quarantineAction,
                   reason: quarantineReason.trim(),
+                  expectedDigest: ociExpectedDigest(selectedArtifact),
                 });
               }}
             >
