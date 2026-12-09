@@ -55,9 +55,11 @@ import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AuthSourceBadge, getAuthProviderLabel } from "@/components/common/auth-source-badge";
+import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { PasswordPolicyHint } from "@/components/common/password-policy-hint";
+import { useSecurityReviewerColumn } from "@/components/common/security-reviewer-switch";
 import { unwrap } from "@/lib/sdk-utils";
 
 // -- helpers --
@@ -146,6 +148,12 @@ export default function UsersPage() {
 
   const users = usersData?.items;
   const totalUsers = usersData?.total ?? 0;
+
+  const reviewerColumn = useSecurityReviewerColumn<User>(
+    "users",
+    !!currentUser?.is_admin,
+    (u) => u.username,
+  );
 
   // -- mutations --
   const createMutation = useMutation({
@@ -389,6 +397,7 @@ export default function UsersPage() {
       sortable: true,
       cell: (u) => <AuthSourceBadge provider={u.auth_provider} />,
     },
+    ...reviewerColumn,
     {
       id: "actions",
       header: "",
@@ -884,13 +893,7 @@ export default function UsersPage() {
                           {token.key_prefix}...
                         </code>
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        {(token.scopes ?? []).map((s) => (
-                          <Badge key={s} variant="secondary" className="text-xs">
-                            {s}
-                          </Badge>
-                        ))}
-                      </div>
+                      <TokenScopeBadges scopes={token.scopes} />
                       <div className="flex gap-4 text-xs text-muted-foreground">
                         <span>
                           Created{" "}

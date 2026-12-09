@@ -12,7 +12,13 @@ import {
 } from "@/lib/api/repositories";
 import { ageGateApi } from "@/lib/api/age-gate";
 import { adminApi } from "@/lib/api/admin";
-import { backendAtLeast, PROXY_AGE_POLICY_MIN } from "@/lib/backend-version";
+import {
+  backendAtLeast,
+  PROXY_AGE_POLICY_MIN,
+  RECORD_ONLY_MIN,
+  SCAN_POLICY_LOCK_MIN,
+  isComparableVersion,
+} from "@/lib/backend-version";
 import { supportsVersioning } from "@/lib/api/versions";
 import { useAdminSettings } from "@/hooks/use-admin-settings";
 import { useAuth } from "@/providers/auth-provider";
@@ -20,9 +26,21 @@ import {
   scanConfigApi,
   SEVERITY_THRESHOLDS,
   type RepoScanConfig,
-  type ProxyScanAction,
   type UpsertScanConfigRequest,
 } from "@/lib/api/scan-config";
+import {
+  PROXY_SCAN_ACTION_LABELS,
+  PROXY_SCAN_ACTION_VALUES,
+  describeProxyScanAction,
+  isKnownProxyScanAction,
+} from "@/lib/proxy-scan-action";
+import {
+  SCAN_GATE_SCOPE,
+  SCAN_GATE_VIRTUAL_NOTE,
+  describeBlockOnPolicyViolation,
+  describeSeverityThreshold,
+  severityThresholdState,
+} from "@/lib/scan-gate";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { useRpmRepodataCapabilities } from "@/hooks/use-rpm-repodata-capabilities";
 import { parseRepodataDepth, supportsRpmRepodataDepth } from "@/lib/rpm-repodata";
@@ -50,6 +68,7 @@ import {
 import { supportsScanOnProxy } from "@/lib/scan-on-proxy-formats";
 import { ScanOnProxyNote } from "./scan-on-proxy-note";
 import { ReleaseTargetSettings } from "./release-target-settings";
+import { UpstreamModeSettings } from "./upstream-mode-settings";
 import { RoutingRulesSettings } from "./routing-rules-settings";
 import { CondaAllowlistSettings } from "./conda-allowlist-settings";
 import { supportsCondaAllowlist } from "@/lib/api/conda-allowlist";
@@ -200,7 +219,8 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
 
   // Installed format handlers — resolves the custom layout name when the
   // repo is backed by a WASM plugin (#592).
-  const { data: formatHandlers } = useFormatHandlers();
+  const { data: formatHandlers, isPending: formatHandlersPending } =
+    useFormatHandlers();
 
   // -- General settings form state (override-based, like the edit dialog) --
   const defaults = useMemo(
@@ -374,17 +394,20 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   // Generic/Mlmodel repositories (backend `versioning_applies`, #571).
   const versioningSupported = supportsVersioning(repository.format);
 
-  // `scan_on_proxy` is accepted for every format but only *enforced* by four
-  // backend handlers (npm, PyPI, OCI/Docker, VS Code — artifact-keeper#1274).
-  // Mirrors the Security tab's gate in `repo-detail-content.tsx`: on a
+  // `scan_on_proxy` is accepted for every format but only *enforced* by the
+  // handlers `GET /api/v1/formats` reports as `enforced` (static fallback list
+  // on older backends; artifact-keeper#1274, #1259). Mirrors the Security tab's gate in `repo-detail-content.tsx`: on a
   // proxying repository of any other format the flag is stored and the
   // upstream bytes are served unscanned, so the toggle must not read as an
   // enableable promise of scanning. Hosted repositories proxy nothing and keep
   // the control unchanged.
   const proxiesUpstream = isRemote || repository.repo_type === "virtual";
   const scanOnProxyEnforced =
-    proxiesUpstream && supportsScanOnProxy(repository.format);
+    proxiesUpstream && supportsScanOnProxy(repository.format, formatHandlers);
   const scanOnProxyUnenforced = proxiesUpstream && !scanOnProxyEnforced;
+  // Hold the note back until the format list answers, so a format only the
+  // backend knows is enforced does not flash "served unscanned" first.
+  const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // Detect whether the form has unsaved changes
   const hasChanges = useMemo(() => {
@@ -618,7 +641,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   // caches nothing itself) and shows the form locked, pointing at its member
   // remotes. The version comes from the same cached `/health` query the
   // sidebar uses; an unknown version keeps the 1.10.0 behaviour.
-  const { data: health } = useQuery({
+  const { data: health, isPending: healthPending } = useQuery({
     queryKey: ["health"],
     queryFn: () => adminApi.getHealth(),
     staleTime: 5 * 60 * 1000,
@@ -659,7 +682,11 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   // elsewhere in the repository views. (`user` / `isRepoAdmin` are read
   // above, where the MCP form needs them.)
 
-  const { data: scanConfig, isLoading: scanConfigLoading } = useQuery({
+  const {
+    data: scanConfig,
+    isLoading: scanConfigLoading,
+    isFetching: scanConfigFetching,
+  } = useQuery({
     queryKey: ["scan-config", repository.key],
     queryFn: () => scanConfigApi.get(repository.key),
     enabled: isRepoAdmin,
@@ -681,6 +708,43 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
       (k) => scanOverrides[k] !== undefined && scanOverrides[k] !== scanConfig[k]
     );
 
+  // A stored value the selects do not list (an unknown proxy scan action, or a
+  // severity threshold such as `info`) gets its own option. It follows the
+  // STORED value, so after picking another option the operator can still go
+  // back to it, and picking it again is no change (#1194).
+  const storedSeverityExtra =
+    scanConfig &&
+    !(SEVERITY_THRESHOLDS as readonly string[]).includes(
+      scanConfig.severity_threshold
+    )
+      ? scanConfig.severity_threshold
+      : undefined;
+  const storedActionExtra =
+    scanConfig && !isKnownProxyScanAction(scanConfig.proxy_scan_action)
+      ? scanConfig.proxy_scan_action
+      : undefined;
+  // `record_only` arrived in backend 1.11.0 (artifact-keeper#3645); earlier
+  // backends save it as `fail_open`, so it is not offered there (#1194). With
+  // no version known, a backend that does not report `proxy_scan_action` at
+  // all is old enough to rule it out. A stored `record_only` is always listed.
+  // A version that does not parse (a "dev" build) is treated as unknown, and
+  // Record only is not offered until the version has loaded (#1229).
+  const recordOnlySupported =
+    scanConfig?.proxy_scan_action === "record_only" ||
+    (isComparableVersion(health?.version)
+      ? backendAtLeast(health?.version, RECORD_ONLY_MIN)
+      : !healthPending && scanConfig?.proxy_scan_action_reported !== false);
+  // Whether the proxy scan gate uses the threshold being edited (#1255).
+  const severityState = scanForm
+    ? severityThresholdState(
+        scanForm.block_on_policy_violation,
+        scanForm.proxy_scan_action,
+      )
+    : "applied";
+  const offeredProxyScanActions = PROXY_SCAN_ACTION_VALUES.filter(
+    (action) => action !== "record_only" || recordOnlySupported
+  );
+
   const setScanField = useCallback(
     <K extends keyof RepoScanConfig>(key: K, value: RepoScanConfig[K]) => {
       setScanOverrides((o) => ({ ...o, [key]: value }));
@@ -695,6 +759,10 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
       // Seed the query cache with the server's echoed row and clear the local
       // edits so the form re-baselines against what was actually persisted.
       queryClient.setQueryData(["scan-config", repository.key], updated);
+      // The Security tab caches the same row under its own key.
+      queryClient.invalidateQueries({
+        queryKey: ["repository-security", repository.key],
+      });
       setScanOverrides({});
       toast.success("Scanning & enforcement settings saved");
     },
@@ -702,18 +770,29 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   });
 
   const handleSaveScanConfig = useCallback(() => {
-    if (!scanForm) return;
-    // Send the full set — the backend upsert merges, but sending everything
-    // keeps the persisted row unambiguous and avoids a stale-field surprise.
-    scanConfigMutation.mutate({
-      scan_enabled: scanForm.scan_enabled,
-      scan_on_upload: scanForm.scan_on_upload,
-      scan_on_proxy: scanForm.scan_on_proxy,
-      block_on_policy_violation: scanForm.block_on_policy_violation,
-      severity_threshold: scanForm.severity_threshold,
-      proxy_scan_action: scanForm.proxy_scan_action,
-    });
-  }, [scanForm, scanConfigMutation]);
+    if (!scanConfig) return;
+    // Send only what the operator changed. The backend upsert merges a patch
+    // over the stored row (every field is optional), so an untouched field
+    // keeps its stored value. Sending the whole form wrote back whatever this
+    // UI had parsed, which silently rewrote a `record_only` action (#1069).
+    const patch: Record<string, unknown> = {};
+    for (const key of Object.keys(scanOverrides) as (keyof RepoScanConfig)[]) {
+      const value = scanOverrides[key];
+      if (value !== undefined && value !== scanConfig[key]) patch[key] = value;
+    }
+    // The instance lock (#1185): an instance administrator's PUT without
+    // `instance_locked` LOCKS the proxy scan policy, so saving any field
+    // would re-lock one that was handed back. Send the current (or edited)
+    // value on every instance-admin save, but only when the GET reported it,
+    // and never from anyone else (the backend answers 403).
+    if (isRepoAdmin && scanConfig.instance_locked !== undefined) {
+      patch.instance_locked =
+        scanOverrides.instance_locked ?? scanConfig.instance_locked;
+    } else {
+      delete patch.instance_locked;
+    }
+    scanConfigMutation.mutate(patch as UpsertScanConfigRequest);
+  }, [isRepoAdmin, scanConfig, scanOverrides, scanConfigMutation]);
 
   // -- Age Gate (#701). Remote repos only: the backend PUT rejects other repo
   // types with 400 (`require_remote_repo_for_age_gate`) and is admin-only, so
@@ -733,6 +812,14 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   const [ageGateDaysOverride, setAgeGateDaysOverride] = useState<
     string | undefined
   >(undefined);
+  // The instance-admin lock (#1038). `undefined` on a backend that does not
+  // report it, in which case the control is hidden and nothing is sent.
+  const [ageGateLockedOverride, setAgeGateLockedOverride] = useState<
+    boolean | undefined
+  >(undefined);
+  const ageGateLockKnown = ageGateConfig?.instanceLocked !== undefined;
+  const ageGateLocked =
+    ageGateLockedOverride ?? ageGateConfig?.instanceLocked ?? false;
   const ageGateEnabled =
     ageGateEnabledOverride ?? ageGateConfig?.enabled ?? false;
   const ageGateDaysInput =
@@ -750,17 +837,23 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     ((ageGateEnabledOverride !== undefined &&
       ageGateEnabledOverride !== ageGateConfig.enabled) ||
       (ageGateDaysOverride !== undefined &&
-        parsedAgeGateDays !== ageGateConfig.minAgeDays));
+        parsedAgeGateDays !== ageGateConfig.minAgeDays) ||
+      (ageGateLockedOverride !== undefined &&
+        ageGateLockedOverride !== ageGateConfig.instanceLocked));
 
   const ageGateMutation = useMutation({
-    mutationFn: (cfg: { enabled: boolean; minAgeDays: number }) =>
-      ageGateApi.updateRepoConfig(repository.key, cfg),
+    mutationFn: (cfg: {
+      enabled: boolean;
+      minAgeDays: number;
+      instanceLocked?: boolean;
+    }) => ageGateApi.updateRepoConfig(repository.key, cfg),
     onSuccess: (updated) => {
       // Seed the query cache with the server's echoed config and clear the
       // local edits so the form re-baselines against what was persisted.
       queryClient.setQueryData(["age-gate-config", repository.key], updated);
       setAgeGateEnabledOverride(undefined);
       setAgeGateDaysOverride(undefined);
+      setAgeGateLockedOverride(undefined);
       toast.success(
         updated.enabled ? "Age gate enabled" : "Age gate settings saved"
       );
@@ -774,12 +867,19 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     ageGateMutation.mutate({
       enabled: ageGateEnabled,
       minAgeDays: parsedAgeGateDays,
+      // Always send the lock back when the backend reports one: leaving it out
+      // LOCKS the policy, so saving any other field would silently re-lock one
+      // that was handed back. Only an instance administrator may send it, and
+      // this section is only shown to one (#1038).
+      ...(ageGateLockKnown ? { instanceLocked: ageGateLocked } : {}),
     });
   }, [
     ageGateConfig,
     ageGateDaysValid,
     parsedAgeGateDays,
     ageGateEnabled,
+    ageGateLockKnown,
+    ageGateLocked,
     ageGateMutation,
   ]);
 
@@ -1378,6 +1478,26 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                   />
                 </div>
 
+                {ageGateLockKnown && (
+                  <div className="flex items-center justify-between rounded-md border p-3">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="settings-age-gate-locked">
+                        Lock this policy
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        {ageGateLocked
+                          ? "Locked: a repository administrator can only tighten the policy (raise the minimum age). Only an instance administrator can disable it or lower the minimum age."
+                          : "Not locked: the repository's administrators can change the policy. Lock it to keep them from disabling it or lowering the minimum age."}
+                      </p>
+                    </div>
+                    <Switch
+                      id="settings-age-gate-locked"
+                      checked={ageGateLocked}
+                      onCheckedChange={setAgeGateLockedOverride}
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label htmlFor="settings-age-gate-days">
                     Minimum age (days)
@@ -1472,6 +1592,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
       {/* -- Proxy Cache Section (#448, Remote-only) -- */}
       {isRemote && (
         <>
+          {/* Upstream mode (#1094): online or cache-only, next to the TTL it
+              is used with. Renders nothing on a backend without it. */}
+          <UpstreamModeSettings
+            repository={repository}
+            canEdit={isRepoAdmin || repository.mcp_caller_is_repo_admin === true}
+          />
+
           <section aria-labelledby="settings-cache-heading">
             <h3 id="settings-cache-heading" className="text-base font-semibold mb-4">
               Proxy Cache
@@ -1548,10 +1675,8 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                 Scanning &amp; enforcement
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Vulnerability scanning and inline scan-and-block for this
-                repository. When blocking is on, artifacts that violate the
-                policy are actively prevented from being downloaded rather than
-                only flagged after the fact.
+                Vulnerability scanning for this repository, and what the proxy
+                scan gate blocks when it scans a proxied download.
               </p>
             </div>
 
@@ -1608,7 +1733,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       Scan upstream artifacts inline as they are proxied
                       through this repository.
                     </p>
-                    {proxiesUpstream && (
+                    {showScanOnProxyNote && (
                       <ScanOnProxyNote
                         id="settings-scan-on-proxy-note"
                         enforced={scanOnProxyEnforced}
@@ -1630,7 +1755,9 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                       (scanOnProxyUnenforced && !scanForm.scan_on_proxy)
                     }
                     aria-describedby={
-                      proxiesUpstream ? "settings-scan-on-proxy-note" : undefined
+                      showScanOnProxyNote
+                        ? "settings-scan-on-proxy-note"
+                        : undefined
                     }
                     onCheckedChange={(v) => setScanField("scan_on_proxy", v)}
                   />
@@ -1642,13 +1769,22 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     <Label htmlFor="settings-scan-block">
                       Block on policy violation
                     </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Actively block downloads of artifacts that violate the
-                      severity policy, instead of only recording a finding.
+                    <p
+                      id="settings-scan-block-help"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {describeBlockOnPolicyViolation(
+                        scanForm.block_on_policy_violation,
+                        scanForm.proxy_scan_action,
+                      )}{" "}
+                      {SCAN_GATE_SCOPE}
+                      {repository.repo_type === "virtual" &&
+                        ` ${SCAN_GATE_VIRTUAL_NOTE}`}
                     </p>
                   </div>
                   <Switch
                     id="settings-scan-block"
+                    aria-describedby="settings-scan-block-help"
                     checked={scanForm.block_on_policy_violation}
                     disabled={!scanForm.scan_enabled}
                     onCheckedChange={(v) =>
@@ -1667,12 +1803,17 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     onValueChange={(v) =>
                       setScanField("severity_threshold", v)
                     }
-                    disabled={!scanForm.scan_enabled}
+                    // The backend ignores the threshold unless the switch
+                    // is on and the action enforces (#1255).
+                    disabled={
+                      !scanForm.scan_enabled || severityState !== "applied"
+                    }
                   >
                     <SelectTrigger
                       id="settings-scan-severity"
                       className="w-40"
                       aria-label="Severity threshold"
+                      aria-describedby="settings-scan-severity-help"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -1682,53 +1823,115 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                           {level.charAt(0).toUpperCase() + level.slice(1)}
                         </SelectItem>
                       ))}
+                      {/* A stored threshold this list does not offer (the
+                          backend also accepts `info`) is shown as it is and
+                          kept, instead of an empty select (#1069). It follows
+                          the stored value, not the edited one, so it can be
+                          picked again after choosing another (#1194). */}
+                      {storedSeverityExtra && (
+                        <SelectItem value={storedSeverityExtra}>
+                          {storedSeverityExtra.charAt(0).toUpperCase() +
+                            storedSeverityExtra.slice(1)}
+                        </SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Findings at or above this severity count as a policy
-                    violation.
+                  <p
+                    id="settings-scan-severity-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {describeSeverityThreshold(severityState)}
                   </p>
                 </div>
 
-                {/* Proxy scan action: fail-open vs fail-closed */}
+                {/* Proxy scan action: fail open, fail closed or record only */}
                 <div className="rounded-md border p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label htmlFor="settings-scan-fail-closed">
-                        Fail closed on proxy downloads
-                      </Label>
-                      <p className="text-xs text-muted-foreground">
-                        {scanForm.proxy_scan_action === "fail_closed"
-                          ? "Fail closed: if the scanner is unavailable or an inline scan can't confirm the artifact is clean, the download is blocked. Security first — a proxy outage can interrupt availability."
-                          : "Fail open: if the scanner is unavailable or an inline scan can't confirm the artifact is clean, the download is served anyway. Availability first — an unscanned artifact can slip through."}
-                      </p>
-                    </div>
-                    <Switch
-                      id="settings-scan-fail-closed"
-                      checked={scanForm.proxy_scan_action === "fail_closed"}
-                      disabled={
-                        !scanForm.scan_enabled || !scanForm.scan_on_proxy
-                      }
-                      onCheckedChange={(v) =>
-                        setScanField(
-                          "proxy_scan_action",
-                          (v ? "fail_closed" : "fail_open") as ProxyScanAction
-                        )
-                      }
-                    />
-                  </div>
+                  <Label htmlFor="settings-scan-action">
+                    Proxy scan action
+                  </Label>
+                  <Select
+                    value={scanForm.proxy_scan_action}
+                    onValueChange={(v) => setScanField("proxy_scan_action", v)}
+                    disabled={!scanForm.scan_enabled || !scanForm.scan_on_proxy}
+                  >
+                    <SelectTrigger
+                      id="settings-scan-action"
+                      className="w-56"
+                      aria-label="Proxy scan action"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {offeredProxyScanActions.map((action) => (
+                        <SelectItem key={action} value={action}>
+                          {PROXY_SCAN_ACTION_LABELS[action]}
+                        </SelectItem>
+                      ))}
+                      {storedActionExtra && (
+                        <SelectItem value={storedActionExtra}>
+                          {`Unknown (${storedActionExtra})`}
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {describeProxyScanAction(scanForm.proxy_scan_action)}
+                  </p>
                   {(!scanForm.scan_enabled || !scanForm.scan_on_proxy) && (
                     <p className="text-xs text-muted-foreground">
                       Enable scanning and &ldquo;Scan on proxy download&rdquo;
-                      to choose the fail-open / fail-closed behavior.
+                      to choose what happens to proxied downloads.
                     </p>
                   )}
                 </div>
 
+                {isRepoAdmin && scanForm.instance_locked !== undefined && (
+                  <div className="flex items-center justify-between rounded-md border p-3">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="settings-scan-locked">
+                        Lock the proxy scan policy
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        {scanForm.instance_locked
+                          ? "Locked: a repository administrator can tighten the proxy scan policy but not weaken it (turn off scan on proxy download, move the action towards record only, or loosen the severity threshold)."
+                          : "Not locked: the repository's administrators can change the proxy scan policy. Lock it to keep them from weakening it."}
+                      </p>
+                    </div>
+                    <Switch
+                      id="settings-scan-locked"
+                      checked={scanForm.instance_locked}
+                      onCheckedChange={(v) => setScanField("instance_locked", v)}
+                    />
+                  </div>
+                )}
+
+                {/* No config row yet: the backend locks the policy on an
+                    instance administrator's first save (#1213). A version
+                    that does not parse (a "dev" build of backend main) has
+                    the lock, so the note shows there too (#1231). */}
+                {isRepoAdmin &&
+                  scanForm.unconfigured &&
+                  (isComparableVersion(health?.version)
+                    ? backendAtLeast(health?.version, SCAN_POLICY_LOCK_MIN)
+                    : !healthPending && !!health?.version) && (
+                    <p className="text-xs text-muted-foreground">
+                      This repository has no scanning settings yet. Saving
+                      them for the first time locks the proxy scan policy;
+                      you can hand it back to the repository&apos;s
+                      administrators afterwards with the lock switch.
+                    </p>
+                  )}
+
                 <div className="flex justify-end">
                   <Button
                     onClick={handleSaveScanConfig}
-                    disabled={scanConfigMutation.isPending || !scanChanged}
+                    // A save sends the stored lock back, so wait for a refetch
+                    // to finish rather than send a stale one (#1213).
+                    disabled={
+                      scanConfigMutation.isPending ||
+                      scanConfigFetching ||
+                      !scanChanged
+                    }
                   >
                     {scanConfigMutation.isPending ? (
                       <>

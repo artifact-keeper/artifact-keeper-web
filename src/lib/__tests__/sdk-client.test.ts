@@ -710,51 +710,98 @@ describe("sdk-client", () => {
       expect(result.status).toBe(401);
     });
 
-    it("refreshes the local session, not the remote one, for a remote instance (#829)", async () => {
+    const PROXIED = "http://localhost:3000/api/v1/instances/remote-1/proxy/api/v1/repos";
+
+    it("refreshes the local session, not the remote one, when the local session expired (#829, #1227)", async () => {
       setupBrowserEnv();
       mockStorage["ak_active_instance"] = "remote-1";
 
       const mockFetch = vi.fn();
-      mockFetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));
-      mockFetch.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+      mockFetch.mockResolvedValueOnce(new Response("{}", { status: 401 })); // GET /instances
+      mockFetch.mockResolvedValueOnce(new Response("{}", { status: 200 })); // refresh
+      mockFetch.mockResolvedValueOnce(new Response("ok", { status: 200 })); // retry
       vi.stubGlobal("fetch", mockFetch);
 
       await import("../sdk-client");
       const interceptor = responseInterceptors[0];
 
-      const response = new Response("Unauthorized", { status: 401 });
-      const request = new Request(
-        "http://localhost:3000/api/v1/instances/remote-1/proxy/api/v1/repos"
+      const result = await interceptor(
+        new Response("Unauthorized", { status: 401 }),
+        new Request(PROXIED)
       );
-
-      const result = await interceptor(response, request);
+      expect(mockFetch).toHaveBeenNthCalledWith(1, "/api/v1/instances", expect.anything());
       expect(mockFetch).toHaveBeenNthCalledWith(
-        1,
+        2,
         "/api/v1/auth/refresh",
         expect.objectContaining({ method: "POST", credentials: "include" })
       );
-      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
       expect(result.status).toBe(200);
     });
 
-    it("returns the remote's 401 when the retry is refused again", async () => {
+    it("does not refresh or redirect when the remote rejected its key, and reports it (#1227)", async () => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+
+      const mockFetch = vi.fn().mockResolvedValue(new Response("[]", { status: 200 }));
+      vi.stubGlobal("fetch", mockFetch);
+      const onRejected = vi.fn();
+      (window as unknown as { dispatchEvent: typeof onRejected }).dispatchEvent = onRejected;
+
+      const { REMOTE_KEY_REJECTED_EVENT } = await import("../sdk-client");
+      expect(REMOTE_KEY_REJECTED_EVENT).toBe("ak:remote-key-rejected");
+      const interceptor = responseInterceptors[0];
+      const result = await interceptor(
+        new Response("Unauthorized", { status: 401 }),
+        new Request(PROXIED)
+      );
+
+      expect(result.status).toBe(401);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockFetch).toHaveBeenCalledWith("/api/v1/instances", expect.anything());
+      expect(mockFetch.mock.calls.some(([u]) => String(u).includes("/auth/refresh"))).toBe(false);
+      expect(onRejected).toHaveBeenCalledTimes(1);
+      expect(onRejected.mock.calls[0][0].type).toBe("ak:remote-key-rejected");
+      expect(window.location.href).toBe("/");
+    });
+
+    it("neither refreshes nor blames the key when the local check is inconclusive (#1227)", async () => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+
+      const mockFetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+      vi.stubGlobal("fetch", mockFetch);
+      const onRejected = vi.fn();
+      (window as unknown as { dispatchEvent: typeof onRejected }).dispatchEvent = onRejected;
+
+      await import("../sdk-client");
+      const result = await responseInterceptors[0](
+        new Response("Unauthorized", { status: 401 }),
+        new Request(PROXIED)
+      );
+
+      expect(result.status).toBe(401);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(onRejected).not.toHaveBeenCalled();
+      expect(window.location.href).toBe("/");
+    });
+
+    it("still refreshes a local-only request directly while a remote is active (#1227)", async () => {
       setupBrowserEnv();
       mockStorage["ak_active_instance"] = "remote-1";
 
       const mockFetch = vi.fn();
-      mockFetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));
-      mockFetch.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+      mockFetch.mockResolvedValueOnce(new Response("{}", { status: 200 })); // refresh
+      mockFetch.mockResolvedValueOnce(new Response("ok", { status: 200 })); // retry
       vi.stubGlobal("fetch", mockFetch);
 
       await import("../sdk-client");
-      const interceptor = responseInterceptors[0];
-      const result = await interceptor(
+      const result = await responseInterceptors[0](
         new Response("Unauthorized", { status: 401 }),
-        new Request("http://localhost:3000/api/v1/instances/remote-1/proxy/api/v1/repos")
+        new Request("http://localhost:3000/api/v1/instances")
       );
-      expect(result.status).toBe(401);
-      expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(window.location.href).toBe("/");
+      expect(mockFetch).toHaveBeenNthCalledWith(1, "/api/v1/auth/refresh", expect.anything());
+      expect(result.status).toBe(200);
     });
 
     it("redirects to /login when refresh fails", async () => {
@@ -1112,6 +1159,153 @@ describe("sdk-client", () => {
   // -------------------------------------------------------------------------
   // Exports
   // -------------------------------------------------------------------------
+
+  describe("localSessionExpired (#1204)", () => {
+    it("is true without asking anything when no remote instance is active", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi.fn();
+      vi.stubGlobal("fetch", mockFetch);
+      const { localSessionExpired } = await import("../sdk-client");
+
+      await expect(localSessionExpired()).resolves.toBe(true);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("asks the local instance registry, never the proxy, with credentials and the CSRF header", async () => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+      const mockFetch = vi.fn().mockResolvedValue(new Response("[]", { status: 200 }));
+      vi.stubGlobal("fetch", mockFetch);
+      const { localSessionExpired, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } = await import("../sdk-client");
+
+      await localSessionExpired();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toBe("/api/v1/instances");
+      expect(init).toMatchObject({ credentials: "include", headers: { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE } });
+    });
+
+    it("is false when the local session is fine, so the 401 was the remote's", async () => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("[]", { status: 200 })));
+      const { localSessionExpired } = await import("../sdk-client");
+
+      await expect(localSessionExpired()).resolves.toBe(false);
+    });
+
+    it("is true when the local backend refuses the session too", async () => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+      const { localSessionExpired } = await import("../sdk-client");
+
+      await expect(localSessionExpired()).resolves.toBe(true);
+    });
+
+    it("is false when the local backend cannot be reached", async () => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+      const { localSessionExpired } = await import("../sdk-client");
+
+      await expect(localSessionExpired()).resolves.toBe(false);
+    });
+  });
+
+  describe("localSessionState (#1227)", () => {
+    it.each([
+      [200, "valid"],
+      [401, "expired"],
+      [500, "unknown"],
+    ])("maps a %i from the local registry to %s", async (status, expected) => {
+      setupBrowserEnv();
+      mockStorage["ak_active_instance"] = "remote-1";
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status })));
+      const { localSessionState } = await import("../sdk-client");
+
+      await expect(localSessionState()).resolves.toBe(expected);
+    });
+  });
+
+  describe("refreshSession (#1084)", () => {
+    const refreshCalls = (mockFetch: ReturnType<typeof vi.fn>) =>
+      mockFetch.mock.calls.filter(([url]) => String(url).includes("/auth/refresh"));
+
+    it("posts to the refresh endpoint with credentials and reports success", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", mockFetch);
+      const { refreshSession } = await import("../sdk-client");
+
+      await expect(refreshSession()).resolves.toBe(true);
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/v1/auth/refresh",
+        expect.objectContaining({ method: "POST", credentials: "include" }),
+      );
+    });
+
+    it("reports failure when there is no valid refresh token", async () => {
+      setupBrowserEnv();
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+      const { refreshSession } = await import("../sdk-client");
+
+      await expect(refreshSession()).resolves.toBe(false);
+    });
+
+    it("shares one request between callers that overlap, so rotating tokens are not raced", async () => {
+      setupBrowserEnv();
+      let release: (r: Response) => void = () => {};
+      const mockFetch = vi.fn().mockImplementation(
+        () => new Promise<Response>((resolve) => { release = resolve; }),
+      );
+      vi.stubGlobal("fetch", mockFetch);
+      const { refreshSession } = await import("../sdk-client");
+
+      const first = refreshSession();
+      const second = refreshSession();
+      expect(refreshCalls(mockFetch)).toHaveLength(1);
+
+      release(new Response("{}", { status: 200 }));
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    });
+
+    it("lets a later refresh run once the earlier one has finished", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", mockFetch);
+      const { refreshSession } = await import("../sdk-client");
+
+      await refreshSession();
+      await refreshSession();
+      expect(refreshCalls(mockFetch)).toHaveLength(2);
+    });
+
+    it("is shared with the 401 interceptor: one refresh serves both", async () => {
+      setupBrowserEnv();
+      let release: (r: Response) => void = () => {};
+      const mockFetch = vi.fn().mockImplementation((url: string) =>
+        String(url).includes("/auth/refresh")
+          ? new Promise<Response>((resolve) => { release = resolve; })
+          : Promise.resolve(new Response("{}", { status: 200 })),
+      );
+      vi.stubGlobal("fetch", mockFetch);
+      const { refreshSession } = await import("../sdk-client");
+      const interceptor = responseInterceptors[0];
+
+      const fromAuthProvider = refreshSession();
+      const fromDataRequest = interceptor(
+        new Response("Unauthorized", { status: 401 }),
+        new Request("http://localhost:3000/api/v1/repositories"),
+      );
+      expect(refreshCalls(mockFetch)).toHaveLength(1);
+
+      release(new Response("{}", { status: 200 }));
+      await expect(fromAuthProvider).resolves.toBe(true);
+      expect((await fromDataRequest).status).toBe(200);
+      expect(refreshCalls(mockFetch)).toHaveLength(1);
+    });
+  });
 
   describe("exports", () => {
     it("exports client from the SDK", async () => {

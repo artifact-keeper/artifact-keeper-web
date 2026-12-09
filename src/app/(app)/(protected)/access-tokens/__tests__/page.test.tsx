@@ -7,6 +7,7 @@ import {
   cleanup,
   fireEvent,
   act,
+  within,
 } from "@testing-library/react";
 
 // ---------------------------------------------------------------------------
@@ -972,6 +973,31 @@ describe("AccessTokensPage", () => {
     render(<AccessTokensPage />);
 
     expect(screen.getByText("No Scopes Key")).toBeInTheDocument();
+  });
+
+  // -------------------------------------------------------------------------
+  // 28b. #1279: tokens without an artifact read scope are marked in both lists
+  // -------------------------------------------------------------------------
+  it("marks API keys and access tokens without an artifact read scope", () => {
+    setupDefaultMocks({
+      apiKeys: [
+        { ...mockApiKeys[0], id: "key-del", name: "Delete Key", scopes: ["delete:artifacts"] },
+        { ...mockApiKeys[0], id: "key-rw", name: "Write Key", scopes: ["write:artifacts"] },
+      ],
+      accessTokens: [
+        { ...mockAccessTokens[0], id: "tok-del", name: "Delete Token", scopes: ["delete:artifacts"] },
+        { ...mockAccessTokens[0], id: "tok-admin", name: "Admin Token", scopes: ["admin"] },
+      ],
+    });
+
+    render(<AccessTokensPage />);
+
+    expect(
+      within(screen.getByTestId("tab-content-api-keys")).getAllByText("No read scope")
+    ).toHaveLength(1);
+    expect(
+      within(screen.getByTestId("tab-content-access-tokens")).getAllByText("No read scope")
+    ).toHaveLength(1);
   });
 
   // -------------------------------------------------------------------------

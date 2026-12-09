@@ -393,6 +393,20 @@ describe("hasProxyScanSummary", () => {
     ).toBe(true);
   });
 
+  it("follows the backend's per-format report when given one (#1259)", () => {
+    const handlers = [{ format_key: "maven", scan_on_proxy: "enforced" as const }];
+    expect(
+      hasProxyScanSummary({ repo_type: "remote", format: "maven" }, handlers),
+    ).toBe(true);
+    expect(
+      hasProxyScanSummary({ repo_type: "remote", format: "gradle" }, handlers),
+    ).toBe(true);
+    // Still Remote only.
+    expect(
+      hasProxyScanSummary({ repo_type: "virtual", format: "maven" }, handlers),
+    ).toBe(false);
+  });
+
   it("tolerates a repository that has not loaded yet", () => {
     expect(hasProxyScanSummary(null)).toBe(false);
     expect(hasProxyScanSummary(undefined)).toBe(false);
@@ -404,5 +418,24 @@ describe("hasProxyScanSummary", () => {
 describe("copy constants", () => {
   it("keeps the required anonymous string exact", () => {
     expect(PROXY_SCAN_SIGN_IN_COPY).toBe("Sign in to view scan status.");
+  });
+});
+
+describe("record_only repositories (#1069)", () => {
+  const RECORD_ONLY = { scan_on_proxy: true, proxy_scan_action: "record_only" as const };
+
+  it("describes a vulnerable verdict as recorded and served, not fail-open", () => {
+    const copy = describeProxyVerdict(entry({ state: "vulnerable" }), RECORD_ONLY);
+    expect(copy.detail).toMatch(/only records scan verdicts/);
+    expect(copy.detail).not.toMatch(/fail-open/);
+  });
+
+  it("does not call an unscanned record_only download fail-open either", () => {
+    const copy = describeProxyVerdict(
+      entry({ state: "not_scanned", not_scanned_reason: "unknown" }),
+      RECORD_ONLY,
+    );
+    expect(copy.detail).toMatch(/only records verdicts and never blocks/);
+    expect(copy.detail).not.toMatch(/serves downloads it cannot clear/);
   });
 });
