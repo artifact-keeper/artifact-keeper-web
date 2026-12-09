@@ -79,6 +79,9 @@ function TestConsumer() {
       <span data-testid="must-change">{String(auth.mustChangePassword)}</span>
       <span data-testid="expires-at">{auth.passwordExpiresAt ?? "null"}</span>
       <span data-testid="remote-key-rejected">{String(auth.remoteKeyRejected)}</span>
+      <span data-testid="session-unavailable">
+        {auth.sessionUnavailable ? String(auth.sessionUnavailable.retryInSeconds) : "null"}
+      </span>
     </div>
   );
 }
@@ -633,6 +636,125 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
   });
 
+  describe("a busy server on the session check (#1281)", () => {
+    const USER = {
+      id: "u1",
+      username: "admin",
+      email: "admin@test.com",
+      is_admin: true,
+      must_change_password: false,
+    };
+    const shed = (retryAfter: string) => ({
+      data: undefined,
+      error: { code: "POOL_EXHAUSTED", message: "busy", status: 503 },
+      response: new Response("", { status: 503, headers: { "Retry-After": retryAfter } }),
+    });
+
+    it("does not treat a 503 on the first /auth/me as signed out, and recovers on retry", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("20"))
+        .mockResolvedValueOnce({ data: USER, error: undefined, response: new Response("{}") });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("20");
+      });
+      // Still loading, so guarded pages wait instead of redirecting to /login.
+      expect(screen.getByTestId("loading").textContent).toBe("true");
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      // The anonymous path (demo auto-login probe) did not run.
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+
+      await act(async () => {
+        capturedAuthRef.current!.retrySessionCheck();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      });
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+
+    it("checks again by itself after Retry-After", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("1"))
+        .mockResolvedValueOnce({ data: USER, error: undefined, response: new Response("{}") });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("1");
+      });
+      await waitFor(
+        () => {
+          expect(screen.getByTestId("authenticated").textContent).toBe("true");
+        },
+        { timeout: 3000 }
+      );
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes anonymous once the retried check says 401", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("20"))
+        .mockResolvedValueOnce({
+          data: undefined,
+          error: { code: "UNAUTHORIZED" },
+          response: new Response("", { status: 401 }),
+        });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("20");
+      });
+      await act(async () => {
+        capturedAuthRef.current!.retrySessionCheck();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("loading").textContent).toBe("false");
+      });
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+
+    it("keeps a signed-in user when refreshUser is shed", async () => {
+      mockSdkGetCurrentUser.mockResolvedValueOnce({ data: USER, error: undefined });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      });
+
+      mockSdkGetCurrentUser.mockResolvedValueOnce(shed("5"));
+      await act(async () => {
+        await capturedAuthRef.current!.refreshUser();
+      });
+
+      expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+  });
+
   it("throws error when useAuth is used outside AuthProvider", () => {
     function BareConsumer() {
       useAuth();
@@ -642,5 +764,103 @@ describe("AuthProvider", () => {
     expect(() => render(<BareConsumer />)).toThrow(
       "useAuth must be used within an AuthProvider"
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // #1272: RP-initiated OIDC logout
+  // -------------------------------------------------------------------------
+  describe("sign-out and the identity provider session (#1272)", () => {
+    const END_SESSION =
+      "https://idp.example.com/logout?client_id=ak&id_token_hint=eyJ";
+    const originalLocation = window.location;
+    const mockAssign = vi.fn();
+
+    beforeEach(() => {
+      mockAssign.mockReset();
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: { ...originalLocation, assign: mockAssign },
+      });
+      sessionStorage.clear();
+      mockSdkGetCurrentUser.mockResolvedValue({
+        data: { id: "u1", username: "oidc-user", email: "u@test.com", is_admin: false },
+        error: null,
+      });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    });
+
+    async function signOut(): Promise<boolean> {
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+      // Signing in clears the silent-SSO guard.
+      expect(sessionStorage.getItem("ak.silent-sso.attempted")).toBeNull();
+      let leaving = false;
+      await act(async () => {
+        leaving = await capturedAuthRef.current!.logout();
+      });
+      // Local sign-out happens in every case.
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      // ...and the silent-SSO guard is set so the IdP cannot sign the user
+      // straight back in during this browser session.
+      expect(sessionStorage.getItem("ak.silent-sso.attempted")).toBe("1");
+      return leaving;
+    }
+
+    it("sends the browser to end_session_url after clearing local state", async () => {
+      mockSdkLogout.mockResolvedValue({ data: { end_session_url: END_SESSION }, error: undefined });
+      mockAssign.mockImplementation(() => {
+        // Local state is already gone when the browser leaves.
+        expect(sessionStorage.getItem("ak.silent-sso.attempted")).toBe("1");
+      });
+      expect(await signOut()).toBe(true);
+      expect(mockAssign).toHaveBeenCalledTimes(1);
+      expect(mockAssign).toHaveBeenCalledWith(END_SESSION);
+    });
+
+    it("stays in the app when the response has no end_session_url (backend 1.13 local logout)", async () => {
+      mockSdkLogout.mockResolvedValue({ data: {}, error: undefined });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("stays in the app on a backend 1.12.x empty logout body", async () => {
+      mockSdkLogout.mockResolvedValue({ data: undefined, error: undefined });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("ignores an end_session_url that is not https", async () => {
+      mockSdkLogout.mockResolvedValue({
+        data: { end_session_url: "javascript:alert(document.cookie)" },
+        error: undefined,
+      });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("signs out locally when the logout request fails with an error result", async () => {
+      mockSdkLogout.mockResolvedValue({
+        data: { end_session_url: END_SESSION },
+        error: { error: "internal" },
+      });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("signs out locally when the logout request throws", async () => {
+      mockSdkLogout.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
   });
 });

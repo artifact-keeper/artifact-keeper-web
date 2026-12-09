@@ -63,6 +63,7 @@ import { StatCard } from "@/components/common/stat-card";
 import { OPEN_SEVERITY_COUNTS_HINT } from "@/lib/severity-counts";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { VulnDbPanel, VulnDbStaleNotice } from "@/components/security/vuln-db-panel";
 
 // -- grade badge --
 
@@ -421,6 +422,9 @@ export default function SecurityDashboardPage() {
         }
       />
 
+      {/* Vulnerability database past its age limit (#1254) */}
+      <VulnDbStaleNotice />
+
       {/* Summary stat cards */}
       {dashboard && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -524,6 +528,9 @@ export default function SecurityDashboardPage() {
           ))}
         </div>
       )}
+
+      {/* Each scanner's vulnerability database and its age (#1254) */}
+      <VulnDbPanel />
 
       {/* Dependency-Track Dashboard */}
       {dtStatus && (

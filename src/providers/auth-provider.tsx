@@ -35,7 +35,15 @@ import type {
 import type { User, LoginResponse } from "@/types";
 import { unwrap } from "@/lib/sdk-utils";
 import { unwrapSignIn } from "@/lib/sign-in-guards";
-import { clearSilentSsoAttempt } from "@/lib/silent-sso";
+import { clearSilentSsoAttempt, markSilentSsoAttempted } from "@/lib/silent-sso";
+import { safeEndSessionUrl } from "@/lib/oidc-logout";
+import {
+  isOverloadError,
+  isOverloadStatus,
+  overloadRetryAfter,
+  retryAfterSeconds,
+  sessionRetryDelay,
+} from "@/lib/api/overload";
 import { SYSTEM_CONFIG_QUERY_KEY } from "./system-config-provider";
 
 interface AuthContextType {
@@ -49,7 +57,12 @@ interface AuthContextType {
   totpRequired: boolean;
   totpToken: string | null;
   login: (username: string, password: string) => Promise<boolean | "totp">;
-  logout: () => Promise<void>;
+  /**
+   * Sign out. Resolves `true` when the browser is being sent to the OIDC
+   * provider to end its session too (#1272); the caller should then not
+   * navigate within the app.
+   */
+  logout: () => Promise<boolean>;
   refreshUser: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   clearMustChangePassword: () => void;
@@ -69,6 +82,22 @@ interface AuthContextType {
    * fixed or the user switches back to Local.
    */
   remoteKeyRejected: boolean;
+  /**
+   * The session check answered 503 or 429 even after the fetch layer's
+   * retries (#1281): the server is shedding load, so whether anyone is
+   * signed in is not known yet. `isLoading` stays true meanwhile, so guarded
+   * pages wait instead of sending a signed-in user to /login, and the check
+   * runs again after `retryInSeconds`. Null otherwise.
+   */
+  sessionUnavailable: { retryInSeconds: number } | null;
+  /** Run the session check again now, while `sessionUnavailable` is set. */
+  retrySessionCheck: () => void;
+}
+
+interface SessionUnavailable {
+  retryInSeconds: number;
+  /** Checks that have come back busy, starting at 0. */
+  attempt: number;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -96,6 +125,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [totpRequired, setTotpRequired] = useState(false);
   const [totpToken, setTotpToken] = useState<string | null>(null);
   const [remoteKeyRejected, setRemoteKeyRejected] = useState(false);
+  const [sessionUnavailable, setSessionUnavailable] = useState<SessionUnavailable | null>(null);
+  const sessionCheckInFlight = useRef(false);
 
   useEffect(() => {
     const onRejected = () => setRemoteKeyRejected(true);
@@ -158,7 +189,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // probe afresh.
       clearSilentSsoAttempt();
       return userData.id;
-    } catch {
+    } catch (err) {
+      if (isOverloadError(err)) {
+        // Busy, not signed out (#1281). A signed-in user stays signed in;
+        // with nobody signed in yet (a sign-in whose /auth/me was shed), wait
+        // for the session check to come round instead of looking signed out.
+        if (principalRef.current !== null) return principalRef.current;
+        setIsLoading(true);
+        setSessionUnavailable({
+          attempt: 0,
+          retryInSeconds: sessionRetryDelay(overloadRetryAfter(err), 0),
+        });
+        return null;
+      }
       setUser(null);
       setPasswordExpiresAt(null);
       clearTokens();
@@ -230,9 +273,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTotpToken(null);
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (): Promise<boolean> => {
+    let endSessionUrl: string | null = null;
     try {
-      await sdkLogout();
+      // #1272: from backend 1.13.0 the body may carry `end_session_url`
+      // (RP-initiated OIDC logout). 1.12.x answers an empty body, and a
+      // failed request has no usable body: both sign out locally only.
+      const { data, error } = await sdkLogout();
+      if (!error) endSessionUrl = safeEndSessionUrl(data);
     } catch {
       // Ignore logout errors
     } finally {
@@ -240,11 +288,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setMustChangePassword(false);
       setPasswordExpiresAt(null);
-      // Explicit sign-out resets the silent-SSO guard: if the IdP session is
-      // still alive, the next page load may sign the user straight back in —
-      // the standard check-sso semantic (Artifact Keeper sign-out is not IdP
-      // sign-out).
-      clearSilentSsoAttempt();
+      // #1272: an explicit sign-out sets the silent-SSO guard, so no
+      // invisible prompt=none round trip signs the user straight back in for
+      // the rest of this browser session. Without RP-initiated logout the IdP
+      // session lives on; with it, the guard still covers an IdP that kept
+      // its session (a cancelled confirmation page). "Sign in with ..." on
+      // /login is unaffected, and any sign-in clears the guard again.
+      markSilentSsoAttempted();
       // #487 / security: drop every cached query so the next (anonymous or
       // next-user) session never sees the previous identity's private data.
       // system-config is reset rather than removed (#844): its observer lives
@@ -260,6 +310,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // refetch it starts is not awaited, so sign-out does not wait on it.
       void syncPrincipal(null, true);
     }
+    // After the local state is gone: end the IdP session too. A top-level
+    // navigation, as the end_session_endpoint expects (it reads the IdP's
+    // own session cookies and then redirects to post_logout_redirect_uri).
+    if (!endSessionUrl) return false;
+    window.location.assign(endSessionUrl);
+    return true;
   }, [queryClient, syncPrincipal]);
 
   const changePassword = useCallback(
@@ -279,6 +335,132 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearMustChangePassword = useCallback(() => {
     setMustChangePassword(false);
   }, []);
+
+  const attemptDemoAutoLogin = useCallback(async (): Promise<void> => {
+    try {
+      const healthRes = await fetch("/health");
+      const health = await healthRes.json();
+      if (health.demo_mode !== true) return;
+
+      // Well-known demo instance credentials (not a secret; the backend
+      // generates this deterministic account when running in demo mode).
+      const body: LoginRequest = {
+        username: "admin",
+        password: process.env.NEXT_PUBLIC_DEMO_CREDENTIAL ?? "demo", // NOSONAR
+      };
+      const { data, error } = await sdkLogin({ body });
+      if (error) return;
+      storeTokens(data as unknown as LoginResponse);
+      await refreshUser();
+    } catch {
+      // Health check or demo auto-login failed, continue as anonymous
+    }
+  }, [refreshUser]);
+
+  /**
+   * Find out who is signed in from the httpOnly cookies (sent automatically
+   * by the browser). `attempt` counts earlier checks that came back busy.
+   *
+   * The access cookie lives only as long as the access token, while the
+   * refresh cookie lasts longer and is scoped to the refresh endpoint, so it
+   * is never sent to `/auth/me`. A 401 here can therefore just mean the
+   * access token expired: refresh once and ask again before deciding the
+   * visitor is anonymous. Otherwise the shell stays signed out until a
+   * reload even though the data requests on the page recover on their own
+   * (#1084).
+   *
+   * A 503 or 429 (after the fetch layer's own retries) says nothing about
+   * the session, so it is not treated as signed out: the check is scheduled
+   * again and `isLoading` stays true (#1281).
+   */
+  const checkSession = useCallback(
+    async (attempt: number): Promise<void> => {
+      if (sessionCheckInFlight.current) return;
+      sessionCheckInFlight.current = true;
+      try {
+        try {
+          const first = await sdkGetCurrentUser();
+          let { data, error } = first;
+          let response: Response | undefined = first.response;
+          let refreshed = false;
+          // Not on /callback: the SSO code exchange there sets a new session,
+          // and a refresh of the old one racing it could overwrite it.
+          const onCallback =
+            typeof window !== "undefined" &&
+            window.location.pathname.startsWith("/callback");
+          if (error && response?.status === 401 && !onCallback) {
+            // With a remote instance active the 401 may be the remote's (#1204).
+            const local = await localSessionState();
+            if (local === 'valid') {
+              // The local session is fine, so the remote refused its API key:
+              // say so instead of just looking signed out (#1227).
+              notifyRemoteKeyRejected();
+            } else if (local === 'expired' && (await refreshSession())) {
+              refreshed = true;
+              const second = await sdkGetCurrentUser();
+              ({ data, error } = second);
+              response = second.response;
+            }
+          }
+          if (error && response && isOverloadStatus(response.status)) {
+            setSessionUnavailable({
+              attempt,
+              retryInSeconds: sessionRetryDelay(retryAfterSeconds(response), attempt),
+            });
+            return;
+          }
+          if (!error && data) {
+            const userData = data as unknown as User;
+            if (refreshed || attempt > 0) {
+              // Refreshed: the initial system-config request and any data
+              // queries went out before the refresh, so they were answered
+              // as anonymous (#487, #844). After a busy check: they may have
+              // failed while the server was shedding. Refetch them for this
+              // principal either way.
+              void syncPrincipal(userData.id, true);
+            } else {
+              // The session cookie went out with the initial system-config
+              // request too, so the cache already matches this principal.
+              principalRef.current = userData.id;
+            }
+            setUser(userData);
+            setPasswordExpiresAt(userData.password_expires_at ?? null);
+            setMustChangePassword(!!userData.must_change_password);
+            setSessionUnavailable(null);
+            setIsLoading(false);
+            return;
+          }
+        } catch {
+          // Not authenticated via cookie, continue
+        }
+
+        setSessionUnavailable(null);
+        // Clean up any legacy localStorage tokens from older versions
+        clearTokens();
+
+        // In demo mode, auto-login as admin so visitors see the full UI
+        await attemptDemoAutoLogin();
+        setIsLoading(false);
+      } finally {
+        sessionCheckInFlight.current = false;
+      }
+    },
+    [syncPrincipal, attemptDemoAutoLogin]
+  );
+
+  // While the server is busy, check the session again after the delay.
+  useEffect(() => {
+    if (!sessionUnavailable) return;
+    const next = sessionUnavailable.attempt + 1;
+    const timer = setTimeout(() => {
+      void checkSession(next);
+    }, sessionUnavailable.retryInSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [sessionUnavailable, checkSession]);
+
+  const retrySessionCheck = useCallback(() => {
+    if (sessionUnavailable) void checkSession(sessionUnavailable.attempt + 1);
+  }, [sessionUnavailable, checkSession]);
 
   // Check for existing token on mount, auto-login in demo mode
   useEffect(() => {
@@ -304,90 +486,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Setup endpoint not available, continue normally
       }
 
-      // Try to authenticate via httpOnly cookies (sent automatically by browser).
-      // refreshUser will set user state if a valid session cookie exists.
-      //
-      // The access cookie lives only as long as the access token, while the
-      // refresh cookie lasts longer and is scoped to the refresh endpoint, so
-      // it is never sent to `/auth/me`. A 401 here can therefore just mean the
-      // access token expired: refresh once and ask again before deciding the
-      // visitor is anonymous. Otherwise the shell stays signed out until a
-      // reload even though the data requests on the page recover on their own
-      // (#1084).
-      try {
-        const first = await sdkGetCurrentUser();
-        let { data, error } = first;
-        let refreshed = false;
-        // Not on /callback: the SSO code exchange there sets a new session,
-        // and a refresh of the old one racing it could overwrite it.
-        const onCallback =
-          typeof window !== "undefined" &&
-          window.location.pathname.startsWith("/callback");
-        if (error && first.response?.status === 401 && !onCallback) {
-          // With a remote instance active the 401 may be the remote's (#1204).
-          const local = await localSessionState();
-          if (local === 'valid') {
-            // The local session is fine, so the remote refused its API key:
-            // say so instead of just looking signed out (#1227).
-            notifyRemoteKeyRejected();
-          } else if (local === 'expired' && (await refreshSession())) {
-            refreshed = true;
-            ({ data, error } = await sdkGetCurrentUser());
-          }
-        }
-        if (!error && data) {
-          const userData = data as unknown as User;
-          if (refreshed) {
-            // The initial system-config request and any data queries went
-            // out before the refresh, so they were answered as anonymous:
-            // refetch them for this principal (#487, #844).
-            void syncPrincipal(userData.id, true);
-          } else {
-            // The session cookie went out with the initial system-config
-            // request too, so the cache already matches this principal.
-            principalRef.current = userData.id;
-          }
-          setUser(userData);
-          setPasswordExpiresAt(userData.password_expires_at ?? null);
-          setMustChangePassword(!!userData.must_change_password);
-          setIsLoading(false);
-          return;
-        }
-      } catch {
-        // Not authenticated via cookie, continue
-      }
-
-      // Clean up any legacy localStorage tokens from older versions
-      clearTokens();
-
-      // In demo mode, auto-login as admin so visitors see the full UI
-      await attemptDemoAutoLogin();
-      setIsLoading(false);
-    }
-
-    async function attemptDemoAutoLogin(): Promise<void> {
-      try {
-        const healthRes = await fetch("/health");
-        const health = await healthRes.json();
-        if (health.demo_mode !== true) return;
-
-        // Well-known demo instance credentials (not a secret; the backend
-        // generates this deterministic account when running in demo mode).
-        const body: LoginRequest = {
-          username: "admin",
-          password: process.env.NEXT_PUBLIC_DEMO_CREDENTIAL ?? "demo", // NOSONAR
-        };
-        const { data, error } = await sdkLogin({ body });
-        if (error) return;
-        storeTokens(data as unknown as LoginResponse);
-        await refreshUser();
-      } catch {
-        // Health check or demo auto-login failed, continue as anonymous
-      }
+      await checkSession(0);
     }
 
     initAuth();
-  }, [refreshUser, syncPrincipal]);
+  }, [checkSession]);
 
   return (
     <AuthContext.Provider
@@ -410,6 +513,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         beginTotpChallenge,
         clearTotpRequired,
         remoteKeyRejected,
+        sessionUnavailable: sessionUnavailable
+          ? { retryInSeconds: sessionUnavailable.retryInSeconds }
+          : null,
+        retrySessionCheck,
       }}
     >
       {children}

@@ -80,6 +80,10 @@ test.describe.serial('Service Account CRUD', () => {
     const descInput = dialog.getByRole('textbox', { name: /description/i });
     await descInput.fill('E2E test service account');
 
+    // The create step asks what the account can reach (#1302); this suite
+    // only needs the account, so choose no access explicitly.
+    await dialog.getByRole('radio', { name: /no access for now/i }).check();
+
     await dialog.getByRole('button', { name: /create$/i }).click();
     await page.waitForTimeout(3000);
     await assertNoAppErrors(page);
