@@ -52,7 +52,7 @@
     "cross-spawn": "^7.1.2"
   },
   "devDependencies": {
-    "@aws-sdk/client-polly": "^3.1149.0",
+    "@aws-sdk/client-polly": "^3.1169.0",
     "@axe-core/playwright": "^4.12.1",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4",
