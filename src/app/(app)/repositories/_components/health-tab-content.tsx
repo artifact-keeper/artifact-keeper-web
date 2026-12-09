@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { HeartPulse, ShieldCheck, Scale, Sparkles, FileText } from "lucide-react";
 import { qualityGatesApi } from "@/lib/api/quality-gates";
 import type { Artifact } from "@/types";
-import { HealthBadge } from "@/components/health-badge";
+import { HealthBadge, UNRATED_EXPLANATION } from "@/components/health-badge";
 
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -83,23 +83,47 @@ export function HealthTabContent({ artifact }: HealthTabContentProps) {
     );
   }
 
+  // Backend 1.13.0 sends a null score and grade for an artifact with nothing
+  // assessed (artifact-keeper#5656). Show it as Unrated, not as 0/100 with an
+  // empty grade, which read as a failing artifact. A 1.12.x backend never
+  // sends null, so this branch is unused there.
+  const score = health.health_score;
+  const unrated = score == null;
+
   return (
     <div className="space-y-6">
       {/* Overall score header */}
       <div className="flex items-center gap-4 rounded-lg border p-4">
         <div className="flex flex-col items-center gap-1">
-          <HealthBadge grade={health.health_grade} score={health.health_score} size="lg" />
+          <HealthBadge
+            grade={unrated ? null : health.health_grade}
+            score={score}
+            size="lg"
+          />
           <span className="text-xs text-muted-foreground">Grade</span>
         </div>
         <div className="flex-1 space-y-1">
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-medium">Overall Health</span>
-            <span className="text-2xl font-bold tabular-nums">
-              {Math.round(health.health_score)}
-              <span className="text-sm font-normal text-muted-foreground">/100</span>
-            </span>
+            {unrated ? (
+              <span className="text-sm font-medium text-muted-foreground">
+                No score
+              </span>
+            ) : (
+              <span className="text-2xl font-bold tabular-nums">
+                {Math.round(score)}
+                <span className="text-sm font-normal text-muted-foreground">/100</span>
+              </span>
+            )}
           </div>
-          <Progress value={health.health_score} className="h-2.5" />
+          {unrated ? (
+            <p className="text-xs text-muted-foreground" data-testid="health-unrated-note">
+              {UNRATED_EXPLANATION}, so it has no health score. A quality gate
+              with a minimum health score still refuses an unrated artifact.
+            </p>
+          ) : (
+            <Progress value={score} className="h-2.5" />
+          )}
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>
               {health.checks_passed}/{health.checks_total} checks passed

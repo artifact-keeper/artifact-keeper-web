@@ -1,6 +1,6 @@
 {
   "name": "artifact-keeper-web",
-  "version": "1.11.2",
+  "version": "1.12.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -48,7 +48,8 @@
       "postcss": "^8.5.25",
       "sharp": "^0.35.4"
     },
-    "js-yaml": "^4.3.2"
+    "js-yaml": "^4.3.2",
+    "cross-spawn": "^7.1.2"
   },
   "devDependencies": {
     "@aws-sdk/client-polly": "^3.1149.0",

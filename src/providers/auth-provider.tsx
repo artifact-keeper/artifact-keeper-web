@@ -10,7 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import '@/lib/sdk-client';
+import {
+  localSessionState,
+  notifyRemoteKeyRejected,
+  refreshSession,
+  REMOTE_KEY_REJECTED_EVENT,
+} from '@/lib/sdk-client';
+import { dismissSessionToasts } from '@/lib/session-toasts';
 import {
   login as sdkLogin,
   logout as sdkLogout,
@@ -28,7 +34,9 @@ import type {
 } from '@artifact-keeper/sdk';
 import type { User, LoginResponse } from "@/types";
 import { unwrap } from "@/lib/sdk-utils";
-import { clearSilentSsoAttempt } from "@/lib/silent-sso";
+import { unwrapSignIn } from "@/lib/sign-in-guards";
+import { clearSilentSsoAttempt, markSilentSsoAttempted } from "@/lib/silent-sso";
+import { safeEndSessionUrl } from "@/lib/oidc-logout";
 import { SYSTEM_CONFIG_QUERY_KEY } from "./system-config-provider";
 
 interface AuthContextType {
@@ -42,7 +50,12 @@ interface AuthContextType {
   totpRequired: boolean;
   totpToken: string | null;
   login: (username: string, password: string) => Promise<boolean | "totp">;
-  logout: () => Promise<void>;
+  /**
+   * Sign out. Resolves `true` when the browser is being sent to the OIDC
+   * provider to end its session too (#1272); the caller should then not
+   * navigate within the app.
+   */
+  logout: () => Promise<boolean>;
   refreshUser: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   clearMustChangePassword: () => void;
@@ -56,6 +69,12 @@ interface AuthContextType {
    */
   beginTotpChallenge: (totpToken: string) => void;
   clearTotpRequired: () => void;
+  /**
+   * The active remote instance refused its stored API key while the local
+   * session is valid (#1227). Requests to it return 401 until the key is
+   * fixed or the user switches back to Local.
+   */
+  remoteKeyRejected: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -82,8 +101,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [setupPasswordHint, setSetupPasswordHint] = useState<string | null>(null);
   const [totpRequired, setTotpRequired] = useState(false);
   const [totpToken, setTotpToken] = useState<string | null>(null);
+  const [remoteKeyRejected, setRemoteKeyRejected] = useState(false);
+
+  useEffect(() => {
+    const onRejected = () => setRemoteKeyRejected(true);
+    window.addEventListener(REMOTE_KEY_REJECTED_EVENT, onRejected);
+    return () => window.removeEventListener(REMOTE_KEY_REJECTED_EVENT, onRejected);
+  }, []);
 
   const isAuthenticated = !!user;
+  // Session-bound toasts, such as a failed repository deletion's Retry, go
+  // with the session (#1228).
+  useEffect(() => {
+    if (!user) dismissSessionToasts();
+  }, [user]);
 
   // The principal the cached queries were fetched under: a user id, or null
   // for anonymous. Starts as anonymous, which is what the app fetches as
@@ -156,7 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (username: string, password: string): Promise<boolean | "totp"> => {
       const body: LoginRequest = { username, password };
-      const data = await unwrap(sdkLogin({ body }));
+      const data = await unwrapSignIn(sdkLogin({ body }));
       const loginData = data as unknown as SdkLoginResponse;
 
       if (loginData.totp_required && loginData.totp_token) {
@@ -205,9 +236,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTotpToken(null);
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (): Promise<boolean> => {
+    let endSessionUrl: string | null = null;
     try {
-      await sdkLogout();
+      // #1272: from backend 1.13.0 the body may carry `end_session_url`
+      // (RP-initiated OIDC logout). 1.12.x answers an empty body, and a
+      // failed request has no usable body: both sign out locally only.
+      const { data, error } = await sdkLogout();
+      if (!error) endSessionUrl = safeEndSessionUrl(data);
     } catch {
       // Ignore logout errors
     } finally {
@@ -215,11 +251,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setMustChangePassword(false);
       setPasswordExpiresAt(null);
-      // Explicit sign-out resets the silent-SSO guard: if the IdP session is
-      // still alive, the next page load may sign the user straight back in —
-      // the standard check-sso semantic (Artifact Keeper sign-out is not IdP
-      // sign-out).
-      clearSilentSsoAttempt();
+      // #1272: an explicit sign-out sets the silent-SSO guard, so no
+      // invisible prompt=none round trip signs the user straight back in for
+      // the rest of this browser session. Without RP-initiated logout the IdP
+      // session lives on; with it, the guard still covers an IdP that kept
+      // its session (a cancelled confirmation page). "Sign in with ..." on
+      // /login is unaffected, and any sign-in clears the guard again.
+      markSilentSsoAttempted();
       // #487 / security: drop every cached query so the next (anonymous or
       // next-user) session never sees the previous identity's private data.
       // system-config is reset rather than removed (#844): its observer lives
@@ -235,6 +273,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // refetch it starts is not awaited, so sign-out does not wait on it.
       void syncPrincipal(null, true);
     }
+    // After the local state is gone: end the IdP session too. A top-level
+    // navigation, as the end_session_endpoint expects (it reads the IdP's
+    // own session cookies and then redirects to post_logout_redirect_uri).
+    if (!endSessionUrl) return false;
+    window.location.assign(endSessionUrl);
+    return true;
   }, [queryClient, syncPrincipal]);
 
   const changePassword = useCallback(
@@ -281,13 +325,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Try to authenticate via httpOnly cookies (sent automatically by browser).
       // refreshUser will set user state if a valid session cookie exists.
+      //
+      // The access cookie lives only as long as the access token, while the
+      // refresh cookie lasts longer and is scoped to the refresh endpoint, so
+      // it is never sent to `/auth/me`. A 401 here can therefore just mean the
+      // access token expired: refresh once and ask again before deciding the
+      // visitor is anonymous. Otherwise the shell stays signed out until a
+      // reload even though the data requests on the page recover on their own
+      // (#1084).
       try {
-        const { data, error } = await sdkGetCurrentUser();
+        const first = await sdkGetCurrentUser();
+        let { data, error } = first;
+        let refreshed = false;
+        // Not on /callback: the SSO code exchange there sets a new session,
+        // and a refresh of the old one racing it could overwrite it.
+        const onCallback =
+          typeof window !== "undefined" &&
+          window.location.pathname.startsWith("/callback");
+        if (error && first.response?.status === 401 && !onCallback) {
+          // With a remote instance active the 401 may be the remote's (#1204).
+          const local = await localSessionState();
+          if (local === 'valid') {
+            // The local session is fine, so the remote refused its API key:
+            // say so instead of just looking signed out (#1227).
+            notifyRemoteKeyRejected();
+          } else if (local === 'expired' && (await refreshSession())) {
+            refreshed = true;
+            ({ data, error } = await sdkGetCurrentUser());
+          }
+        }
         if (!error && data) {
           const userData = data as unknown as User;
-          // The session cookie went out with the initial system-config
-          // request too, so the cache already matches this principal.
-          principalRef.current = userData.id;
+          if (refreshed) {
+            // The initial system-config request and any data queries went
+            // out before the refresh, so they were answered as anonymous:
+            // refetch them for this principal (#487, #844).
+            void syncPrincipal(userData.id, true);
+          } else {
+            // The session cookie went out with the initial system-config
+            // request too, so the cache already matches this principal.
+            principalRef.current = userData.id;
+          }
           setUser(userData);
           setPasswordExpiresAt(userData.password_expires_at ?? null);
           setMustChangePassword(!!userData.must_change_password);
@@ -328,7 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     initAuth();
-  }, [refreshUser]);
+  }, [refreshUser, syncPrincipal]);
 
   return (
     <AuthContext.Provider
@@ -350,6 +428,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verifyTotp,
         beginTotpChallenge,
         clearTotpRequired,
+        remoteKeyRejected,
       }}
     >
       {children}

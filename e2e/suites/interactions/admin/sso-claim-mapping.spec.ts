@@ -6,8 +6,8 @@ import type { OidcConfig, SamlConfig } from '@/types/sso';
  * #521). The SSO admin page exposes:
  *   - OIDC "Attribute Mapping" claim inputs that the backend
  *     (sso.rs::resolve_oidc_claim_name) reads under the `<field>_claim` keys
- *     (`username_claim` / `email_claim` / `groups_claim`, plus
- *     `display_name_claim` for parity) — NOT the legacy bare
+ *     (`username_claim` / `email_claim` / `display_name_claim` /
+ *     `groups_claim`) — NOT the legacy bare
  *     `username` / `email` / `groups` keys the pre-#516 UI wrote.
  *   - a SAML "Use absolute ACS URL" switch that maps to the
  *     `use_absolute_acs_url` field (backend migration 139).
