@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-08
+
+A patch on 1.12.1 for running against backend 1.13.0: PDF previews that work with its download sandbox, token forms that follow its scope rules, scan settings and proxy scan coverage that match what the backend enforces, and Unrated health. Also binds OCI release and reject to the reviewed image and shows the full build detail.
+
 ### Changed
 
 - **Token forms refuse an empty scope list and say when a token cannot read** (#1279) - From backend 1.13.0 a token's scopes also bound what it can read: only `read:artifacts`, `write:artifacts` or a wildcard (`admin`, `*`) lets a token read artifacts in internal and private repositories, and a token with none of them sees there only what anonymous users see. Backend 1.13.0 also refuses to mint a token with no scope. The token forms (API Keys and Access Tokens, and Service Accounts) only required a name, so every scope could be unticked and submitted, and Delete alone could be minted with no hint that it reads nothing outside public repositories. Create is now disabled with "Pick at least one scope." while nothing is ticked, and a selection without Read, Write or Admin shows a notice that the token cannot read artifacts in internal or private repositories, with an Add Read button. The token lists (Access Tokens, Service Accounts, and Users > View Tokens) mark an existing token without such a scope with a "No read scope" badge whose tooltip explains the change, since such a token reads less after upgrading and the fix is to create a replacement that includes Read. If the backend still refuses a mint, its message is shown as before. Trade-offs: the notice and the badge appear on any backend version because the guidance holds for 1.13.0 and later; the notice never blocks Create, so a Delete-only token can still be minted on purpose; a token whose scopes the server does not report is not marked.
