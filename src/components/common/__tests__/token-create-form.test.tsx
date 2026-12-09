@@ -192,7 +192,11 @@ describe("TokenCreateForm", () => {
   it("submit button is enabled when name is provided and not pending", () => {
     render(
       <TokenCreateForm
-        {...defaultProps({ name: "my-token", isPending: false })}
+        {...defaultProps({
+          name: "my-token",
+          isPending: false,
+          scopes: ["read:artifacts"],
+        })}
       />
     );
     const submitButton = screen.getByText("Create");
@@ -228,11 +232,100 @@ describe("TokenCreateForm", () => {
   it("form submission calls onSubmit and prevents default", () => {
     const onSubmit = vi.fn();
     render(
-      <TokenCreateForm {...defaultProps({ onSubmit, name: "test" })} />
+      <TokenCreateForm
+        {...defaultProps({ onSubmit, name: "test", scopes: ["read:artifacts"] })}
+      />
     );
     const form = screen.getByText("Cancel").closest("form")!;
     fireEvent.submit(form);
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  // #1279: an empty scope list is refused by backend 1.13.0 and never made a
+  // useful token before it.
+  it("disables submit with an inline reason when no scope is selected", () => {
+    const onSubmit = vi.fn();
+    render(
+      <TokenCreateForm {...defaultProps({ onSubmit, name: "test", scopes: [] })} />
+    );
+    const submit = screen.getByRole("button", { name: "Create" });
+    expect(submit).toBeDisabled();
+    expect(screen.getByTestId("token-form-no-scopes")).toHaveTextContent(
+      "Pick at least one scope."
+    );
+    expect(submit).toHaveAttribute("aria-describedby", "token-form-scopes-hint");
+    // Implicit submission (Enter in the name field) is refused too.
+    fireEvent.submit(submit.closest("form")!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    // The no-read notice is for a non-empty selection only.
+    expect(screen.queryByTestId("token-form-no-read-scope")).toBeNull();
+  });
+
+  it("shows no scope hint once a scope is selected", () => {
+    render(
+      <TokenCreateForm
+        {...defaultProps({ name: "test", scopes: ["write:artifacts"] })}
+      />
+    );
+    expect(screen.queryByTestId("token-form-no-scopes")).toBeNull();
+    expect(screen.getByRole("button", { name: "Create" })).not.toHaveAttribute(
+      "aria-describedby"
+    );
+  });
+
+  it.each([["read:artifacts"], ["write:artifacts"], ["admin"]])(
+    "hides the no-read notice when %s is selected",
+    (scope) => {
+      render(
+        <TokenCreateForm
+          {...defaultProps({ name: "test", scopes: ["delete:artifacts", scope] })}
+        />
+      );
+      expect(screen.queryByTestId("token-form-no-read-scope")).toBeNull();
+    }
+  );
+
+  it("warns, without blocking submit, when the scopes cannot read", () => {
+    const onSubmit = vi.fn();
+    render(
+      <TokenCreateForm
+        {...defaultProps({ onSubmit, name: "test", scopes: ["delete:artifacts"] })}
+      />
+    );
+    expect(screen.getByTestId("token-form-no-read-scope")).toHaveTextContent(
+      /cannot read artifacts in internal or private repositories.*only what anonymous users see/
+    );
+    const submit = screen.getByRole("button", { name: "Create" });
+    expect(submit).not.toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("Add Read appends read:artifacts to the selection", () => {
+    const onScopesChange = vi.fn();
+    render(
+      <TokenCreateForm
+        {...defaultProps({ scopes: ["delete:artifacts"], onScopesChange })}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add Read" }));
+    expect(onScopesChange).toHaveBeenCalledWith([
+      "delete:artifacts",
+      "read:artifacts",
+    ]);
+  });
+
+  it("omits Add Read when Read is not an available scope", () => {
+    render(
+      <TokenCreateForm
+        {...defaultProps({
+          scopes: ["delete:artifacts"],
+          availableScopes: [{ value: "delete:artifacts", label: "Delete" }],
+        })}
+      />
+    );
+    expect(screen.getByTestId("token-form-no-read-scope")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Read" })).toBeNull();
   });
 
   it("calls onNameChange when name input changes", () => {

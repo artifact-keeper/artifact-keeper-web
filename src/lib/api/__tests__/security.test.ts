@@ -381,6 +381,26 @@ describe("securityApi", () => {
     expect(out.items[0].source_scan_id).toBe("s0");
   });
 
+  it("carries the database a scan ran against, and nulls it on an older backend (#1254)", async () => {
+    mockGetScan.mockResolvedValueOnce({
+      data: {
+        ...SDK_SCAN,
+        vuln_db_version: "trivy-db-v2",
+        vuln_db_published_at: "2026-10-01T00:00:00Z",
+      },
+      error: undefined,
+    });
+    const mod = await import("../security");
+    const out = await mod.securityApi.getScan("s1");
+    expect(out.vuln_db_version).toBe("trivy-db-v2");
+    expect(out.vuln_db_published_at).toBe("2026-10-01T00:00:00Z");
+
+    mockGetScan.mockResolvedValueOnce({ data: SDK_SCAN, error: undefined });
+    const older = await mod.securityApi.getScan("s1");
+    expect(older.vuln_db_version).toBeNull();
+    expect(older.vuln_db_published_at).toBeNull();
+  });
+
   it("carries the proxy tiles of the dashboard, and leaves them unset on an older backend", async () => {
     mockGetDashboard.mockResolvedValueOnce({
       data: { ...SDK_DASHBOARD, proxy_blocked: 1, proxy_would_block: 3 },
@@ -577,6 +597,39 @@ describe("securityApi", () => {
       severity_threshold: "high",
     });
     expect(out.id).toBe("cfg1");
+  });
+
+  it("updateRepoSecurity sends only the fields given (#1229)", async () => {
+    mockUpdateRepoSecurity.mockResolvedValue({ data: SDK_CONFIG, error: undefined });
+    const mod = await import("../security");
+    await mod.securityApi.updateRepoSecurity("repo-key", { scan_on_proxy: false });
+    expect(mockUpdateRepoSecurity.mock.calls.at(-1)![0]).toEqual({
+      path: { key: "repo-key" },
+      body: { scan_on_proxy: false },
+    });
+  });
+
+  it("updateRepoSecurity passes instance_locked through only when given (#1185)", async () => {
+    mockUpdateRepoSecurity.mockResolvedValue({
+      data: { ...SDK_CONFIG, instance_locked: false },
+      error: undefined,
+    });
+    const mod = await import("../security");
+    const base = {
+      scan_enabled: true,
+      scan_on_upload: true,
+      scan_on_proxy: false,
+      block_on_policy_violation: true,
+      severity_threshold: "high",
+    };
+    const out = await mod.securityApi.updateRepoSecurity("repo-key", {
+      ...base,
+      instance_locked: false,
+    });
+    expect(mockUpdateRepoSecurity.mock.calls.at(-1)![0].body.instance_locked).toBe(false);
+    expect(out.instance_locked).toBe(false);
+    await mod.securityApi.updateRepoSecurity("repo-key", base);
+    expect(mockUpdateRepoSecurity.mock.calls.at(-1)![0].body).not.toHaveProperty("instance_locked");
   });
 
   it("updateRepoSecurity throws on error", async () => {

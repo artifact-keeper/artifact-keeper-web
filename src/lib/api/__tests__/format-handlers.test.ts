@@ -58,6 +58,17 @@ describe("formatHandlersApi", () => {
     expect((await formatHandlersApi.list())[0]).not.toHaveProperty("repository_types");
   });
 
+  it("list keeps a known scan_on_proxy value and omits an absent or unknown one (#1259)", async () => {
+    m.listFormatHandlers.mockResolvedValue({
+      data: [{ ...SDK, scan_on_proxy: "enforced" }, SDK, { ...SDK, scan_on_proxy: true }],
+      error: undefined,
+    });
+    const [reported, absent, unknown] = await formatHandlersApi.list();
+    expect(reported.scan_on_proxy).toBe("enforced");
+    expect(absent).not.toHaveProperty("scan_on_proxy");
+    expect(unknown).not.toHaveProperty("scan_on_proxy");
+  });
+
   it("list throws on error", async () => {
     m.listFormatHandlers.mockResolvedValue({ data: undefined, error: { status: 500 } });
     await expect(formatHandlersApi.list()).rejects.toEqual({ status: 500 });

@@ -112,7 +112,12 @@ vi.mock("@/providers/auth-provider", () => ({
 
 // Mock the format-handlers hook (resolves WASM plugin layout names, #592).
 const mockUseFormatHandlers = vi.fn(
-  (): { data: { format_key: string; display_name: string }[] | undefined } => ({
+  (): {
+    data:
+      | { format_key: string; display_name: string; scan_on_proxy?: string }[]
+      | undefined;
+    isPending?: boolean;
+  } => ({
     data: undefined,
   })
 );
@@ -180,10 +185,12 @@ vi.mock("@/components/ui/select", () => ({
   Select: ({
     value,
     onValueChange,
+    disabled,
     children,
   }: {
     value?: string;
     onValueChange?: (v: string) => void;
+    disabled?: boolean;
     children: React.ReactNode;
   }) => {
     const items: Array<{ value: string; label: string }> = [];
@@ -210,6 +217,7 @@ vi.mock("@/components/ui/select", () => ({
       <select
         value={value}
         onChange={(e) => onValueChange?.(e.target.value)}
+        disabled={disabled}
         data-testid="mock-select"
       >
         {items.map((item) => (
@@ -301,6 +309,14 @@ vi.mock("@/hooks/use-repositories", () => ({
 // here only where it appears matters.
 vi.mock("./conda-allowlist-settings", () => ({
   CondaAllowlistSettings: () => <div data-testid="allowlist-section-stub" />,
+}));
+
+// The upstream-mode section has its own suite (upstream-mode-settings.test.tsx);
+// here only where it appears and who may edit it matter.
+vi.mock("./upstream-mode-settings", () => ({
+  UpstreamModeSettings: ({ canEdit }: { canEdit: boolean }) => (
+    <div data-testid="upstream-mode-stub" data-can-edit={String(canEdit)} />
+  ),
 }));
 
 const baseRepo: Repository = {
@@ -2166,9 +2182,30 @@ describe("RepoSettingsTab - 1.6.0 format-specific config (#602)", () => {
   );
 });
 
+/**
+ * The Select mock renders a bare native <select>, so the proxy scan action
+ * control is found by its options rather than by an accessible name.
+ */
+function proxyActionSelect(): HTMLSelectElement {
+  const select = screen
+    .getAllByTestId("mock-select")
+    .find((el) =>
+      Array.from((el as HTMLSelectElement).options).some(
+        (o) => o.value === "fail_closed"
+      )
+    );
+  if (!select) throw new Error("proxy scan action select not rendered");
+  return select as HTMLSelectElement;
+}
+
 describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
+  // A backend with every proxy scan action (record_only is 1.11.0, #1194).
+  afterEach(() => {
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.10.0" });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.12.0" });
     mockListPolicies.mockResolvedValue([]);
     mockUseAuth.mockReturnValue({ user: { is_admin: true } });
     mockGetScanConfig.mockResolvedValue({
@@ -2221,9 +2258,109 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
       "disabled",
       true
     );
-    expect(
-      screen.getByLabelText("Fail closed on proxy downloads")
-    ).toHaveProperty("disabled", true);
+  });
+
+  describe("what the proxy scan gate blocks (#1255)", () => {
+    const scanning = {
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "critical",
+      proxy_scan_action: "fail_closed",
+    };
+    const severitySelect = () =>
+      screen
+        .getAllByTestId("mock-select")
+        .find((el) =>
+          Array.from((el as HTMLSelectElement).options).some(
+            (o) => o.value === "critical"
+          )
+        ) as HTMLSelectElement;
+
+    it("with the switch off, says any finding blocks and disables the threshold", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().value).toBe("critical"));
+      expect(severitySelect().disabled).toBe(true);
+      expect(
+        screen.getByText(
+          /^Off: a proxied download with any Low, Medium, High or Critical finding is blocked; the severity threshold is not used\./
+        )
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Not used while “Block on policy violation” is off: any finding blocks. Turn it on to use the threshold."
+        )
+      ).toBeTruthy();
+      expect(screen.getByText(/Uploaded artifacts are blocked by scan policies/)).toBeTruthy();
+      // The old copy read as "off means record only".
+      expect(screen.queryByText(/instead of only recording a finding/)).toBeNull();
+      expect(screen.queryByText(/count as a policy violation/)).toBeNull();
+    });
+
+    it("turning the switch on enables the threshold and changes the help", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().disabled).toBe(true));
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      expect(severitySelect().disabled).toBe(false);
+      expect(
+        screen.getByText(
+          /^On: a proxied download is blocked only if a finding is at or above the severity threshold\./
+        )
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Findings at or above this severity block the download; lower ones are let through. A finding with no recorded severity always blocks."
+        )
+      ).toBeTruthy();
+    });
+
+    it("under Record only, disables the threshold even with the switch on", async () => {
+      mockGetScanConfig.mockResolvedValue({
+        ...scanning,
+        block_on_policy_violation: true,
+        proxy_scan_action: "record_only",
+      });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(proxyActionSelect().value).toBe("record_only"));
+      expect(severitySelect().disabled).toBe(true);
+      expect(
+        screen.getByText(/^Not used: the proxy scan action is Record only, so no proxied download is blocked\./)
+      ).toBeTruthy();
+      expect(
+        screen.getByText("Not used: the proxy scan action is Record only, which never blocks.")
+      ).toBeTruthy();
+      // The switch itself stays editable, so it can be set before enforcing.
+      expect(screen.getByLabelText("Block on policy violation")).toHaveProperty("disabled", false);
+    });
+
+    it("follows the edited action: picking Record only disables an applied threshold", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning, block_on_policy_violation: true });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().disabled).toBe(false));
+      await user.selectOptions(proxyActionSelect(), "record_only");
+      expect(severitySelect().disabled).toBe(true);
+      await user.selectOptions(proxyActionSelect(), "fail_open");
+      expect(severitySelect().disabled).toBe(false);
+    });
+
+    it("adds the stricter-of-two note on a virtual repository only", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...scanning });
+      const { unmount } = render(<RepoSettingsTab repository={baseRepo} />, {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(severitySelect()).toBeTruthy());
+      expect(screen.queryByText(/stricter of its own settings/)).toBeNull();
+      unmount();
+      render(<RepoSettingsTab repository={{ ...baseRepo, repo_type: "virtual" }} />, {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(screen.getByText(/stricter of its own settings/)).toBeTruthy());
+    });
   });
 
   it("reflects a fail_closed config and enabled toggles from the backend", async () => {
@@ -2243,9 +2380,7 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
         screen.getByLabelText("Enable scanning").getAttribute("aria-checked")
       ).toBe("true");
     });
-    const failClosed = screen.getByLabelText("Fail closed on proxy downloads");
-    expect(failClosed.getAttribute("aria-checked")).toBe("true");
-    expect(failClosed).toHaveProperty("disabled", false);
+    expect(proxyActionSelect().value).toBe("fail_closed");
     // Security-first caption is shown when fail-closed is active.
     expect(screen.getByText(/Security first/)).toBeTruthy();
   });
@@ -2281,7 +2416,7 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
     expect(saveBtn).toHaveProperty("disabled", true);
   });
 
-  it("PUTs the full config with proxy_scan_action=fail_closed on save", async () => {
+  it("PUTs only the changed fields, with proxy_scan_action=fail_closed on save", async () => {
     mockGetScanConfig.mockResolvedValue({
       scan_enabled: true,
       scan_on_upload: false,
@@ -2304,13 +2439,11 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
       wrapper: createWrapper(),
     });
     await waitFor(() => {
-      expect(
-        screen.getByLabelText("Fail closed on proxy downloads")
-      ).toHaveProperty("disabled", false);
+      expect(proxyActionSelect().value).toBe("fail_open");
     });
 
     // Flip to fail-closed and turn on active blocking.
-    await user.click(screen.getByLabelText("Fail closed on proxy downloads"));
+    await user.selectOptions(proxyActionSelect(), "fail_closed");
     await user.click(screen.getByLabelText("Block on policy violation"));
 
     const saveBtn = screen.getByRole("button", {
@@ -2320,19 +2453,567 @@ describe("RepoSettingsTab - Scanning & enforcement (#2954/#3003)", () => {
     await user.click(saveBtn);
 
     await waitFor(() => {
-      expect(mockUpdateScanConfig).toHaveBeenCalledWith(
-        "maven-releases",
-        expect.objectContaining({
-          scan_enabled: true,
-          scan_on_proxy: true,
-          block_on_policy_violation: true,
-          proxy_scan_action: "fail_closed",
-        })
-      );
+      expect(mockUpdateScanConfig).toHaveBeenCalledWith("maven-releases", {
+        block_on_policy_violation: true,
+        proxy_scan_action: "fail_closed",
+      });
     });
     expect(toast.success).toHaveBeenCalledWith(
       "Scanning & enforcement settings saved"
     );
+  });
+
+  it("offers all three proxy scan actions (#1069)", async () => {
+    mockGetScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "fail_open",
+    });
+    render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    await waitFor(() => expect(proxyActionSelect().value).toBe("fail_open"));
+    expect(Array.from(proxyActionSelect().options).map((o) => o.value)).toEqual([
+      "fail_open",
+      "fail_closed",
+      "record_only",
+    ]);
+  });
+
+  it("shows a stored record_only action as record only, with its own caption (#1069)", async () => {
+    mockGetScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "record_only",
+    });
+    render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    await waitFor(() => expect(proxyActionSelect().value).toBe("record_only"));
+    expect(screen.getByText(/nothing is blocked/i)).toBeTruthy();
+    expect(screen.queryByText(/Availability first/)).toBeNull();
+  });
+
+  it("does not rewrite a record_only action when an unrelated field is saved (#1069)", async () => {
+    mockGetScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "record_only",
+    });
+    mockUpdateScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: true,
+      severity_threshold: "high",
+      proxy_scan_action: "record_only",
+    });
+    const user = userEvent.setup();
+    render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    await waitFor(() => expect(proxyActionSelect().value).toBe("record_only"));
+
+    await user.click(screen.getByLabelText("Block on policy violation"));
+    await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+
+    await waitFor(() => expect(mockUpdateScanConfig).toHaveBeenCalledTimes(1));
+    const patch = mockUpdateScanConfig.mock.calls[0][1];
+    expect(patch).toEqual({ block_on_policy_violation: true });
+    expect(patch).not.toHaveProperty("proxy_scan_action");
+  });
+
+  it("keeps a mode it does not know, shows it as unknown and does not send it (#1069)", async () => {
+    mockGetScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "quarantine",
+    });
+    mockUpdateScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: true,
+      severity_threshold: "high",
+      proxy_scan_action: "quarantine",
+    });
+    const user = userEvent.setup();
+    render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    await waitFor(() => expect(proxyActionSelect().value).toBe("quarantine"));
+
+    const unknown = Array.from(proxyActionSelect().options).find((o) => o.value === "quarantine");
+    expect(unknown?.textContent).toBe("Unknown (quarantine)");
+    expect(screen.getByText(/does not recognise the stored mode/)).toBeTruthy();
+
+    await user.click(screen.getByLabelText("Block on policy violation"));
+    await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+    await waitFor(() => expect(mockUpdateScanConfig).toHaveBeenCalledTimes(1));
+    expect(mockUpdateScanConfig.mock.calls[0][1]).toEqual({ block_on_policy_violation: true });
+  });
+
+  it("shows a stored severity threshold it does not offer and keeps it on save (#1069)", async () => {
+    mockGetScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "info",
+      proxy_scan_action: "fail_closed",
+    });
+    mockUpdateScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: true,
+      severity_threshold: "info",
+      proxy_scan_action: "fail_closed",
+    });
+    const user = userEvent.setup();
+    render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    const severitySelect = () =>
+      screen
+        .getAllByTestId("mock-select")
+        .find((el) =>
+          Array.from((el as HTMLSelectElement).options).some(
+            (o) => o.value === "critical"
+          )
+        ) as HTMLSelectElement;
+    await waitFor(() => expect(severitySelect().value).toBe("info"));
+    expect(
+      Array.from(severitySelect().options).find((o) => o.value === "info")
+        ?.textContent
+    ).toBe("Info");
+
+    await user.click(screen.getByLabelText("Block on policy violation"));
+    await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+    await waitFor(() => expect(mockUpdateScanConfig).toHaveBeenCalledTimes(1));
+    expect(mockUpdateScanConfig.mock.calls[0][1]).toEqual({
+      block_on_policy_violation: true,
+    });
+  });
+
+  describe("instance lock on the proxy scan policy (#1185)", () => {
+    const base = {
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "fail_closed",
+    };
+    const severitySelect = () =>
+      screen
+        .getAllByTestId("mock-select")
+        .find((el) =>
+          Array.from((el as HTMLSelectElement).options).some(
+            (o) => o.value === "critical"
+          )
+        ) as HTMLSelectElement;
+
+    it("sends a handed-back lock back unchanged when another field is saved", async () => {
+      // The threshold is editable only with the switch on (#1255).
+      mockGetScanConfig.mockResolvedValue({
+        ...base,
+        block_on_policy_violation: true,
+        instance_locked: false,
+      });
+      mockUpdateScanConfig.mockResolvedValue({
+        ...base,
+        severity_threshold: "critical",
+        instance_locked: false,
+      });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText("Lock the proxy scan policy").getAttribute("aria-checked")
+        ).toBe("false")
+      );
+      expect(screen.getByText(/Not locked:/)).toBeTruthy();
+
+      await user.selectOptions(severitySelect(), "critical");
+      await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateScanConfig).toHaveBeenCalledWith("maven-releases", {
+          severity_threshold: "critical",
+          instance_locked: false,
+        })
+      );
+    });
+
+    it("sends the new lock value when only the lock is changed", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...base, instance_locked: false });
+      mockUpdateScanConfig.mockResolvedValue({ ...base, instance_locked: true });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      const saveBtn = () =>
+        screen.getByRole("button", { name: /save scanning settings/i });
+      await waitFor(() =>
+        expect(screen.getByLabelText("Lock the proxy scan policy")).toBeTruthy()
+      );
+      expect(saveBtn()).toHaveProperty("disabled", true);
+
+      await user.click(screen.getByLabelText("Lock the proxy scan policy"));
+      expect(saveBtn()).toHaveProperty("disabled", false);
+      await user.click(saveBtn());
+
+      await waitFor(() =>
+        expect(mockUpdateScanConfig).toHaveBeenCalledWith("maven-releases", {
+          instance_locked: true,
+        })
+      );
+    });
+
+    it("shows a locked policy as locked and keeps it locked on save", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...base, instance_locked: true });
+      mockUpdateScanConfig.mockResolvedValue({
+        ...base,
+        block_on_policy_violation: true,
+        instance_locked: true,
+      });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText("Lock the proxy scan policy").getAttribute("aria-checked")
+        ).toBe("true")
+      );
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+      await waitFor(() =>
+        expect(mockUpdateScanConfig).toHaveBeenCalledWith("maven-releases", {
+          block_on_policy_violation: true,
+          instance_locked: true,
+        })
+      );
+    });
+
+    it("neither shows nor sends the lock when the backend does not report it", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...base });
+      mockUpdateScanConfig.mockResolvedValue({ ...base, block_on_policy_violation: true });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() =>
+        expect(screen.getByLabelText("Block on policy violation")).toBeTruthy()
+      );
+      expect(screen.queryByLabelText("Lock the proxy scan policy")).toBeNull();
+
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+      await waitFor(() => expect(mockUpdateScanConfig).toHaveBeenCalledTimes(1));
+      expect(mockUpdateScanConfig.mock.calls[0][1]).toEqual({
+        block_on_policy_violation: true,
+      });
+    });
+  });
+
+  it("sends only proxy_scan_action when only the action is changed", async () => {
+    mockGetScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: true,
+      scan_on_proxy: true,
+      block_on_policy_violation: true,
+      severity_threshold: "critical",
+      proxy_scan_action: "fail_open",
+    });
+    mockUpdateScanConfig.mockResolvedValue({
+      scan_enabled: true,
+      scan_on_upload: true,
+      scan_on_proxy: true,
+      block_on_policy_violation: true,
+      severity_threshold: "critical",
+      proxy_scan_action: "record_only",
+    });
+    const user = userEvent.setup();
+    render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    await waitFor(() => expect(proxyActionSelect().value).toBe("fail_open"));
+
+    await user.selectOptions(proxyActionSelect(), "record_only");
+    await user.click(screen.getByRole("button", { name: /save scanning settings/i }));
+
+    await waitFor(() =>
+      expect(mockUpdateScanConfig).toHaveBeenCalledWith("maven-releases", {
+        proxy_scan_action: "record_only",
+      })
+    );
+  });
+
+  describe("stored values, toggles and the first save (#1194)", () => {
+    const base = {
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "fail_open",
+    };
+    const severitySelect = () =>
+      screen
+        .getAllByTestId("mock-select")
+        .find((el) =>
+          Array.from((el as HTMLSelectElement).options).some(
+            (o) => o.value === "critical"
+          )
+        ) as HTMLSelectElement;
+    const saveBtn = () =>
+      screen.getByRole("button", { name: /save scanning settings/i });
+
+    it("can pick a stored unknown action again after choosing another, and that is no change", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...base, proxy_scan_action: "quarantine" });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(proxyActionSelect().value).toBe("quarantine"));
+
+      await user.selectOptions(proxyActionSelect(), "fail_closed");
+      expect(saveBtn()).toHaveProperty("disabled", false);
+      // The stored mode is still listed, and choosing it again undoes the edit.
+      await user.selectOptions(proxyActionSelect(), "quarantine");
+      expect(proxyActionSelect().value).toBe("quarantine");
+      expect(saveBtn()).toHaveProperty("disabled", true);
+    });
+
+    it("can pick a stored info threshold again after choosing another, and that is no change", async () => {
+      mockGetScanConfig.mockResolvedValue({
+        ...base,
+        block_on_policy_violation: true,
+        severity_threshold: "info",
+      });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(severitySelect().value).toBe("info"));
+
+      await user.selectOptions(severitySelect(), "critical");
+      expect(saveBtn()).toHaveProperty("disabled", false);
+      await user.selectOptions(severitySelect(), "info");
+      expect(severitySelect().value).toBe("info");
+      expect(saveBtn()).toHaveProperty("disabled", true);
+    });
+
+    it("does not offer record_only on a backend older than 1.11.0", async () => {
+      mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.10.2" });
+      mockGetScanConfig.mockResolvedValue({ ...base });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(mockGetHealth).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(Array.from(proxyActionSelect().options).map((o) => o.value)).toEqual([
+          "fail_open",
+          "fail_closed",
+        ])
+      );
+    });
+
+    it("still lists a stored record_only on a backend that reports an older version", async () => {
+      mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.10.2" });
+      mockGetScanConfig.mockResolvedValue({ ...base, proxy_scan_action: "record_only" });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(proxyActionSelect().value).toBe("record_only"));
+    });
+
+    it("does not offer record_only when no version is known and the backend does not report proxy_scan_action", async () => {
+      mockGetHealth.mockResolvedValue({ status: "healthy" });
+      // What `scanConfigApi.get` returns for a row without the field.
+      mockGetScanConfig.mockResolvedValue({ ...base, proxy_scan_action_reported: false });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(proxyActionSelect().value).toBe("fail_open"));
+      expect(Array.from(proxyActionSelect().options).map((o) => o.value)).toEqual([
+        "fail_open",
+        "fail_closed",
+      ]);
+    });
+
+    it("offers record_only on a backend whose version does not parse, such as a dev build (#1229)", async () => {
+      mockGetHealth.mockResolvedValue({ status: "healthy", version: "dev" });
+      mockGetScanConfig.mockResolvedValue({ ...base });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(mockGetHealth).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(Array.from(proxyActionSelect().options).map((o) => o.value)).toContain("record_only")
+      );
+    });
+
+    it("does not offer record_only before the backend version has loaded (#1229)", async () => {
+      mockGetHealth.mockReturnValue(new Promise(() => {}));
+      mockGetScanConfig.mockResolvedValue({ ...base });
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(proxyActionSelect().value).toBe("fail_open"));
+      expect(Array.from(proxyActionSelect().options).map((o) => o.value)).not.toContain("record_only");
+    });
+
+    it("sends nothing for a field toggled and toggled back", async () => {
+      // Switch on, so the threshold stays editable after the round trip (#1255).
+      mockGetScanConfig.mockResolvedValue({ ...base, block_on_policy_violation: true });
+      mockUpdateScanConfig.mockResolvedValue({ ...base, severity_threshold: "critical" });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(screen.getByLabelText("Block on policy violation")).toBeTruthy());
+
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      // Back where it started: nothing to save.
+      expect(saveBtn()).toHaveProperty("disabled", true);
+
+      await user.selectOptions(severitySelect(), "critical");
+      await user.click(saveBtn());
+      await waitFor(() => expect(mockUpdateScanConfig).toHaveBeenCalledTimes(1));
+      expect(mockUpdateScanConfig.mock.calls[0][1]).toEqual({
+        severity_threshold: "critical",
+      });
+    });
+
+    it("sends only the changed field on the first save of a repository with no config row", async () => {
+      // `scanConfigApi.get` answers `config: null` with the documented
+      // defaults and no lock.
+      mockGetScanConfig.mockResolvedValue({
+        scan_enabled: false,
+        scan_on_upload: false,
+        scan_on_proxy: false,
+        block_on_policy_violation: false,
+        severity_threshold: "high",
+        proxy_scan_action: "fail_open",
+      });
+      mockUpdateScanConfig.mockResolvedValue({
+        scan_enabled: true,
+        scan_on_upload: false,
+        scan_on_proxy: false,
+        block_on_policy_violation: false,
+        severity_threshold: "high",
+        proxy_scan_action: "fail_open",
+        instance_locked: true,
+      });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(screen.getByLabelText("Enable scanning")).toBeTruthy());
+
+      await user.click(screen.getByLabelText("Enable scanning"));
+      await user.click(saveBtn());
+      await waitFor(() => expect(mockUpdateScanConfig).toHaveBeenCalledTimes(1));
+      expect(mockUpdateScanConfig.mock.calls[0][1]).toEqual({ scan_enabled: true });
+      // The saved row re-baselines the form: its lock is now shown.
+      await waitFor(() =>
+        expect(screen.getByLabelText("Lock the proxy scan policy")).toBeTruthy()
+      );
+      expect(saveBtn()).toHaveProperty("disabled", true);
+    });
+  });
+
+  describe("lock follow-ups (#1213)", () => {
+    const base = {
+      scan_enabled: true,
+      scan_on_upload: false,
+      scan_on_proxy: true,
+      block_on_policy_violation: false,
+      severity_threshold: "high",
+      proxy_scan_action: "fail_closed",
+      instance_locked: false,
+    };
+    function clientWrapper() {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      function Wrapper({ children }: { children: React.ReactNode }) {
+        return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+      }
+      return { client, Wrapper };
+    }
+    const saveBtn = () =>
+      screen.getByRole("button", { name: /save scanning settings/i });
+
+    it("disables Save while the scan config is being refetched", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...base });
+      const { client, Wrapper } = clientWrapper();
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: Wrapper });
+      await waitFor(() =>
+        expect(screen.getByLabelText("Block on policy violation")).toBeTruthy()
+      );
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      expect(saveBtn()).toHaveProperty("disabled", false);
+
+      // The Security tab's save invalidates this query; until the refetch
+      // lands, the cached lock may be stale.
+      let finish: (v: unknown) => void = () => {};
+      mockGetScanConfig.mockReturnValueOnce(new Promise((r) => (finish = r)));
+      void client.invalidateQueries({ queryKey: ["scan-config"] });
+      await waitFor(() => expect(saveBtn()).toHaveProperty("disabled", true));
+
+      finish({ ...base, instance_locked: true });
+      await waitFor(() => expect(saveBtn()).toHaveProperty("disabled", false));
+    });
+
+    it("refreshes the Security tab's cached copy after a save", async () => {
+      mockGetScanConfig.mockResolvedValue({ ...base });
+      mockUpdateScanConfig.mockResolvedValue({ ...base, block_on_policy_violation: true });
+      const { client, Wrapper } = clientWrapper();
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={baseRepo} />, { wrapper: Wrapper });
+      await waitFor(() =>
+        expect(screen.getByLabelText("Block on policy violation")).toBeTruthy()
+      );
+      await user.click(screen.getByLabelText("Block on policy violation"));
+      await user.click(saveBtn());
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({
+          queryKey: ["repository-security", "maven-releases"],
+        })
+      );
+    });
+
+    describe("first save on a repository with no config row", () => {
+      const unconfigured = {
+        scan_enabled: false,
+        scan_on_upload: false,
+        scan_on_proxy: false,
+        block_on_policy_violation: false,
+        severity_threshold: "high",
+        proxy_scan_action: "fail_open",
+        unconfigured: true,
+      };
+      const note = /Saving them for the first time locks the proxy scan policy/;
+      afterEach(() => {
+        mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.10.0" });
+      });
+
+      it("says the first save locks the policy on a backend with the lock", async () => {
+        mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.12.0" });
+        mockGetScanConfig.mockResolvedValue(unconfigured);
+        render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+        await waitFor(() => expect(screen.getByText(note)).toBeTruthy());
+      });
+
+      it("says the first save locks the policy on a dev build (#1231)", async () => {
+        mockGetHealth.mockResolvedValue({ status: "healthy", version: "dev" });
+        mockGetScanConfig.mockResolvedValue(unconfigured);
+        render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+        await waitFor(() => expect(screen.getByText(note)).toBeTruthy());
+      });
+
+      it("says nothing on a backend without the lock", async () => {
+        mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.11.3" });
+        mockGetScanConfig.mockResolvedValue(unconfigured);
+        render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+        await waitFor(() => expect(screen.getByLabelText("Enable scanning")).toBeTruthy());
+        await waitFor(() => expect(mockGetHealth).toHaveBeenCalled());
+        expect(screen.queryByText(note)).toBeNull();
+      });
+
+      it("says nothing once the repository has a config row", async () => {
+        mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.12.0" });
+        mockGetScanConfig.mockResolvedValue({ ...base });
+        render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+        await waitFor(() =>
+          expect(screen.getByLabelText("Lock the proxy scan policy")).toBeTruthy()
+        );
+        expect(screen.queryByText(note)).toBeNull();
+      });
+    });
   });
 
   it("toasts an error when the save fails", async () => {
@@ -2545,6 +3226,120 @@ describe("RepoSettingsTab - Age Gate (#701)", () => {
     expect(toast.success).toHaveBeenCalledWith("Age gate enabled");
   });
 
+  describe("instance-admin lock (#1038)", () => {
+    const lockedConfig = (instanceLocked: boolean) => ({
+      repositoryKey: "npm-remote",
+      enabled: true,
+      minAgeDays: 7,
+      instanceLocked,
+    });
+
+    async function renderLoaded() {
+      render(<RepoSettingsTab repository={remoteRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(screen.getByLabelText("Lock this policy")).toBeTruthy());
+    }
+
+    async function setDays(user: ReturnType<typeof userEvent.setup>, value: string) {
+      const input = screen.getByLabelText("Minimum age (days)");
+      await user.clear(input);
+      await user.type(input, value);
+    }
+
+    it("shows a locked policy as locked, with what that means", async () => {
+      mockGetAgeGateConfig.mockResolvedValue(lockedConfig(true));
+      await renderLoaded();
+      expect(screen.getByLabelText("Lock this policy").getAttribute("aria-checked")).toBe("true");
+      expect(screen.getByText(/only tighten the policy/i)).toBeTruthy();
+    });
+
+    it("shows a handed-back policy as not locked", async () => {
+      mockGetAgeGateConfig.mockResolvedValue(lockedConfig(false));
+      await renderLoaded();
+      expect(screen.getByLabelText("Lock this policy").getAttribute("aria-checked")).toBe("false");
+      expect(screen.getByText(/Not locked/)).toBeTruthy();
+    });
+
+    it("sends the handed-back state with an unrelated save, so it is not re-locked", async () => {
+      mockGetAgeGateConfig.mockResolvedValue(lockedConfig(false));
+      mockUpdateAgeGateConfig.mockResolvedValue(lockedConfig(false));
+      const user = userEvent.setup();
+      await renderLoaded();
+
+      await setDays(user, "30");
+      await user.click(screen.getByRole("button", { name: /save age gate settings/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateAgeGateConfig).toHaveBeenCalledWith("npm-remote", {
+          enabled: true,
+          minAgeDays: 30,
+          instanceLocked: false,
+        }),
+      );
+    });
+
+    it("keeps a locked policy locked on an unrelated save", async () => {
+      mockGetAgeGateConfig.mockResolvedValue(lockedConfig(true));
+      mockUpdateAgeGateConfig.mockResolvedValue(lockedConfig(true));
+      const user = userEvent.setup();
+      await renderLoaded();
+
+      await setDays(user, "30");
+      await user.click(screen.getByRole("button", { name: /save age gate settings/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateAgeGateConfig).toHaveBeenCalledWith("npm-remote", {
+          enabled: true,
+          minAgeDays: 30,
+          instanceLocked: true,
+        }),
+      );
+    });
+
+    it("hands a policy back when the lock is switched off", async () => {
+      mockGetAgeGateConfig.mockResolvedValue(lockedConfig(true));
+      mockUpdateAgeGateConfig.mockResolvedValue(lockedConfig(false));
+      const user = userEvent.setup();
+      await renderLoaded();
+
+      const save = screen.getByRole("button", { name: /save age gate settings/i });
+      expect(save).toHaveProperty("disabled", true);
+      await user.click(screen.getByLabelText("Lock this policy"));
+      expect(save).toHaveProperty("disabled", false);
+      await user.click(save);
+
+      await waitFor(() =>
+        expect(mockUpdateAgeGateConfig).toHaveBeenCalledWith("npm-remote", {
+          enabled: true,
+          minAgeDays: 7,
+          instanceLocked: false,
+        }),
+      );
+    });
+
+    it("shows no lock control and sends no lock when the backend does not report one", async () => {
+      mockGetAgeGateConfig.mockResolvedValue({
+        repositoryKey: "npm-remote",
+        enabled: true,
+        minAgeDays: 7,
+      });
+      mockUpdateAgeGateConfig.mockResolvedValue({
+        repositoryKey: "npm-remote",
+        enabled: true,
+        minAgeDays: 30,
+      });
+      const user = userEvent.setup();
+      render(<RepoSettingsTab repository={remoteRepo} />, { wrapper: createWrapper() });
+      await waitFor(() => expect(screen.getByLabelText("Minimum age (days)")).toBeTruthy());
+      expect(screen.queryByLabelText("Lock this policy")).toBeNull();
+
+      await setDays(user, "30");
+      await user.click(screen.getByRole("button", { name: /save age gate settings/i }));
+
+      await waitFor(() => expect(mockUpdateAgeGateConfig).toHaveBeenCalledTimes(1));
+      expect(mockUpdateAgeGateConfig.mock.calls[0][1]).not.toHaveProperty("instanceLocked");
+    });
+  });
+
   it("saves a disabled gate while keeping the loaded minimum age", async () => {
     mockUpdateAgeGateConfig.mockResolvedValue({
       repositoryKey: "npm-remote",
@@ -2714,6 +3509,37 @@ describe("RepoSettingsTab - Scan on proxy format coverage (#1274)", () => {
     expect(after.getAttribute("aria-checked")).toBe("false");
     // And it does not come back: the illusion cannot be re-enabled.
     expect(after).toHaveProperty("disabled", true);
+  });
+
+  it.each(["maven", "gradle"])(
+    "is enableable on a %s remote when the backend reports maven as enforced (#1259)",
+    async (format) => {
+      mockUseFormatHandlers.mockReturnValue({
+        data: [{ format_key: "maven", display_name: "Maven", scan_on_proxy: "enforced" }],
+        isPending: false,
+      });
+      try {
+        expect(await renderScanSection(format)).toHaveProperty("disabled", false);
+        expect(screen.getByText(VERDICTS_HELP)).toBeTruthy();
+        expect(screen.queryByText(UNENFORCED_NOTE)).toBeNull();
+      } finally {
+        mockUseFormatHandlers.mockReset();
+        mockUseFormatHandlers.mockReturnValue({ data: undefined });
+      }
+    }
+  );
+
+  it("holds the note back while the format list loads (#1259)", async () => {
+    mockUseFormatHandlers.mockReturnValue({ data: undefined, isPending: true });
+    try {
+      const toggle = await renderScanSection("maven");
+      expect(toggle).toHaveProperty("disabled", true);
+      expect(screen.queryByText(UNENFORCED_NOTE)).toBeNull();
+      expect(screen.queryByText(VERDICTS_HELP)).toBeNull();
+    } finally {
+      mockUseFormatHandlers.mockReset();
+      mockUseFormatHandlers.mockReturnValue({ data: undefined });
+    }
   });
 
   it("keeps the master switch in charge on a gated format", async () => {
@@ -2895,5 +3721,40 @@ describe("RepoSettingsTab - MCP registry", () => {
     show({ ...lockedRemote, mcp_caller_can_lock: true });
     expect(screen.queryByTestId("mcp-lock-indicator")).toBeNull();
     expect(screen.getByLabelText("Lock for repository administrators").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("RepoSettingsTab - Upstream mode (#1094)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue({ user: { is_admin: true } });
+  });
+
+  it("is offered on a Remote only", () => {
+    const { unmount } = render(<RepoSettingsTab repository={baseRepo} />, { wrapper: createWrapper() });
+    expect(screen.queryByTestId("upstream-mode-stub")).toBeNull();
+    unmount();
+    render(<RepoSettingsTab repository={{ ...baseRepo, repo_type: "remote" }} />, { wrapper: createWrapper() });
+    expect(screen.getByTestId("upstream-mode-stub")).toBeTruthy();
+  });
+
+  it("lets an instance administrator edit it", () => {
+    render(<RepoSettingsTab repository={{ ...baseRepo, repo_type: "remote" }} />, { wrapper: createWrapper() });
+    expect(screen.getByTestId("upstream-mode-stub").getAttribute("data-can-edit")).toBe("true");
+  });
+
+  it("lets a repository administrator edit it", () => {
+    mockUseAuth.mockReturnValue({ user: { is_admin: false } });
+    render(
+      <RepoSettingsTab repository={{ ...baseRepo, repo_type: "remote", mcp_caller_is_repo_admin: true }} />,
+      { wrapper: createWrapper() },
+    );
+    expect(screen.getByTestId("upstream-mode-stub").getAttribute("data-can-edit")).toBe("true");
+  });
+
+  it("shows it read-only to anyone else", () => {
+    mockUseAuth.mockReturnValue({ user: { is_admin: false } });
+    render(<RepoSettingsTab repository={{ ...baseRepo, repo_type: "remote" }} />, { wrapper: createWrapper() });
+    expect(screen.getByTestId("upstream-mode-stub").getAttribute("data-can-edit")).toBe("false");
   });
 });
