@@ -254,3 +254,37 @@ describe("ServiceAccountsPage — token reveal (#854)", () => {
     expect(toast.error).toHaveBeenCalledWith("Failed to create token");
   });
 });
+
+describe("ServiceAccountsPage — token read scope (#1279)", () => {
+  it("marks a listed token that has no artifact read scope", () => {
+    mockUseQuery.mockImplementation((opts: any) =>
+      opts.queryKey[0] === "service-accounts"
+        ? { data: [ACCOUNT], isLoading: false }
+        : {
+            data: [
+              { id: "t-sync", name: "sync", token_prefix: "akt_s", scopes: ["trigger:sync"], created_at: "2026-01-01T00:00:00Z" },
+              { id: "t-read", name: "pull", token_prefix: "akt_r", scopes: ["read:artifacts"], created_at: "2026-01-01T00:00:00Z" },
+            ],
+            isLoading: false,
+          },
+    );
+    render(<ServiceAccountsPage />);
+    openTokenDialog();
+
+    expect(screen.getAllByText("No read scope")).toHaveLength(1);
+  });
+
+  it("shows the backend's refusal of an empty scope list verbatim", async () => {
+    const { toast } = await import("sonner");
+    render(<ServiceAccountsPage />);
+
+    const message = "A token needs at least one scope";
+    act(() => {
+      mutationConfigs[CREATE_TOKEN_MUTATION].onError(
+        new ApiError(400, JSON.stringify({ code: "VALIDATION_ERROR", message })),
+      );
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(message);
+  });
+});
