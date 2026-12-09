@@ -1322,12 +1322,10 @@ describe("PermissionsPage", () => {
     it("asks the server for that account's rules only", async () => {
       renderPage();
       await waitFor(() => expect(mockPermissionsApi.list).toHaveBeenCalled());
-      expect(mockPermissionsApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({
-          principal_type: "service_account",
-          principal_id: "service-account-1",
-        }),
-      );
+      // By id only, so rules typed `user` from before backend #2499 show too.
+      const params = mockPermissionsApi.list.mock.calls.at(-1)?.[0];
+      expect(params).toEqual(expect.objectContaining({ principal_id: "service-account-1" }));
+      expect(params?.principal_type).toBeUndefined();
       await waitFor(() =>
         expect(screen.getByText(/Showing rules for service account/)).toBeTruthy(),
       );

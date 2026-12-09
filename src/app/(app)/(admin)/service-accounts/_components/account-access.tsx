@@ -127,6 +127,15 @@ export function AccountAccess({
         toast.success("Access granted");
         setAdding(false);
         setValue(DEFAULT_ACCESS_GRANT);
+      } else {
+        // Keep only what failed in the form, so submitting it again does not
+        // resend the rules that were created (the backend refuses a duplicate).
+        const failedIds = new Set(stillFailed.map((f) => f.request.target_id));
+        setValue((v) => ({
+          ...v,
+          repositories: v.repositories.filter((r) => failedIds.has(r.id)),
+          project: v.project && failedIds.has(v.project.id) ? v.project : null,
+        }));
       }
     } finally {
       setPending(false);

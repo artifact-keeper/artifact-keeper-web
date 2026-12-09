@@ -34,26 +34,45 @@ const perm = (over: Partial<Permission>): Permission => ({
 beforeEach(() => vi.clearAllMocks());
 
 describe("listServiceAccountGrants", () => {
-  it("reads every page of service account rules", async () => {
-    mockList
-      .mockResolvedValueOnce({
-        items: [perm({ id: "a" })],
-        pagination: { page: 1, per_page: 100, total: 2, total_pages: 2 },
-      })
-      .mockResolvedValueOnce({
-        items: [perm({ id: "b" })],
-        pagination: { page: 2, per_page: 100, total: 2, total_pages: 2 },
-      });
+  it("reads every page of service account rules and of legacy user-typed rules", async () => {
+    const pages: Record<string, Permission[][]> = {
+      service_account: [[perm({ id: "a" })], [perm({ id: "b" })]],
+      // Before backend #2499 a service account was granted through a rule
+      // typed `user`; those are still enforced.
+      user: [[perm({ id: "legacy", principal_type: "user", principal_id: "sa-1" })]],
+    };
+    mockList.mockImplementation(
+      async ({ principal_type, page }: { principal_type: string; page: number }) => ({
+        items: pages[principal_type][page - 1],
+        pagination: {
+          page,
+          per_page: 100,
+          total: pages[principal_type].flat().length,
+          total_pages: pages[principal_type].length,
+        },
+      }),
+    );
 
     const all = await listServiceAccountGrants();
 
-    expect(all.map((p) => p.id)).toEqual(["a", "b"]);
-    expect(mockList).toHaveBeenNthCalledWith(1, {
+    expect(all.map((p) => p.id).sort()).toEqual(["a", "b", "legacy"]);
+    expect(mockList).toHaveBeenCalledWith({
       principal_type: "service_account",
       page: 1,
       per_page: 100,
     });
-    expect(mockList).toHaveBeenNthCalledWith(2, expect.objectContaining({ page: 2 }));
+    expect(mockList).toHaveBeenCalledWith({
+      principal_type: "service_account",
+      page: 2,
+      per_page: 100,
+    });
+    expect(mockList).toHaveBeenCalledWith({ principal_type: "user", page: 1, per_page: 100 });
+    expect(mockList).toHaveBeenCalledTimes(3);
+    expect(grantsByAccount(all).get("sa-1")?.map((p) => p.id).sort()).toEqual([
+      "a",
+      "b",
+      "legacy",
+    ]);
   });
 });
 

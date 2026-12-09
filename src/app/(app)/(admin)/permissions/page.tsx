@@ -203,8 +203,10 @@ export default function PermissionsPage() {
       permissionsApi.list({
         page,
         per_page: pageSize,
+        // By id only: a service account granted before backend #2499 has
+        // rules typed `user` that are still enforced, and they belong here.
         ...(scopedAccountId
-          ? { principal_type: "service_account" as const, principal_id: scopedAccountId }
+          ? { principal_id: scopedAccountId }
           : { principal_type: filters.principalType || undefined }),
         target_type: filters.targetType || undefined,
       }),

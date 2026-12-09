@@ -160,6 +160,29 @@ describe("AccountAccess", () => {
     await waitFor(() => expect(screen.queryByText("Some access was not granted")).toBeNull());
   });
 
+  it("keeps only the failed targets in the form, so Grant access again does not resend saved ones", async () => {
+    const user = userEvent.setup();
+    mockCreate
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("repository is locked"));
+    renderAccess({ initialAdding: true });
+
+    await pickRepo(user, "maven-releases");
+    await user.click(screen.getByRole("button", { name: "npm-local" }));
+    await user.click(screen.getByRole("button", { name: "Grant access" }));
+    expect(await screen.findByText("Some access was not granted")).toBeInTheDocument();
+
+    expect(screen.queryByRole("button", { name: "Remove maven-releases" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove npm-local" })).toBeInTheDocument();
+
+    mockCreate.mockResolvedValueOnce({});
+    await user.click(screen.getByRole("button", { name: "Grant access" }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(3));
+    expect(mockCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ target_id: "repo-2" }),
+    );
+  });
+
   it("does not offer a repository the account already has a rule on", async () => {
     const user = userEvent.setup();
     renderAccess({

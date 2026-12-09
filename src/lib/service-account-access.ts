@@ -19,12 +19,11 @@ export const SERVICE_ACCOUNT_GRANTS_KEY = ["admin-permissions", "service-account
 /** The backend caps `per_page` at 100. */
 const PAGE_SIZE = 100;
 
-/** Every rule whose principal is a service account, across all pages. */
-export async function listServiceAccountGrants(): Promise<Permission[]> {
+async function listAllPages(principalType: "service_account" | "user"): Promise<Permission[]> {
   const all: Permission[] = [];
   for (let page = 1; ; page++) {
     const res = await permissionsApi.list({
-      principal_type: "service_account",
+      principal_type: principalType,
       page,
       per_page: PAGE_SIZE,
     });
@@ -32,6 +31,22 @@ export async function listServiceAccountGrants(): Promise<Permission[]> {
     const totalPages = res.pagination?.total_pages ?? 1;
     if (page >= totalPages || res.items.length === 0) return all;
   }
+}
+
+/**
+ * Every rule that can name a service account, across all pages. Before
+ * backend #2499 the only way to grant a service account was a rule typed
+ * `user` carrying the account's id; no migration re-typed those rows and the
+ * backend still enforces them, so `user` rules are read too. Grouping by
+ * `principal_id` then attaches them to the right account, and rules for real
+ * users never match a service account id.
+ */
+export async function listServiceAccountGrants(): Promise<Permission[]> {
+  const [typed, legacy] = await Promise.all([
+    listAllPages("service_account"),
+    listAllPages("user"),
+  ]);
+  return [...typed, ...legacy];
 }
 
 export function grantsByAccount(grants: readonly Permission[]): Map<string, Permission[]> {
