@@ -53,7 +53,12 @@ export const test = base.extend<TestFixtures>({
   adminApi: async ({ page }, use) => {
     const makeRequest = async (method: string, path: string, data?: unknown) => {
       const url = path.startsWith('/') ? `/api/v1${path}` : `/api/v1/${path}`;
-      const options: Parameters<typeof page.request.fetch>[1] = { method };
+      // Send the same-origin proof the web UI sends, so a bodyless
+      // cookie-authenticated POST is not refused by the CSRF contract.
+      const options: Parameters<typeof page.request.fetch>[1] = {
+        method,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      };
       if (data) {
         options.data = data;
       }

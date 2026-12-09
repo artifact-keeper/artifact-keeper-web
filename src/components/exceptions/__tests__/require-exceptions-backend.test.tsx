@@ -29,6 +29,7 @@ afterEach(() => cleanup());
 describe("RequireExceptionsBackend", () => {
   it.each([
     ["1.12.1", { version: "1.12.1" }],
+    ["1.13.0", { version: "1.13.0" }],
     ["an unknown version", undefined],
     ["a version-less /health", {}],
   ])("names the backend release it needs, and mounts nothing, on %s", (_l, health) => {
@@ -39,7 +40,7 @@ describe("RequireExceptionsBackend", () => {
       </RequireExceptionsBackend>,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
-      "requires backend 1.13.0 or later",
+      "requires backend 1.14.0 or later",
     );
     expect(Child).not.toHaveBeenCalled();
   });
@@ -55,8 +56,8 @@ describe("RequireExceptionsBackend", () => {
     expect(Child).not.toHaveBeenCalled();
   });
 
-  it("renders its children on backend 1.13.0", () => {
-    onHealth({ version: "1.13.0" });
+  it("renders its children on backend 1.14.0", () => {
+    onHealth({ version: "1.14.0" });
     render(
       <RequireExceptionsBackend>
         <Child />
