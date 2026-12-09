@@ -104,13 +104,20 @@ export interface LdapTestResult {
   response_time_ms: number | null;
 }
 
+/**
+ * An OIDC `attribute_mapping` as sent on create/update: claim names are
+ * strings, `rp_initiated_logout` is a boolean, and `null` removes a key on
+ * update (merge-patch, artifact-keeper#1191; #1272).
+ */
+export type OidcAttributeMappingPatch = Record<string, string | boolean | null>;
+
 export interface CreateOidcConfigRequest {
   name: string;
   issuer_url: string;
   client_id: string;
   client_secret: string;
   scopes?: string[];
-  attribute_mapping?: Record<string, string>;
+  attribute_mapping?: OidcAttributeMappingPatch;
   auto_create_users?: boolean;
   map_groups_to_groups?: boolean;
   allow_legacy_rsa_keys?: boolean;
@@ -122,7 +129,7 @@ export interface UpdateOidcConfigRequest {
   client_id?: string;
   client_secret?: string;
   scopes?: string[];
-  attribute_mapping?: Record<string, string>;
+  attribute_mapping?: OidcAttributeMappingPatch;
   auto_create_users?: boolean;
   map_groups_to_groups?: boolean;
   allow_legacy_rsa_keys?: boolean;
