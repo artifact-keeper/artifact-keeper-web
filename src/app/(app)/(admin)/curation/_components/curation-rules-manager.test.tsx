@@ -722,6 +722,10 @@ describe("toRequest config building", () => {
     affix_max_downloads: 1000,
     pop_action: "flag",
     popular_packages: "",
+    block_typosquat: false,
+    block_unknown: false,
+    download_name_checks: false,
+    ascii_lookalikes: "flag" as const,
   };
 
   it("trims patterns, defaults blanks to *, trims reason, empty config for pattern", () => {
@@ -804,6 +808,210 @@ describe("toRequest config building", () => {
       affix_check: false,
     });
     expect(withoutAffix.config).not.toHaveProperty("affix_max_downloads");
+  });
+});
+
+// Every popularity key the backend reads (1.13.0, popularity.rs), plus one it
+// does not know, so a save can be checked for anything it drops (#1283).
+const FULL_POP_CONFIG = {
+  min_downloads: 500,
+  window: "month",
+  typosquat_check: true,
+  max_distance: 1,
+  homoglyph_check: true,
+  affix_check: true,
+  affix_max_downloads: 2000,
+  action: "block",
+  block_unknown: true,
+  block_typosquat: true,
+  download_name_checks: true,
+  ascii_lookalikes: "block",
+  popular_packages: ["click", "requests"],
+  future_key: { nested: [1, 2] },
+};
+const FULL_POP_RULE = {
+  ...POP_RULE,
+  id: "r7",
+  reason: "typosquats",
+  config: FULL_POP_CONFIG,
+};
+
+/** Open the edit dialog for `rule`, apply `edit`, save, and return the PUT body. */
+async function saveEdited(
+  rule: Record<string, unknown>,
+  edit: (user: ReturnType<typeof userEvent.setup>) => Promise<void>,
+) {
+  const user = userEvent.setup();
+  rulesResponse = { data: [rule], isLoading: false };
+  render(<CurationRulesManager />);
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp(`Edit ${String(rule.rule_type)} rule`),
+    }),
+  );
+  await edit(user);
+  await user.click(screen.getByRole("button", { name: /^Save$/i }));
+  expect(saveMutate()).toHaveBeenCalledTimes(1);
+  mutationConfigs[0].mutationFn(saveMutate().mock.calls[0][0]);
+  expect(api.update).toHaveBeenCalledTimes(1);
+  const [id, body] = api.update.mock.calls[0];
+  expect(id).toBe(rule.id);
+  return body as { reason: string; config: Record<string, unknown> };
+}
+
+describe("editing a popularity rule keeps its config (#1283)", () => {
+  it("saving an edit of the reason sends every stored config key back unchanged", async () => {
+    const body = await saveEdited(FULL_POP_RULE, async (user) => {
+      const reason = screen.getByLabelText("Reason");
+      await user.clear(reason);
+      await user.type(reason, "edited");
+    });
+    expect(body.reason).toBe("edited");
+    expect(body.config).toEqual(FULL_POP_CONFIG);
+  });
+
+  it("keeps keys under a toggle that is switched off, and writes the toggle", async () => {
+    const body = await saveEdited(FULL_POP_RULE, async (user) => {
+      await user.click(screen.getByLabelText(/Typo-squat check/i));
+      await user.selectOptions(screen.getByLabelText("Flagged action"), "flag");
+    });
+    expect(body.config).toEqual({
+      ...FULL_POP_CONFIG,
+      typosquat_check: false,
+      action: "flag",
+    });
+  });
+
+  it("shows the stored values of the four download and blocking controls", async () => {
+    const user = userEvent.setup();
+    rulesResponse = { data: [FULL_POP_RULE], isLoading: false };
+    render(<CurationRulesManager />);
+    await user.click(screen.getByRole("button", { name: /Edit popularity rule/i }));
+    expect(screen.getByLabelText(/Block when the download count is unknown/i)).toBeChecked();
+    expect(screen.getByLabelText(/Block typosquat matches/i)).toBeChecked();
+    expect(screen.getByLabelText(/Also check Remote and Virtual downloads/i)).toBeChecked();
+    expect(
+      (screen.getByLabelText("All-ASCII lookalikes on downloads") as HTMLSelectElement).value,
+    ).toBe("block");
+  });
+
+  it("round-trips changes to the four controls", async () => {
+    const body = await saveEdited(FULL_POP_RULE, async (user) => {
+      await user.selectOptions(
+        screen.getByLabelText("All-ASCII lookalikes on downloads"),
+        "flag",
+      );
+      await user.click(screen.getByLabelText(/Block when the download count is unknown/i));
+    });
+    expect(body.config).toEqual({
+      ...FULL_POP_CONFIG,
+      ascii_lookalikes: "flag",
+      block_unknown: false,
+    });
+  });
+
+  it("offers the ASCII lookalike choice only with blocking and download checks on", async () => {
+    const user = userEvent.setup();
+    render(<CurationRulesManager />);
+    await user.click(screen.getByRole("button", { name: /new rule/i }));
+    await user.selectOptions(screen.getByLabelText("Rule type"), "popularity");
+    const ascii = () => screen.queryByLabelText("All-ASCII lookalikes on downloads");
+    expect(screen.queryByLabelText(/download count is unknown/i)).not.toBeInTheDocument();
+    expect(ascii()).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Block typosquat matches/i));
+    expect(ascii()).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Also check Remote and Virtual downloads/i));
+    expect(ascii()).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Flagged action"), "block");
+    expect(screen.getByLabelText(/download count is unknown/i)).toBeInTheDocument();
+  });
+
+  it("an upgraded rule without the toggles on keeps its stamped ascii_lookalikes", async () => {
+    const stamped = {
+      ...FULL_POP_RULE,
+      config: { block_typosquat: true, ascii_lookalikes: "block" },
+    };
+    const body = await saveEdited(stamped, async () => {});
+    // download_name_checks is off, so the choice is hidden and the stored
+    // value goes back as it was.
+    expect(body.config).toMatchObject({
+      block_typosquat: true,
+      download_name_checks: false,
+      ascii_lookalikes: "block",
+      // Missing sub-checks keep the backend default (on), not the form's.
+      homoglyph_check: true,
+      affix_check: true,
+    });
+  });
+});
+
+describe("toRequest with a stored config (#1283)", () => {
+  const form = {
+    rule_type: "popularity" as const,
+    scope: "global" as const,
+    staging_repo_id: "",
+    package_pattern: "*",
+    version_constraint: "*",
+    architecture: "*",
+    action: "block",
+    priority: 100,
+    reason: "",
+    enabled: true,
+    trusted_publishers: "",
+    pt_match: "attestation",
+    pt_action: "flag",
+    min_downloads: undefined,
+    max_distance: 2,
+    typosquat_check: true,
+    homoglyph_check: true,
+    affix_check: false,
+    affix_max_downloads: 1000,
+    pop_action: "flag",
+    popular_packages: "",
+    block_typosquat: false,
+    block_unknown: false,
+    download_name_checks: false,
+    ascii_lookalikes: "flag" as const,
+  };
+
+  it("removes a cleared min_downloads or popular list so the backend default applies", () => {
+    const req = toRequest({
+      ...form,
+      stored: {
+        rule_type: "popularity",
+        config: { min_downloads: 10, popular_packages: ["a"], window: "month" },
+      },
+    });
+    expect(req.config).not.toHaveProperty("min_downloads");
+    expect(req.config).not.toHaveProperty("popular_packages");
+    expect(req.config).toHaveProperty("window", "month");
+  });
+
+  it("starts from an empty config when the rule type was changed", () => {
+    const req = toRequest({
+      ...form,
+      rule_type: "pattern",
+      stored: { rule_type: "popularity", config: FULL_POP_CONFIG },
+    });
+    expect(req.config).toEqual({});
+  });
+
+  it("keeps unknown keys of a publisher_trust rule", () => {
+    const req = toRequest({
+      ...form,
+      rule_type: "publisher_trust",
+      trusted_publishers: "acme",
+      stored: {
+        rule_type: "publisher_trust",
+        config: { trusted_publishers: ["old"], match: "attestation", action: "flag", note: "x" },
+      },
+    });
+    expect(req.config).toEqual({
+      trusted_publishers: ["acme"],
+      match: "attestation",
+      action: "flag",
+      note: "x",
+    });
   });
 });
 
