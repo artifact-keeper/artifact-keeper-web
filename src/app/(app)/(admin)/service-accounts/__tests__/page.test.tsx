@@ -498,6 +498,97 @@ describe("ServiceAccountsPage — grant access at creation (artifact-keeper#6944
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.getByText(/The account is kept/)).toBeInTheDocument();
   });
+
+  const FAILED_GRANT = {
+    label: "npm-local",
+    error: "repository is locked",
+    request: {
+      principal_type: "service_account",
+      principal_id: "sa-new",
+      target_type: "repository",
+      target_id: "r2",
+      actions: ["read", "write"],
+    },
+  };
+
+  it("closes and resets the form once the account and its rules are created", async () => {
+    const { toast } = await import("sonner");
+    openCreate();
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "CI" } });
+    act(() => {
+      mutationConfigs[mutationConfigs.length - MUTATIONS_PER_RENDER + CREATE_MUTATION].onSuccess({
+        account: { id: "sa-new", username: "svc-deploy" },
+        failed: [],
+      });
+    });
+    expect(toast.success).toHaveBeenCalledWith("Service account created");
+    expect(screen.queryByText("What can this account reach?")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Create Service Account/ }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+    expect(screen.getByRole("radio", { name: "Grant access now" })).toBeChecked();
+  });
+
+  it("Retry resends only the failed rules and closes when they all save", async () => {
+    const { toast } = await import("sonner");
+    mockPermissionCreate.mockResolvedValueOnce({});
+    openCreate();
+    act(() => {
+      mutationConfigs[CREATE_MUTATION].onSuccess({
+        account: { id: "sa-new", username: "svc-deploy" },
+        failed: [FAILED_GRANT],
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(mockPermissionCreate).toHaveBeenCalledTimes(1);
+    expect(mockPermissionCreate).toHaveBeenCalledWith(FAILED_GRANT.request);
+    expect(toast.success).toHaveBeenCalledWith("Access granted");
+    expect(screen.queryByText(/some access was not granted/)).toBeNull();
+  });
+
+  it("keeps a rule that fails again listed after Retry", async () => {
+    mockPermissionCreate.mockRejectedValueOnce(new Error("still locked"));
+    openCreate();
+    act(() => {
+      mutationConfigs[CREATE_MUTATION].onSuccess({
+        account: { id: "sa-new", username: "svc-deploy" },
+        failed: [FAILED_GRANT],
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(screen.getByText(/still locked/)).toBeInTheDocument();
+  });
+
+  it("Close after a partial failure leaves the account and resets the dialog", () => {
+    openCreate();
+    act(() => {
+      mutationConfigs[CREATE_MUTATION].onSuccess({
+        account: { id: "sa-new", username: "svc-deploy" },
+        failed: [FAILED_GRANT],
+      });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText(/some access was not granted/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Create Service Account/ }));
+    expect(screen.getByText("What can this account reach?")).toBeInTheDocument();
+  });
+
+  it("switches back to granting access, and Cancel closes the form", () => {
+    openCreate();
+    fireEvent.click(screen.getByRole("radio", { name: "No access for now" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Grant access now" }));
+    expect(screen.getByRole("radio", { name: "Grant access now" })).toBeChecked();
+    expect(submit()).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("What can this account reach?")).toBeNull();
+  });
 });
 
 describe("ServiceAccountsPage — service account token defaults (artifact-keeper#6944)", () => {
