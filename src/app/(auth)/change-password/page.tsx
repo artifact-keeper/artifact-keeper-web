@@ -81,7 +81,8 @@ export default function ChangePasswordPage() {
   }
 
   async function handleLogout() {
-    await logout();
+    // true: the browser is on its way to the identity provider (#1272)
+    if (await logout()) return;
     router.push("/");
   }
 
