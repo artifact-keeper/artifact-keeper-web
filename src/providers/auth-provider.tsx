@@ -35,7 +35,8 @@ import type {
 import type { User, LoginResponse } from "@/types";
 import { unwrap } from "@/lib/sdk-utils";
 import { unwrapSignIn } from "@/lib/sign-in-guards";
-import { clearSilentSsoAttempt } from "@/lib/silent-sso";
+import { clearSilentSsoAttempt, markSilentSsoAttempted } from "@/lib/silent-sso";
+import { safeEndSessionUrl } from "@/lib/oidc-logout";
 import { SYSTEM_CONFIG_QUERY_KEY } from "./system-config-provider";
 
 interface AuthContextType {
@@ -49,7 +50,12 @@ interface AuthContextType {
   totpRequired: boolean;
   totpToken: string | null;
   login: (username: string, password: string) => Promise<boolean | "totp">;
-  logout: () => Promise<void>;
+  /**
+   * Sign out. Resolves `true` when the browser is being sent to the OIDC
+   * provider to end its session too (#1272); the caller should then not
+   * navigate within the app.
+   */
+  logout: () => Promise<boolean>;
   refreshUser: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   clearMustChangePassword: () => void;
@@ -230,9 +236,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTotpToken(null);
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (): Promise<boolean> => {
+    let endSessionUrl: string | null = null;
     try {
-      await sdkLogout();
+      // #1272: from backend 1.13.0 the body may carry `end_session_url`
+      // (RP-initiated OIDC logout). 1.12.x answers an empty body, and a
+      // failed request has no usable body: both sign out locally only.
+      const { data, error } = await sdkLogout();
+      if (!error) endSessionUrl = safeEndSessionUrl(data);
     } catch {
       // Ignore logout errors
     } finally {
@@ -240,11 +251,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setMustChangePassword(false);
       setPasswordExpiresAt(null);
-      // Explicit sign-out resets the silent-SSO guard: if the IdP session is
-      // still alive, the next page load may sign the user straight back in —
-      // the standard check-sso semantic (Artifact Keeper sign-out is not IdP
-      // sign-out).
-      clearSilentSsoAttempt();
+      // #1272: an explicit sign-out sets the silent-SSO guard, so no
+      // invisible prompt=none round trip signs the user straight back in for
+      // the rest of this browser session. Without RP-initiated logout the IdP
+      // session lives on; with it, the guard still covers an IdP that kept
+      // its session (a cancelled confirmation page). "Sign in with ..." on
+      // /login is unaffected, and any sign-in clears the guard again.
+      markSilentSsoAttempted();
       // #487 / security: drop every cached query so the next (anonymous or
       // next-user) session never sees the previous identity's private data.
       // system-config is reset rather than removed (#844): its observer lives
@@ -260,6 +273,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // refetch it starts is not awaited, so sign-out does not wait on it.
       void syncPrincipal(null, true);
     }
+    // After the local state is gone: end the IdP session too. A top-level
+    // navigation, as the end_session_endpoint expects (it reads the IdP's
+    // own session cookies and then redirects to post_logout_redirect_uri).
+    if (!endSessionUrl) return false;
+    window.location.assign(endSessionUrl);
+    return true;
   }, [queryClient, syncPrincipal]);
 
   const changePassword = useCallback(
