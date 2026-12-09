@@ -376,6 +376,58 @@ describe("apiErrorMessage", () => {
   });
 });
 
+describe("apiFetch on an overloaded backend (#1281)", () => {
+  const shed = (retryAfter: string | null = "0") =>
+    new Response(JSON.stringify({ code: "POOL_EXHAUSTED", message: "busy" }), {
+      status: 503,
+      headers: retryAfter === null ? {} : { "Retry-After": retryAfter },
+    });
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  it("retries a shed GET after Retry-After and returns the data", async () => {
+    mockFetch
+      .mockResolvedValueOnce(shed("0"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    await expect(apiFetch("/api/v1/x")).resolves.toEqual({ ok: 1 });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after two retries and throws an ApiError carrying Retry-After", async () => {
+    mockFetch.mockImplementation(async () => shed("0"));
+    const err = await apiFetch("/api/v1/x").catch((e) => e);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(503);
+    expect(err.retryAfter).toBe(0);
+  });
+
+  it("never resends a mutation", async () => {
+    mockFetch.mockResolvedValueOnce(shed("7"));
+    const err = await apiFetch("/api/v1/x", { method: "POST", body: "{}" }).catch((e) => e);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.retryAfter).toBe(7);
+  });
+
+  it("does not wait out a Retry-After past the cap", async () => {
+    mockFetch.mockResolvedValueOnce(shed("30"));
+    const err = await apiFetch("/api/v1/x").catch((e) => e);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(err.retryAfter).toBe(30);
+  });
+
+  it("leaves retryAfter unset on other statuses", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response("nope", { status: 500, headers: { "Retry-After": "3" } }),
+    );
+    const err = await apiFetch("/api/v1/x").catch((e) => e);
+    expect(err.retryAfter).toBeUndefined();
+  });
+});
+
 describe("queryString", () => {
   it("returns an empty string when nothing is set", () => {
     expect(queryString({})).toBe("");
