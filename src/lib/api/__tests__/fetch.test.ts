@@ -397,7 +397,7 @@ describe("apiFetch on an overloaded backend (#1281)", () => {
 
   it("gives up after two retries and throws an ApiError carrying Retry-After", async () => {
     mockFetch.mockImplementation(async () => shed("0"));
-    const err = await apiFetch("/api/v1/x").catch((e) => e);
+    const err = (await apiFetch("/api/v1/x").catch((e) => e)) as ApiError;
     expect(mockFetch).toHaveBeenCalledTimes(3);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(503);
@@ -406,7 +406,7 @@ describe("apiFetch on an overloaded backend (#1281)", () => {
 
   it("never resends a mutation", async () => {
     mockFetch.mockResolvedValueOnce(shed("7"));
-    const err = await apiFetch("/api/v1/x", { method: "POST", body: "{}" }).catch((e) => e);
+    const err = (await apiFetch("/api/v1/x", { method: "POST", body: "{}" }).catch((e) => e)) as ApiError;
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.retryAfter).toBe(7);
@@ -414,7 +414,7 @@ describe("apiFetch on an overloaded backend (#1281)", () => {
 
   it("does not wait out a Retry-After past the cap", async () => {
     mockFetch.mockResolvedValueOnce(shed("30"));
-    const err = await apiFetch("/api/v1/x").catch((e) => e);
+    const err = (await apiFetch("/api/v1/x").catch((e) => e)) as ApiError;
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(err.retryAfter).toBe(30);
   });
@@ -423,7 +423,7 @@ describe("apiFetch on an overloaded backend (#1281)", () => {
     mockFetch.mockResolvedValueOnce(
       new Response("nope", { status: 500, headers: { "Retry-After": "3" } }),
     );
-    const err = await apiFetch("/api/v1/x").catch((e) => e);
+    const err = (await apiFetch("/api/v1/x").catch((e) => e)) as ApiError;
     expect(err.retryAfter).toBeUndefined();
   });
 });
