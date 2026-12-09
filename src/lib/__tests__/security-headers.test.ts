@@ -78,6 +78,8 @@ describe("buildContentSecurityPolicy", () => {
       // object-src 'self' blob: (not 'none'): the file viewer renders PDFs
       // via <object type="application/pdf"> from a blob: URL (#1282).
       expect(csp).toContain("object-src 'self' blob:");
+      // Chromium's PDF viewer loads the <object> in a nested frame.
+      expect(csp).toContain("frame-src 'self' blob:");
       expect(csp).toContain("worker-src 'self'");
       expect(csp).toContain("frame-ancestors 'none'");
       expect(csp).toContain("base-uri 'self'");
@@ -85,13 +87,13 @@ describe("buildContentSecurityPolicy", () => {
     }
   });
 
-  it("allows blob: only for images and the PDF <object>, never script or framing (#1282)", () => {
+  it("allows blob: only for images and the PDF <object> and its viewer frame, never script or frame-ancestors (#1282)", () => {
     const csp = buildContentSecurityPolicy(true, NONCE, { allowUnsafeEval: true });
     const withBlob = csp
       .split("; ")
       .filter((d) => d.includes("blob:"))
       .map((d) => d.split(" ")[0]);
-    expect(withBlob).toEqual(["img-src", "object-src"]);
+    expect(withBlob).toEqual(["img-src", "object-src", "frame-src"]);
   });
 
   it("never produces a malformed trailing separator", () => {

@@ -82,8 +82,13 @@ export interface CspOptions {
  *     renders PDFs via `<object type="application/pdf">` from a `blob:` URL
  *     of bytes it fetched itself, because downloads carry a sandbox CSP with
  *     `frame-ancestors 'none'` (backend 1.13.0) that keeps the download URL
- *     out of an `<object>` (#1282). `blob:` is added here only; `script-src`
- *     and `frame-ancestors` do not allow it.
+ *     out of an `<object>` (#1282).
+ *   - `frame-src 'self' blob:`: Chromium shows an `<object>` PDF through its
+ *     built-in viewer in a nested frame, so the `blob:` URL must also be
+ *     allowed as a frame source; without `frame-src` it falls back to
+ *     `default-src 'self'` and the preview is refused (#1282). Frame sources
+ *     stay same-origin plus the page's own blobs. `script-src` and
+ *     `frame-ancestors` do not allow `blob:`.
  *   - `connect-src 'self' https:`: the remote-instances feature health-checks
  *     user-configured instances by fetching `https://<remote>/health`
  *     cross-origin from the browser (`instance-provider.tsx`). Plain-`http`
@@ -108,6 +113,7 @@ export function buildContentSecurityPolicy(
     "font-src 'self' data:",
     "connect-src 'self' https:",
     "object-src 'self' blob:",
+    "frame-src 'self' blob:",
     "worker-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

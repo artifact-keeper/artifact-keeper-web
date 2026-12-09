@@ -396,6 +396,7 @@ describe("middleware CSP nonce (#674)", () => {
     expect(scriptSrc).toBeDefined();
     expect(scriptSrc).not.toContain("unsafe-inline");
     expect(csp).toContain("object-src 'self' blob:");
+    expect(csp).toContain("frame-src 'self' blob:");
     expect(csp).toContain("worker-src 'self'");
     expect(csp).toContain("connect-src 'self' https:");
   });
