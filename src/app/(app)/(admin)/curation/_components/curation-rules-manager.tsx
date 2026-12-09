@@ -117,6 +117,9 @@ function unknownLabel(known: string, raw: string): string {
 // projects only the fields relevant to the selected `rule_type` into `config`.
 // ---------------------------------------------------------------------------
 
+/** `popularity` `config.ascii_lookalikes` values (backend 1.13.0, #5840). */
+type AsciiLookalikes = "block" | "flag";
+
 interface RuleFormState {
   rule_type: RuleType;
   scope: "repository" | "global";
@@ -141,6 +144,18 @@ interface RuleFormState {
   affix_max_downloads: number | undefined;
   pop_action: string;
   popular_packages: string; // comma/newline separated
+  block_typosquat: boolean;
+  block_unknown: boolean;
+  download_name_checks: boolean;
+  ascii_lookalikes: AsciiLookalikes;
+  /**
+   * The config of the rule being edited, as stored. `PUT` replaces the whole
+   * rule, so `toRequest` writes the form's keys over this one and every key
+   * the form does not show (or hides right now) is sent back unchanged
+   * (#1283). Ignored when the rule type is changed in the form. Absent for a
+   * new rule.
+   */
+  stored?: { rule_type: RuleType; config: Record<string, unknown> };
 }
 
 /**
@@ -215,11 +230,30 @@ const emptyForm: RuleFormState = {
   affix_max_downloads: 1000,
   pop_action: "flag",
   popular_packages: "",
+  block_typosquat: false,
+  block_unknown: false,
+  download_name_checks: false,
+  ascii_lookalikes: "flag",
 };
 
+/**
+ * Whether the all-ASCII lookalike choice applies: it only changes what a
+ * download name check does with a typo-squat match it would block
+ * (backend `evaluate_name_only`).
+ */
+function showsAsciiLookalikes(f: RuleFormState): boolean {
+  return f.typosquat_check && f.block_typosquat && f.download_name_checks;
+}
+
 function buildConfig(f: RuleFormState): Record<string, unknown> {
+  // Start from the stored config so keys the form does not edit survive the
+  // replacing PUT (#1283). A rule whose type changed starts empty: the old
+  // engine's keys mean nothing to the new one.
+  const stored =
+    f.stored && f.stored.rule_type === f.rule_type ? f.stored.config : {};
   if (f.rule_type === "publisher_trust") {
     return {
+      ...stored,
       trusted_publishers: parseList(f.trusted_publishers),
       match: f.pt_match,
       action: f.pt_action,
@@ -227,10 +261,16 @@ function buildConfig(f: RuleFormState): Record<string, unknown> {
   }
   if (f.rule_type === "popularity") {
     const config: Record<string, unknown> = {
+      ...stored,
       typosquat_check: f.typosquat_check,
       action: f.pop_action,
     };
+    // A cleared field removes its key, so the backend default applies again.
     if (f.min_downloads != null) config.min_downloads = f.min_downloads;
+    else delete config.min_downloads;
+    // Fields hidden by a parent toggle are not written; their stored values
+    // stay as they were.
+    if (f.pop_action === "block") config.block_unknown = f.block_unknown;
     if (f.typosquat_check) {
       config.max_distance = clampDistance(f.max_distance);
       config.homoglyph_check = f.homoglyph_check;
@@ -238,13 +278,17 @@ function buildConfig(f: RuleFormState): Record<string, unknown> {
       if (f.affix_check) {
         config.affix_max_downloads = f.affix_max_downloads ?? 1000;
       }
+      config.block_typosquat = f.block_typosquat;
+      config.download_name_checks = f.download_name_checks;
+      if (showsAsciiLookalikes(f)) config.ascii_lookalikes = f.ascii_lookalikes;
     }
     const popular = parseList(f.popular_packages);
     if (popular.length > 0) config.popular_packages = popular;
+    else delete config.popular_packages;
     return config;
   }
-  // pattern: no engine-specific config
-  return {};
+  // pattern: no engine-specific config; keep whatever is stored.
+  return { ...stored };
 }
 
 /**
@@ -310,14 +354,23 @@ function formFromRule(r: CurationRule): RuleFormState {
     min_downloads: asNum(c.min_downloads),
     max_distance: clampDistance(asNum(c.max_distance)),
     typosquat_check: asBool(c.typosquat_check, true),
-    homoglyph_check: asBool(c.homoglyph_check, false),
-    affix_check: asBool(c.affix_check, false),
+    // A missing key reads as the backend default (on), so saving a rule
+    // written without it does not turn the check off.
+    homoglyph_check: asBool(c.homoglyph_check, true),
+    affix_check: asBool(c.affix_check, true),
     affix_max_downloads: asNum(c.affix_max_downloads) ?? 1000,
     pop_action:
       r.rule_type === "popularity" && typeof c.action === "string"
         ? c.action
         : "flag",
     popular_packages: asList(c.popular_packages),
+    block_typosquat: asBool(c.block_typosquat, false),
+    block_unknown: asBool(c.block_unknown, false),
+    download_name_checks: asBool(c.download_name_checks, false),
+    // Migration 421 stamps "block" on rules that had block_typosquat before
+    // 1.13.0; anything but "block" reads as the backend default "flag".
+    ascii_lookalikes: c.ascii_lookalikes === "block" ? "block" : "flag",
+    stored: { rule_type: r.rule_type, config: c },
   };
 }
 
@@ -921,6 +974,28 @@ export function CurationRulesManager() {
                     </div>
                   </div>
 
+                  {form.pop_action === "block" && (
+                    <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="cr-pop-block-unknown">
+                          Block when the download count is unknown
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          A new or unlisted package, or one checked while the
+                          download source is down, is blocked instead of
+                          flagged.
+                        </p>
+                      </div>
+                      <Switch
+                        id="cr-pop-block-unknown"
+                        checked={form.block_unknown}
+                        onCheckedChange={(v) =>
+                          setForm((f) => ({ ...f, block_unknown: v }))
+                        }
+                      />
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between rounded-md border p-3">
                     <Label htmlFor="cr-pop-typo">Typo-squat check</Label>
                     <Switch
@@ -993,6 +1068,77 @@ export function CurationRulesManager() {
                               }))
                             }
                           />
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                        <div className="space-y-0.5">
+                          <Label htmlFor="cr-pop-block-typo">
+                            Block typosquat matches instead of flagging
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            Blocks whatever the flagged action is. On
+                            downloads only a lookalike-character match is
+                            blocked; the other matches are flagged.
+                          </p>
+                        </div>
+                        <Switch
+                          id="cr-pop-block-typo"
+                          checked={form.block_typosquat}
+                          onCheckedChange={(v) =>
+                            setForm((f) => ({ ...f, block_typosquat: v }))
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                        <div className="space-y-0.5">
+                          <Label htmlFor="cr-pop-downloads">
+                            Also check Remote and Virtual downloads
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            Runs the name checks when a package is downloaded
+                            through a Remote or Virtual repository. Download
+                            counts are not checked there.
+                          </p>
+                        </div>
+                        <Switch
+                          id="cr-pop-downloads"
+                          checked={form.download_name_checks}
+                          onCheckedChange={(v) =>
+                            setForm((f) => ({ ...f, download_name_checks: v }))
+                          }
+                        />
+                      </div>
+                      {showsAsciiLookalikes(form) && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="cr-pop-ascii">
+                            All-ASCII lookalikes on downloads
+                          </Label>
+                          <Select
+                            value={form.ascii_lookalikes}
+                            onValueChange={(v) =>
+                              setForm((f) => ({
+                                ...f,
+                                ascii_lookalikes: v as AsciiLookalikes,
+                              }))
+                            }
+                          >
+                            <SelectTrigger
+                              id="cr-pop-ascii"
+                              aria-label="All-ASCII lookalikes on downloads"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="block">Block</SelectItem>
+                              <SelectItem value="flag">Flag</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <p className="text-xs text-muted-foreground">
+                            A name such as <code>c1ick</code> for{" "}
+                            <code>click</code>. A lookalike with a non-ASCII
+                            character is blocked either way. Needs backend
+                            1.13.0.
+                          </p>
                         </div>
                       )}
                     </div>

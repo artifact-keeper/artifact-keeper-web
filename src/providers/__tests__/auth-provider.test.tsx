@@ -9,7 +9,18 @@ import React from "react";
 // Mocks (must be before component import)
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/sdk-client", () => ({}));
+const mockDismissSessionToasts = vi.fn();
+vi.mock("@/lib/session-toasts", () => ({ dismissSessionToasts: () => mockDismissSessionToasts() }));
+
+const mockRefreshSession = vi.fn();
+// Resolves to the local session state: "expired" | "valid" | "unknown".
+const mockLocalSessionState = vi.fn();
+vi.mock("@/lib/sdk-client", () => ({
+  refreshSession: () => mockRefreshSession(),
+  localSessionState: () => mockLocalSessionState(),
+  REMOTE_KEY_REJECTED_EVENT: "ak:remote-key-rejected",
+  notifyRemoteKeyRejected: () => window.dispatchEvent(new Event("ak:remote-key-rejected")),
+}));
 
 const mockSdkLogin = vi.fn();
 const mockSdkLogout = vi.fn();
@@ -67,6 +78,10 @@ function TestConsumer() {
       <span data-testid="loading">{String(auth.isLoading)}</span>
       <span data-testid="must-change">{String(auth.mustChangePassword)}</span>
       <span data-testid="expires-at">{auth.passwordExpiresAt ?? "null"}</span>
+      <span data-testid="remote-key-rejected">{String(auth.remoteKeyRejected)}</span>
+      <span data-testid="session-unavailable">
+        {auth.sessionUnavailable ? String(auth.sessionUnavailable.retryInSeconds) : "null"}
+      </span>
     </div>
   );
 }
@@ -93,6 +108,10 @@ describe("AuthProvider", () => {
     mockSdkVerifyTotp.mockReset();
     mockSdkChangePassword.mockReset();
     mockSdkSetupStatus.mockReset();
+    mockRefreshSession.mockReset();
+    mockRefreshSession.mockResolvedValue(false);
+    mockLocalSessionState.mockReset();
+    mockLocalSessionState.mockResolvedValue("expired");
     capturedAuthRef.current = null;
 
     // Default: setup not required, not authenticated
@@ -123,6 +142,197 @@ describe("AuthProvider", () => {
     });
 
     expect(screen.getByTestId("authenticated").textContent).toBe("false");
+  });
+
+  // -- #1084: an expired access cookie with a still-valid refresh cookie ----
+
+  describe("initial load with an expired access cookie (#1084)", () => {
+    const USER = {
+      id: "u1",
+      username: "admin",
+      email: "admin@test.com",
+      is_admin: true,
+      must_change_password: false,
+    };
+    const unauthorized = { data: undefined, error: { code: "UNAUTHORIZED" }, response: { status: 401 } };
+
+    function mount(queryClient?: QueryClient) {
+      const ui = (
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      if (queryClient) {
+        render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+      } else {
+        renderWithQuery(ui);
+      }
+    }
+
+    it("refetches the queries answered as anonymous before the refresh", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(unauthorized)
+        .mockResolvedValueOnce({ data: USER, error: undefined });
+      mockRefreshSession.mockResolvedValue(true);
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+      mount(queryClient);
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+
+      expect(invalidate).toHaveBeenCalled();
+    });
+
+    it("keeps the cache when /auth/me succeeds without a refresh", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue({ data: USER, error: undefined });
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+      mount(queryClient);
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("does not refresh on /callback, where the SSO exchange sets the session", async () => {
+      window.history.pushState({}, "", "/callback?code=abc");
+      try {
+        mockSdkGetCurrentUser.mockResolvedValue(unauthorized);
+        mockRefreshSession.mockResolvedValue(true);
+
+        mount();
+        await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+        expect(mockRefreshSession).not.toHaveBeenCalled();
+      } finally {
+        window.history.pushState({}, "", "/");
+      }
+    });
+
+    it("refreshes the session and asks again, so the shell renders signed in", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(unauthorized)
+        .mockResolvedValueOnce({ data: USER, error: undefined });
+      mockRefreshSession.mockResolvedValue(true);
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+      expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    });
+
+    it("stays anonymous, without asking again, when the refresh fails", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue(unauthorized);
+      mockRefreshSession.mockResolvedValue(false);
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+      expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    });
+
+    it("stays anonymous when the second ask is refused too, and does not loop", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue(unauthorized);
+      mockRefreshSession.mockResolvedValue(true);
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+      expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    });
+
+    it("does not refresh the local session when the 401 came from a remote instance (#1204)", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue(unauthorized);
+      mockRefreshSession.mockResolvedValue(true);
+      mockLocalSessionState.mockResolvedValue("valid");
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+      expect(mockLocalSessionState).toHaveBeenCalledTimes(1);
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    });
+
+    it("reports a rejected remote key when the local session is valid (#1227)", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue(unauthorized);
+      mockLocalSessionState.mockResolvedValue("valid");
+
+      mount();
+      await waitFor(() =>
+        expect(screen.getByTestId("remote-key-rejected").textContent).toBe("true")
+      );
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+    });
+
+    it("neither refreshes nor blames the remote key when the local check is inconclusive (#1227)", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue(unauthorized);
+      mockLocalSessionState.mockResolvedValue("unknown");
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+      expect(screen.getByTestId("remote-key-rejected").textContent).toBe("false");
+    });
+
+    it("reports a rejected remote key when another request signals it (#1227)", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue({ data: USER, error: undefined });
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+      expect(screen.getByTestId("remote-key-rejected").textContent).toBe("false");
+      act(() => {
+        window.dispatchEvent(new Event("ak:remote-key-rejected"));
+      });
+      expect(screen.getByTestId("remote-key-rejected").textContent).toBe("true");
+    });
+
+    it("still refreshes when the local session behind a remote instance expired (#1204)", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(unauthorized)
+        .mockResolvedValueOnce({ data: USER, error: undefined });
+      mockRefreshSession.mockResolvedValue(true);
+      mockLocalSessionState.mockResolvedValue("expired");
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+
+      expect(mockLocalSessionState).toHaveBeenCalledTimes(1);
+      expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not try to refresh on an error that is not a 401", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue({
+        data: undefined,
+        error: { code: "INTERNAL" },
+        response: { status: 500 },
+      });
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+      expect(mockLocalSessionState).not.toHaveBeenCalled();
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    });
+
+    it("does not refresh when the first ask already succeeded", async () => {
+      mockSdkGetCurrentUser.mockResolvedValue({ data: USER, error: undefined });
+
+      mount();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+      expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    });
   });
 
   it("sets passwordExpiresAt from user data on init when authenticated", async () => {
@@ -276,6 +486,25 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("authenticated").textContent).toBe("false");
   });
 
+  it("dismisses session-bound toasts on sign-out (#1228)", async () => {
+    mockSdkGetCurrentUser.mockResolvedValue({
+      data: { id: "u1", username: "admin", email: "admin@test.com", is_admin: true },
+      error: null,
+    });
+    mockSdkLogout.mockResolvedValue({});
+    renderWithQuery(
+      <AuthProvider>
+        <TestConsumer />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+    mockDismissSessionToasts.mockClear();
+    await act(async () => {
+      await capturedAuthRef.current!.logout();
+    });
+    expect(mockDismissSessionToasts).toHaveBeenCalled();
+  });
+
   it("clears passwordExpiresAt after changing password", async () => {
     const expiresAt = "2026-04-20T00:00:00Z";
     mockSdkGetCurrentUser.mockResolvedValue({
@@ -407,6 +636,125 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
   });
 
+  describe("a busy server on the session check (#1281)", () => {
+    const USER = {
+      id: "u1",
+      username: "admin",
+      email: "admin@test.com",
+      is_admin: true,
+      must_change_password: false,
+    };
+    const shed = (retryAfter: string) => ({
+      data: undefined,
+      error: { code: "POOL_EXHAUSTED", message: "busy", status: 503 },
+      response: new Response("", { status: 503, headers: { "Retry-After": retryAfter } }),
+    });
+
+    it("does not treat a 503 on the first /auth/me as signed out, and recovers on retry", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("20"))
+        .mockResolvedValueOnce({ data: USER, error: undefined, response: new Response("{}") });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("20");
+      });
+      // Still loading, so guarded pages wait instead of redirecting to /login.
+      expect(screen.getByTestId("loading").textContent).toBe("true");
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      // The anonymous path (demo auto-login probe) did not run.
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(mockRefreshSession).not.toHaveBeenCalled();
+
+      await act(async () => {
+        capturedAuthRef.current!.retrySessionCheck();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      });
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+
+    it("checks again by itself after Retry-After", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("1"))
+        .mockResolvedValueOnce({ data: USER, error: undefined, response: new Response("{}") });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("1");
+      });
+      await waitFor(
+        () => {
+          expect(screen.getByTestId("authenticated").textContent).toBe("true");
+        },
+        { timeout: 3000 }
+      );
+      expect(mockSdkGetCurrentUser).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes anonymous once the retried check says 401", async () => {
+      mockSdkGetCurrentUser
+        .mockResolvedValueOnce(shed("20"))
+        .mockResolvedValueOnce({
+          data: undefined,
+          error: { code: "UNAUTHORIZED" },
+          response: new Response("", { status: 401 }),
+        });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("session-unavailable").textContent).toBe("20");
+      });
+      await act(async () => {
+        capturedAuthRef.current!.retrySessionCheck();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("loading").textContent).toBe("false");
+      });
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+
+    it("keeps a signed-in user when refreshUser is shed", async () => {
+      mockSdkGetCurrentUser.mockResolvedValueOnce({ data: USER, error: undefined });
+
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      });
+
+      mockSdkGetCurrentUser.mockResolvedValueOnce(shed("5"));
+      await act(async () => {
+        await capturedAuthRef.current!.refreshUser();
+      });
+
+      expect(screen.getByTestId("authenticated").textContent).toBe("true");
+      expect(screen.getByTestId("session-unavailable").textContent).toBe("null");
+    });
+  });
+
   it("throws error when useAuth is used outside AuthProvider", () => {
     function BareConsumer() {
       useAuth();
@@ -416,5 +764,103 @@ describe("AuthProvider", () => {
     expect(() => render(<BareConsumer />)).toThrow(
       "useAuth must be used within an AuthProvider"
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // #1272: RP-initiated OIDC logout
+  // -------------------------------------------------------------------------
+  describe("sign-out and the identity provider session (#1272)", () => {
+    const END_SESSION =
+      "https://idp.example.com/logout?client_id=ak&id_token_hint=eyJ";
+    const originalLocation = window.location;
+    const mockAssign = vi.fn();
+
+    beforeEach(() => {
+      mockAssign.mockReset();
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: { ...originalLocation, assign: mockAssign },
+      });
+      sessionStorage.clear();
+      mockSdkGetCurrentUser.mockResolvedValue({
+        data: { id: "u1", username: "oidc-user", email: "u@test.com", is_admin: false },
+        error: null,
+      });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    });
+
+    async function signOut(): Promise<boolean> {
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+      // Signing in clears the silent-SSO guard.
+      expect(sessionStorage.getItem("ak.silent-sso.attempted")).toBeNull();
+      let leaving = false;
+      await act(async () => {
+        leaving = await capturedAuthRef.current!.logout();
+      });
+      // Local sign-out happens in every case.
+      expect(screen.getByTestId("authenticated").textContent).toBe("false");
+      // ...and the silent-SSO guard is set so the IdP cannot sign the user
+      // straight back in during this browser session.
+      expect(sessionStorage.getItem("ak.silent-sso.attempted")).toBe("1");
+      return leaving;
+    }
+
+    it("sends the browser to end_session_url after clearing local state", async () => {
+      mockSdkLogout.mockResolvedValue({ data: { end_session_url: END_SESSION }, error: undefined });
+      mockAssign.mockImplementation(() => {
+        // Local state is already gone when the browser leaves.
+        expect(sessionStorage.getItem("ak.silent-sso.attempted")).toBe("1");
+      });
+      expect(await signOut()).toBe(true);
+      expect(mockAssign).toHaveBeenCalledTimes(1);
+      expect(mockAssign).toHaveBeenCalledWith(END_SESSION);
+    });
+
+    it("stays in the app when the response has no end_session_url (backend 1.13 local logout)", async () => {
+      mockSdkLogout.mockResolvedValue({ data: {}, error: undefined });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("stays in the app on a backend 1.12.x empty logout body", async () => {
+      mockSdkLogout.mockResolvedValue({ data: undefined, error: undefined });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("ignores an end_session_url that is not https", async () => {
+      mockSdkLogout.mockResolvedValue({
+        data: { end_session_url: "javascript:alert(document.cookie)" },
+        error: undefined,
+      });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("signs out locally when the logout request fails with an error result", async () => {
+      mockSdkLogout.mockResolvedValue({
+        data: { end_session_url: END_SESSION },
+        error: { error: "internal" },
+      });
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
+
+    it("signs out locally when the logout request throws", async () => {
+      mockSdkLogout.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await signOut()).toBe(false);
+      expect(mockAssign).not.toHaveBeenCalled();
+    });
   });
 });

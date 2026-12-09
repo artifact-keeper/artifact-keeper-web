@@ -42,6 +42,13 @@ const h = vi.hoisted(() => ({
   // flag it was issued with on the latest render.
   artifactDetail: undefined as Record<string, unknown> | undefined,
   artifactDetailEnabled: undefined as boolean | undefined,
+  // The repository's registered environments (#1037), and the `enabled` flag
+  // of the query that decides whether the Environments tab is shown.
+  environments: undefined as unknown[] | undefined,
+  environmentsEnabled: [] as Array<boolean | undefined>,
+  // What the upstream-mode query (#1094) returns, and its `enabled` flag.
+  upstreamMode: undefined as Record<string, unknown> | null | undefined,
+  upstreamModeEnabled: undefined as boolean | undefined,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -125,6 +132,18 @@ vi.mock("@tanstack/react-query", () => ({
         isLoading: false,
         isFetching: false,
       };
+    }
+    if (key === "environments") {
+      h.environmentsEnabled.push(opts.enabled);
+      return {
+        data: opts.enabled === false ? undefined : h.environments,
+        isLoading: false,
+        isFetching: false,
+      };
+    }
+    if (key === "upstream-mode") {
+      h.upstreamModeEnabled = opts.enabled;
+      return { data: opts.enabled ? h.upstreamMode : undefined, isLoading: false, isFetching: false };
     }
     if (key === "artifact-stats") {
       return { data: h.artifactStats ?? undefined, isLoading: false, isFetching: false };
@@ -375,6 +394,42 @@ describe("RepoDetailContent tab strip", () => {
       tabsWithoutIcon,
       `every tab should render a leading icon, but these did not: ${tabsWithoutIcon.join(", ")}`,
     ).toEqual([]);
+  });
+});
+
+describe("RepoDetailContent PyPI Tracks tab (#1066)", () => {
+  const tracksTab = () => screen.queryByRole("tab", { name: /tracks/i });
+
+  beforeEach(() => {
+    cleanup();
+  });
+  afterEach(() => {
+    cleanup();
+    repository.format = "generic";
+    repository.repo_type = "virtual";
+  });
+
+  // The backend only accepts tracks declarations on the hosted repository
+  // that owns the project, so the tab must be on local and staging repos.
+  it.each(["local", "staging"])("shows the tab on a %s PyPI repository", (repoType) => {
+    repository.format = "pypi";
+    repository.repo_type = repoType;
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(tracksTab()).not.toBeNull();
+  });
+
+  it.each(["virtual", "remote"])("hides the tab on a %s PyPI repository", (repoType) => {
+    repository.format = "pypi";
+    repository.repo_type = repoType;
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(tracksTab()).toBeNull();
+  });
+
+  it("hides the tab on a local repository of another format", () => {
+    repository.format = "npm";
+    repository.repo_type = "local";
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(tracksTab()).toBeNull();
   });
 });
 
@@ -965,6 +1020,48 @@ describe("RepoDetailContent header storage backend (#918)", () => {
   });
 });
 
+describe("RepoDetailContent header Cache-only badge (#1094)", () => {
+  const originalType = repository.repo_type;
+  const CACHE_ONLY = { repository_key: "demo", upstream_mode: "online", effective_upstream_mode: "cache_only" };
+  beforeEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    repository.repo_type = originalType;
+    h.upstreamMode = undefined;
+    h.upstreamModeEnabled = undefined;
+  });
+
+  it.each([true, false])(
+    "badges a Remote whose effective mode is cache-only (standalone=%s)",
+    (standalone) => {
+      repository.repo_type = "remote";
+      h.upstreamMode = CACHE_ONLY;
+      render(<RepoDetailContent repoKey="demo" standalone={standalone} />);
+      const badge = screen.getByText("Cache-only");
+      expect(badge).toBeInTheDocument();
+      expect(badge).toHaveAccessibleName(/cache miss returns 404/);
+    },
+  );
+
+  it("shows nothing for an online Remote or a backend without upstream mode", () => {
+    repository.repo_type = "remote";
+    h.upstreamMode = { ...CACHE_ONLY, effective_upstream_mode: "online" };
+    render(<RepoDetailContent repoKey="demo" standalone />);
+    expect(screen.queryByText("Cache-only")).not.toBeInTheDocument();
+    cleanup();
+    h.upstreamMode = null;
+    render(<RepoDetailContent repoKey="demo" standalone />);
+    expect(screen.queryByText("Cache-only")).not.toBeInTheDocument();
+  });
+
+  it("does not read the mode of a non-Remote", () => {
+    h.upstreamMode = CACHE_ONLY;
+    render(<RepoDetailContent repoKey="demo" standalone />);
+    expect(h.upstreamModeEnabled).toBe(false);
+    expect(screen.queryByText("Cache-only")).not.toBeInTheDocument();
+  });
+});
+
 describe("RepoDetailContent allowlist summary (#971)", () => {
   beforeEach(() => cleanup());
   afterEach(() => cleanup());
@@ -1049,5 +1146,84 @@ describe("RepoDetailContent flat Maven version column", () => {
     await renderFlat();
 
     expect(screen.getByTestId("stub-version-cell-a1")).toHaveTextContent("-");
+  });
+});
+
+describe("RepoDetailContent - untrusted repository description (#1107)", () => {
+  beforeEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    delete (repository as { description?: string }).description;
+  });
+
+  it("shows hidden and bidi characters in the description visibly", () => {
+    (repository as { description?: string }).description =
+      "RT15 repo \u202efdp.exe \u200bzw \u0007";
+    const { container } = render(<RepoDetailContent repoKey="demo" />);
+
+    expect(screen.getAllByText("RT15 repo [U+202E]fdp.exe [U+200B]zw [U+0007]").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toMatch(/[\u202e\u200b\u0007]/);
+  });
+
+  it("cuts an over-long description and keeps the whole text in a tooltip", () => {
+    const long = Array.from({ length: 100 }, () => "a long description").join(" ");
+    (repository as { description?: string }).description = long;
+    render(<RepoDetailContent repoKey="demo" />);
+
+    const shown = screen.getAllByTitle(long);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown[0].textContent?.endsWith("…")).toBe(true);
+  });
+});
+
+describe("RepoDetailContent - Environments tab (#1037)", () => {
+  const envsTab = () => screen.queryByRole("tab", { name: /environments/i });
+
+  beforeEach(() => {
+    cleanup();
+    h.environments = undefined;
+    h.environmentsEnabled = [];
+  });
+  afterEach(() => {
+    cleanup();
+    repository.format = "generic";
+    h.environments = undefined;
+  });
+
+  it.each(["maven", "gradle", "docker", "helm", "debian", "rpm", "nuget", "go", "generic", "yarn", "pnpm", "bower"])(
+    "hides the tab on a %s repository that has no registered environment",
+    (format) => {
+      repository.format = format;
+      render(<RepoDetailContent repoKey="demo" />);
+      expect(envsTab()).toBeNull();
+    },
+  );
+
+  it.each(["conda", "conda_native", "npm", "cargo", "pypi", "poetry", "jupyter"])(
+    "shows the tab on a %s repository",
+    (format) => {
+      repository.format = format;
+      render(<RepoDetailContent repoKey="demo" />);
+      expect(envsTab()).not.toBeNull();
+    },
+  );
+
+  it("keeps the tab on an unrelated repository that already holds an environment", () => {
+    repository.format = "maven";
+    h.environments = [{ id: "env-1", name: "pinned" }];
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(envsTab()).not.toBeNull();
+  });
+
+  it("only looks up the stored environments when the format does not already decide it", () => {
+    repository.format = "npm";
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(h.environmentsEnabled.every((e) => e === false)).toBe(true);
+
+    cleanup();
+    h.environmentsEnabled = [];
+    repository.format = "maven";
+    render(<RepoDetailContent repoKey="demo" />);
+    expect(h.environmentsEnabled.some((e) => e === true)).toBe(true);
   });
 });

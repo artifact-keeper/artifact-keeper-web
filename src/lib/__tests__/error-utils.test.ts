@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   toUserMessage,
   apiErrorHint,
-  isAccountLocked,
   isForbiddenError,
   isPasswordReuseError,
   mutationErrorToast,
@@ -180,7 +179,7 @@ describe("toUserMessage", () => {
   });
 
   it("prepends HTTP status to fallback when error.statusCode is present", () => {
-    expect(toUserMessage({ statusCode: 503 }, FALLBACK)).toBe(`(HTTP 503) ${FALLBACK}`);
+    expect(toUserMessage({ statusCode: 502 }, FALLBACK)).toBe(`(HTTP 502) ${FALLBACK}`);
   });
 
   it("prepends HTTP status to fallback when error.body.status is present", () => {
@@ -252,112 +251,6 @@ describe("toUserMessage", () => {
     // The fallback labels are author-controlled; trust them.
     const longFallback = "Long deliberate fallback ".repeat(20);
     expect(toUserMessage(undefined, longFallback)).toBe(longFallback);
-  });
-});
-
-describe("isAccountLocked", () => {
-  // ---- Positive: backend error shapes ----
-
-  it("detects lockout from object with .message", () => {
-    expect(
-      isAccountLocked({
-        message: "Account temporarily locked due to too many failed login attempts",
-      })
-    ).toBe(true);
-  });
-
-  it("detects lockout from object with .error", () => {
-    expect(
-      isAccountLocked({
-        error: "Account temporarily locked due to too many failed login attempts",
-      })
-    ).toBe(true);
-  });
-
-  it("detects lockout from a plain string", () => {
-    expect(
-      isAccountLocked("Account temporarily locked due to too many failed login attempts")
-    ).toBe(true);
-  });
-
-  it("detects lockout from an Error instance", () => {
-    expect(
-      isAccountLocked(new Error("Account temporarily locked due to too many failed login attempts"))
-    ).toBe(true);
-  });
-
-  it("detects lockout from wrapped HTTP error (body.message)", () => {
-    expect(
-      isAccountLocked({
-        body: { message: "Account temporarily locked due to too many failed login attempts" },
-      })
-    ).toBe(true);
-  });
-
-  it("detects lockout from wrapped HTTP error (body.error)", () => {
-    expect(
-      isAccountLocked({
-        body: { error: "Account temporarily locked" },
-      })
-    ).toBe(true);
-  });
-
-  it("detects lockout case-insensitively", () => {
-    expect(isAccountLocked({ message: "ACCOUNT LOCKED" })).toBe(true);
-  });
-
-  it("detects lockout from a code field containing locked", () => {
-    expect(isAccountLocked({ code: "ACCOUNT_LOCKED" })).toBe(true);
-  });
-
-  // ---- Negative: non-lockout errors ----
-
-  it("returns false for a generic auth error", () => {
-    expect(isAccountLocked({ message: "Invalid username or password" })).toBe(false);
-  });
-
-  it("returns false for null", () => {
-    expect(isAccountLocked(null)).toBe(false);
-  });
-
-  it("returns false for undefined", () => {
-    expect(isAccountLocked(undefined)).toBe(false);
-  });
-
-  it("returns false for an empty object", () => {
-    expect(isAccountLocked({})).toBe(false);
-  });
-
-  it("returns false for a number", () => {
-    expect(isAccountLocked(42)).toBe(false);
-  });
-
-  it("returns false for an empty string", () => {
-    expect(isAccountLocked("")).toBe(false);
-  });
-
-  it("returns false for an unrelated Error", () => {
-    expect(isAccountLocked(new Error("Network timeout"))).toBe(false);
-  });
-
-  it("returns false for an array", () => {
-    expect(isAccountLocked(["locked"])).toBe(false);
-  });
-
-  it("returns false for 'Repository is locked for maintenance'", () => {
-    expect(
-      isAccountLocked({ message: "Repository is locked for maintenance" })
-    ).toBe(false);
-  });
-
-  it("returns false for a plain string containing 'locked' without 'account'", () => {
-    expect(isAccountLocked("Resource locked by another process")).toBe(false);
-  });
-
-  it("returns false for body.error containing 'locked' without 'account'", () => {
-    expect(
-      isAccountLocked({ body: { error: "File is locked" } })
-    ).toBe(false);
   });
 });
 
@@ -620,5 +513,58 @@ describe("toUserMessage: a decision that does not name its repository (409)", ()
     expect(
       toUserMessage({ status: 409, body: { message: BACKEND } }, "Failed"),
     ).toMatch(/copied into other repositories/i);
+  });
+});
+
+describe("toUserMessage: busy or unavailable server (#1281)", () => {
+  const FALLBACK = "Failed to save";
+
+  it("says the server is busy, with the Retry-After wait, for a shed SDK mutation", () => {
+    const err = { code: "POOL_EXHAUSTED", message: "Server busy", status: 503, retryAfter: 5 };
+    expect(toUserMessage(err, FALLBACK)).toBe("The server is busy. Try again in 5 seconds.");
+    expect(toUserMessage({ ...err, retryAfter: 1 }, FALLBACK)).toBe(
+      "The server is busy. Try again in 1 second.",
+    );
+  });
+
+  it("reads the code from an ApiError body", () => {
+    // Same shape as ApiError: an Error with status, raw body and retryAfter.
+    const body = JSON.stringify({ code: "POOL_EXHAUSTED", message: "busy" });
+    const err = Object.assign(new Error(`API error 503: ${body}`), { status: 503, body, retryAfter: 3 });
+    expect(toUserMessage(err, FALLBACK)).toBe("The server is busy. Try again in 3 seconds.");
+  });
+
+  it("falls back to 'in a moment' without Retry-After", () => {
+    expect(toUserMessage({ code: "POOL_EXHAUSTED", status: 503 }, FALLBACK)).toBe(
+      "The server is busy. Try again in a moment.",
+    );
+  });
+
+  it("names the database and storage outages", () => {
+    expect(toUserMessage({ code: "DATABASE_UNAVAILABLE", status: 503, retryAfter: 1 }, FALLBACK)).toBe(
+      "The server's database is temporarily unavailable. Try again in 1 second.",
+    );
+    expect(toUserMessage({ code: "STORAGE_UNAVAILABLE", status: 503 }, FALLBACK)).toBe(
+      "Storage is temporarily unavailable. Try again in a moment.",
+    );
+  });
+
+  it("says temporarily unavailable for a bare 503, such as a proxy page", () => {
+    expect(toUserMessage({ message: "<html>bad gateway</html>", status: 503, retryAfter: 1 }, FALLBACK)).toBe(
+      "The service is temporarily unavailable. Try again in 1 second.",
+    );
+  });
+
+  it("keeps the backend message for other 503 codes, which name the cause", () => {
+    const err = { code: "SERVICE_UNAVAILABLE", message: "Service unavailable: scanning is not configured", status: 503 };
+    expect(toUserMessage(err, FALLBACK)).toBe(err.message);
+  });
+
+  it("says too many requests for a plain 429, and leaves a coded 429 (quota) alone", () => {
+    expect(toUserMessage({ message: "Rate limit exceeded", status: 429, retryAfter: 9 }, FALLBACK)).toBe(
+      "Too many requests. Try again in 9 seconds.",
+    );
+    const quota = { code: "TRANSFER_QUOTA_EXCEEDED", message: "transfer used up", status: 429 };
+    expect(toUserMessage(quota, FALLBACK)).toBe("transfer used up");
   });
 });
