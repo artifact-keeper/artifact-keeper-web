@@ -183,21 +183,152 @@ function ImageRenderer({ downloadUrl, fileName }: { downloadUrl: string; fileNam
 
 // ---- PdfRenderer ----
 
-function PdfRenderer({ downloadUrl }: { downloadUrl: string }) {
+/**
+ * Largest PDF the viewer fetches for an inline preview. A bigger file shows
+ * the download message instead of pulling the whole file into memory.
+ */
+const MAX_PDF_PREVIEW_BYTES = 25 * 1024 * 1024; // 25 MiB
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+
+/** Whether the bytes carry a PDF header within the first 1024 bytes. */
+function looksLikePdf(bytes: Uint8Array): boolean {
+  const end = Math.min(bytes.length, 1024) - PDF_MAGIC.length;
+  for (let i = 0; i <= end; i++) {
+    if (PDF_MAGIC.every((b, j) => bytes[i + j] === b)) return true;
+  }
+  return false;
+}
+
+/**
+ * Read a response body, giving up (null) as soon as it passes `limit` bytes
+ * so an oversize file is not downloaded in full.
+ */
+async function readBounded(
+  res: Response,
+  limit: number,
+): Promise<Uint8Array | null> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) return null;
+
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.byteLength > limit ? null : buf;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+function PdfUnavailable({ downloadUrl }: { downloadUrl: string }) {
+  return (
+    <p className="text-sm text-muted-foreground text-center py-8">
+      Preview is not available in this browser.{" "}
+      <a href={downloadUrl} className="underline underline-offset-2">
+        Download the file
+      </a>{" "}
+      to view it.
+    </p>
+  );
+}
+
+type PdfPreview =
+  | { status: "loading" }
+  | { status: "ready"; url: string }
+  | { status: "unavailable" };
+
+/**
+ * Renders a PDF from a `blob:` URL of bytes fetched by the page, not from the
+ * download URL itself. Downloads carry a sandbox Content-Security-Policy with
+ * `frame-ancestors 'none'` (backend 1.13.0), which stops the browser from
+ * showing them inside an `<object>`; a blob URL created here carries no
+ * response headers, so the preview works against any backend version.
+ *
+ * The blob is always typed `application/pdf`, whatever the server said, and
+ * the bytes must start with a PDF header, so a stored file can never be
+ * rendered as an HTML document in this origin.
+ */
+function PdfRenderer({
+  downloadUrl,
+  fileSize,
+}: {
+  downloadUrl: string;
+  fileSize?: number;
+}) {
+  const tooLarge = fileSize != null && fileSize > MAX_PDF_PREVIEW_BYTES;
+  const [preview, setPreview] = useState<PdfPreview>({ status: "loading" });
+
+  useEffect(() => {
+    if (tooLarge) return;
+    const controller = new AbortController();
+    let objectUrl: string | null = null;
+
+    fetch(downloadUrl, { credentials: "include", signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Failed to fetch PDF: ${res.status}`);
+        const bytes = await readBounded(res, MAX_PDF_PREVIEW_BYTES);
+        if (!bytes || !looksLikePdf(bytes)) {
+          throw new Error("Not previewable as PDF");
+        }
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(
+          new Blob([bytes as BlobPart], { type: "application/pdf" }),
+        );
+        setPreview({ status: "ready", url: objectUrl });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPreview({ status: "unavailable" });
+      });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [downloadUrl, tooLarge]);
+
+  if (tooLarge || preview.status === "unavailable") {
+    return (
+      <div className="flex-1 p-4">
+        <PdfUnavailable downloadUrl={downloadUrl} />
+      </div>
+    );
+  }
+
+  if (preview.status === "loading") {
+    return (
+      <div className="flex flex-col items-center justify-center flex-1 gap-3 py-12">
+        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">Loading preview...</span>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 p-4">
       <object
-        data={downloadUrl}
+        data={preview.url}
         type="application/pdf"
         className="w-full h-[70vh]"
       >
-        <p className="text-sm text-muted-foreground text-center py-8">
-          Unable to display PDF inline.{" "}
-          <a href={downloadUrl} className="underline underline-offset-2">
-            Download the file
-          </a>{" "}
-          to view it.
-        </p>
+        <PdfUnavailable downloadUrl={downloadUrl} />
       </object>
     </div>
   );
@@ -258,7 +389,8 @@ export function FileViewer({
   const shouldTruncate =
     isTextCategory && fileSize != null && fileSize > MAX_TEXT_BYTES;
 
-  // Skip fetching for PDFs (rendered via download URL) and images (also via URL)
+  // Skip the tree content fetch for PDFs (PdfRenderer fetches its own bytes)
+  // and images (rendered via the download URL)
   const skipFetch = category === "pdf" || category === "image";
 
   const { data: content, isLoading, isError } = useQuery({
@@ -354,7 +486,11 @@ export function FileViewer({
       )}
 
       {effectiveCategory === "pdf" && (
-        <PdfRenderer downloadUrl={downloadUrl} />
+        <PdfRenderer
+          key={downloadUrl}
+          downloadUrl={downloadUrl}
+          fileSize={fileSize}
+        />
       )}
 
       {content && effectiveCategory === "binary" && (
