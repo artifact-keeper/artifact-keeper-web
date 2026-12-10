@@ -169,6 +169,14 @@ describe("ProjectDetailPage - who may manage", () => {
 });
 
 describe("ProjectDetailPage - edit and delete", () => {
+  it("shows hidden and bidi characters in the description visibly (#988 review)", async () => {
+    mockGet.mockResolvedValue({ ...PROJECT, description: "Team \u202eAlpha \u200bzw" });
+    mockUseAuth.mockReturnValue({ user: { id: "u1", is_admin: false } });
+    renderPage();
+    expect(await screen.findByText("Team [U+202E]Alpha [U+200B]zw")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/[\u202e\u200b]/);
+  });
+
   it("shows the key and an unlimited quota when the project has no description", async () => {
     mockGet.mockResolvedValue({ ...PROJECT, description: undefined });
     mockUseAuth.mockReturnValue({ user: { id: "u1", is_admin: false } });

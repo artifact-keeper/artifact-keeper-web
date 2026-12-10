@@ -105,7 +105,7 @@ export default function ProjectDetailPage() {
       </Button>
       <PageHeader
         title={safeText(project.name, { max: NAME_MAX_LENGTH })}
-        description={project.description || `Project key: ${project.key}`}
+        description={project.description ? safeText(project.description) : `Project key: ${project.key}`}
         actions={
           canManage && (
             <>

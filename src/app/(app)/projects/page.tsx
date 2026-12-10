@@ -7,6 +7,8 @@ import { FolderKanban, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { SafeText } from "@/components/common/safe-text";
+import { NAME_MAX_LENGTH } from "@/lib/untrusted-text";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
@@ -54,12 +56,18 @@ export default function ProjectsPage() {
       sortable: true,
       cell: (p) => <code className="text-xs">{p.key}</code>,
     },
-    { id: "name", header: "Name", accessor: (p) => p.name, sortable: true },
+    {
+      id: "name",
+      header: "Name",
+      accessor: (p) => p.name,
+      sortable: true,
+      cell: (p) => <SafeText max={NAME_MAX_LENGTH} value={p.name} />,
+    },
     {
       id: "description",
       header: "Description",
       cell: (p) => (
-        <span className="text-muted-foreground">{p.description || "-"}</span>
+        <SafeText className="text-muted-foreground" value={p.description || "-"} />
       ),
     },
     {

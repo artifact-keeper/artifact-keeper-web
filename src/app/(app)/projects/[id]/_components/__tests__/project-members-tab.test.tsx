@@ -99,6 +99,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const RAW_ID = "3f2b1c9e-8a4d-4e6f-9b1a-0c5d7e8f9a10";
+
 describe("ProjectMembersTab - directory (#988 review)", () => {
   it("names a member who is past the first 100 people, not just a raw id", async () => {
     // 150 people at 100 per page: u120 only exists on page 2.
@@ -216,15 +218,43 @@ describe("ProjectMembersTab - managing members", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add member" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Only global admins can browse users/)).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText("User"), "  u-raw  ");
+    await userEvent.type(within(dialog).getByLabelText("User"), `  ${RAW_ID}  `);
     await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() =>
-      expect(mockAddMember).toHaveBeenCalledWith("p1", { principal_type: "user", principal_id: "u-raw", actions: ["read", "write"] }),
+      expect(mockAddMember).toHaveBeenCalledWith("p1", { principal_type: "user", principal_id: RAW_ID, actions: ["read", "write"] }),
     );
     await waitFor(() => expect(mockToast.error).toHaveBeenCalled());
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("checks a typed id before submitting, instead of sending a typo to the backend (#988 review)", async () => {
+    renderTab(false);
+    await userEvent.click(screen.getByRole("button", { name: "Add member" }));
+    const dialog = await screen.findByRole("dialog");
+    const add = within(dialog).getByRole("button", { name: "Add" });
+    expect(add).toBeDisabled();
+
+    await userEvent.type(within(dialog).getByLabelText("User"), "u-raw");
+    expect(add).toBeDisabled();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/not an id/);
+    expect(mockAddMember).not.toHaveBeenCalled();
+
+    await userEvent.clear(within(dialog).getByLabelText("User"));
+    await userEvent.type(within(dialog).getByLabelText("User"), RAW_ID.toUpperCase());
+    expect(add).toBeEnabled();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
+  it("names a member in the role control by the directory name, not the id (#988 review)", async () => {
+    mockMembers.data = [{ principal_type: "group", principal_id: "g-known", actions: ["read"] }];
+    mockGroupsList.mockResolvedValue({
+      items: [{ id: "g-known", name: "Release Managers" }],
+      pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 },
+    });
+    renderTab();
+    expect(await screen.findByLabelText("Role for Release Managers")).toBeInTheDocument();
   });
 
   it("changes a member's role in place, ignoring the custom entry", async () => {

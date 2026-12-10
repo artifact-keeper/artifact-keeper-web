@@ -54,6 +54,8 @@ import { RepoListItem } from "./repo-list-item";
 import { RepoDetailPanel } from "./repo-detail-panel";
 import { RepoDialogs } from "./repo-dialogs";
 import { useActiveProject } from "@/providers/project-provider";
+import { SafeText } from "@/components/common/safe-text";
+import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 
 /**
  * A repository list row with its Remote's upstream mode (#1094). The list
@@ -72,7 +74,12 @@ export function RepositoriesContent() {
   const { isAuthenticated, user } = useAuth();
   const isMobile = useIsMobile();
 
-  const { projects, activeProject, setActiveProjectId } = useActiveProject();
+  const { projects, activeProject, setActiveProjectId, requestProjects } = useActiveProject();
+  // The project filter, badges and create dialog need the list, which a user
+  // who is not a global admin only fetches once a page asks for it.
+  useEffect(() => {
+    requestProjects?.();
+  }, [requestProjects]);
   // `?new=1&project=<id>` (from a project page) opens the create dialog preselected.
   const [urlProjectId] = useState<string | undefined>(() => {
     if (globalThis.window === undefined) return undefined;
@@ -449,7 +456,7 @@ export function RepositoriesContent() {
               <SelectItem value="__none__">No project</SelectItem>
               {projects.map((p) => (
                 <SelectItem key={p.id} value={p.id}>
-                  {p.name}
+                  {safeText(p.name, { max: NAME_MAX_LENGTH })}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -462,7 +469,7 @@ export function RepositoriesContent() {
             role="status"
           >
             <span className="truncate">
-              Showing only <strong>{activeProject.name}</strong>
+              Showing only <SafeText as="strong" max={NAME_MAX_LENGTH} value={activeProject.name} />
             </span>
             <button
               type="button"
@@ -672,7 +679,8 @@ export function RepositoriesContent() {
         deletePending={deleteMutation.isPending}
         availableRepos={items}
         pluginFormats={pluginFormats}
-        initialProjectId={urlProjectId}
+        // Only a project the user can see: the id comes from the address bar.
+        initialProjectId={urlProjectId && projects.some((p) => p.id === urlProjectId) ? urlProjectId : undefined}
       />
     </div>
   );

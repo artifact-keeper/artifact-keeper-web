@@ -2869,6 +2869,25 @@ describe('RepoDialogs - project field (#988)', () => {
       expect(screen.getByPlaceholderText('my-repo')).toHaveProperty('value', '');
     });
 
+    it('applies a default project that only became known after the dialog opened (#988 review)', () => {
+      // A user who is not a global admin only learns their projects once the
+      // page asks, which can be after the dialog is already open.
+      mockProjects.projects = [];
+      const { rerender } = render(<RepoDialogs {...defaultProps} initialProjectId="p1" />);
+      mockProjects.projects = [alpha, beta];
+      rerender(<RepoDialogs {...defaultProps} initialProjectId="p1" />);
+      expect(projectSelect().value).toBe('p1');
+    });
+
+    it("does not override a project the user already chose when the list arrives", () => {
+      mockProjects.projects = [alpha, beta];
+      const { rerender } = render(<RepoDialogs {...defaultProps} />);
+      fireEvent.change(projectSelect(), { target: { value: 'p2' } });
+      mockProjects.activeProject = alpha;
+      rerender(<RepoDialogs {...defaultProps} />);
+      expect(projectSelect().value).toBe('p2');
+    });
+
     it('creates inside the chosen project', () => {
       const onCreateSubmit = vi.fn();
       render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);

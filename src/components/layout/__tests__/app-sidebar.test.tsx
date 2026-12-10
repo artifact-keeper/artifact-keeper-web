@@ -192,7 +192,7 @@ describe("AppSidebar", () => {
     mockCanListFindings.mockReturnValue(true);
     mockUseFeatureFlags.mockReturnValue(ALL_FLAGS_ON);
     mockFormatHandlers.mockReturnValue(undefined);
-    mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn() });
+    mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
   });
 
   it("shows MCP Servers only when the backend registers the mcp format", () => {
@@ -465,14 +465,14 @@ describe("AppSidebar", () => {
 
     it("shows Projects to a global admin even with no projects, once", () => {
       authState({ isAuthenticated: true, isAdmin: true });
-      mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn() });
+      mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
       render(<AppSidebar />);
       expect(screen.getAllByText("Projects")).toHaveLength(1);
     });
 
     it("lists Projects under Administration for a global admin, not Overview", () => {
       authState({ isAuthenticated: true, isAdmin: true });
-      mockUseActiveProject.mockReturnValue({ projects: [project], activeProject: null, setActiveProjectId: vi.fn() });
+      mockUseActiveProject.mockReturnValue({ projects: [project], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
       render(<AppSidebar />);
       const entry = screen.getByText("Projects");
       const labels = screen.getAllByText(/^(Overview|Administration)$/);
@@ -487,14 +487,21 @@ describe("AppSidebar", () => {
 
     it("shows Projects under Overview to a non-admin who has a project", () => {
       authState({ isAuthenticated: true, isAdmin: false });
-      mockUseActiveProject.mockReturnValue({ projects: [project], activeProject: null, setActiveProjectId: vi.fn() });
+      mockUseActiveProject.mockReturnValue({ projects: [project], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
+      render(<AppSidebar />);
+      expect(screen.getByText("Projects")).toBeDefined();
+    });
+
+    it("keeps Projects for a non-admin until the list is known, so a project admin can reach it without the layout paying for the discovery (#988 review)", () => {
+      authState({ isAuthenticated: true, isAdmin: false });
+      mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: false, requestProjects: vi.fn() });
       render(<AppSidebar />);
       expect(screen.getByText("Projects")).toBeDefined();
     });
 
     it("hides Projects from a non-admin without any project", () => {
       authState({ isAuthenticated: true, isAdmin: false });
-      mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn() });
+      mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
       render(<AppSidebar />);
       expect(screen.queryByText("Projects")).toBeNull();
     });

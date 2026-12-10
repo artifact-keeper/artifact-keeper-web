@@ -23,6 +23,8 @@ function Probe() {
     <div>
       <span data-testid="active">{ctx.activeProject?.name ?? "none"}</span>
       <span data-testid="count">{ctx.projects.length}</span>
+      <span data-testid="loaded">{String(ctx.projectsLoaded)}</span>
+      <button onClick={() => ctx.requestProjects()}>request</button>
       <button onClick={() => ctx.setActiveProjectId("p1")}>pick</button>
       <button onClick={() => ctx.setActiveProjectId(null)}>clear</button>
     </div>
@@ -42,7 +44,7 @@ describe("ProjectProvider", () => {
   it("gates the projects query on authentication", () => {
     mockUseAuth.mockReturnValue({ isAuthenticated: false });
     render(<ProjectProvider><Probe /></ProjectProvider>);
-    expect(mockUseProjects).toHaveBeenCalledWith({ enabled: false });
+    expect(mockUseProjects).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
   });
 
   it("defaults to no projects while data is loading", () => {
@@ -104,10 +106,62 @@ describe("ProjectProvider", () => {
   it("skips the global-admin-only project list for a user who is not a global admin", () => {
     mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
     render(<ProjectProvider><Probe /></ProjectProvider>);
-    expect(mockUseProjects).toHaveBeenCalledWith({ enabled: true, isGlobalAdmin: false });
+    expect(mockUseProjects).toHaveBeenCalledWith(expect.objectContaining({ isGlobalAdmin: false }));
   });
 
-  it("lists every project for a global admin", () => {
+  describe("lazy discovery for a user who is not a global admin (#988 review)", () => {
+    const enabled = () => mockUseProjects.mock.calls.at(-1)![0].enabled;
+
+    beforeEach(() => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+    });
+
+    it("does not fetch anything on load, so the layout does not pay for it on every page", () => {
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      expect(mockUseProjects.mock.calls.every(([opts]) => opts.enabled === false)).toBe(true);
+    });
+
+    it("fetches once a page asks for the projects", () => {
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      expect(enabled()).toBe(false);
+      act(() => screen.getByText("request").click());
+      expect(enabled()).toBe(true);
+    });
+
+    it("asking again changes nothing", () => {
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      act(() => screen.getByText("request").click());
+      act(() => screen.getByText("request").click());
+      expect(enabled()).toBe(true);
+    });
+
+    it("fetches on load when a scope was chosen earlier in the session, so it resolves", () => {
+      window.sessionStorage.setItem("ak-active-project", "p1");
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      expect(enabled()).toBe(true);
+    });
+
+    it("does not fetch for a visitor who is not signed in, even when asked", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: false });
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      act(() => screen.getByText("request").click());
+      expect(enabled()).toBe(false);
+    });
+
+    it("says the list is not known until it has loaded", () => {
+      mockUseProjects.mockReturnValue({ data: undefined, isSuccess: false });
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      expect(screen.getByTestId("loaded").textContent).toBe("false");
+    });
+
+    it("says the list is known once it has loaded, even when it is empty", () => {
+      mockUseProjects.mockReturnValue({ data: [], isSuccess: true });
+      render(<ProjectProvider><Probe /></ProjectProvider>);
+      expect(screen.getByTestId("loaded").textContent).toBe("true");
+    });
+  });
+
+  it("lists every project for a global admin on load, with no request needed (one cheap call)", () => {
     mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: true } });
     render(<ProjectProvider><Probe /></ProjectProvider>);
     expect(mockUseProjects).toHaveBeenCalledWith({ enabled: true, isGlobalAdmin: true });

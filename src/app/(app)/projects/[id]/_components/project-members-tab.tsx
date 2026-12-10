@@ -41,10 +41,13 @@ import {
   type ProjectRole,
 } from "@/lib/api/projects";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 import { BACKEND_MAX_PAGE_SIZE, fetchAllPages } from "@/lib/fetch-all-pages";
 
 /** Directory lookups stop here (100 per page): 1000 people or groups. */
 const DIRECTORY_MAX_PAGES = 10;
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PRINCIPAL_LABELS: Record<ProjectPrincipalType, string> = {
   user: "User",
@@ -197,7 +200,7 @@ export function ProjectMembersTab({ projectId, canManage, isGlobalAdmin }: Proje
               }
             }}
           >
-            <SelectTrigger className="h-8 w-40" aria-label={`Role for ${m.principal_id}`}>
+            <SelectTrigger className="h-8 w-40" aria-label={`Role for ${safeText(directory.names.get(memberKey(m)) ?? m.principal_id, { max: NAME_MAX_LENGTH })}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -229,7 +232,7 @@ export function ProjectMembersTab({ projectId, canManage, isGlobalAdmin }: Proje
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`Remove ${directory.names.get(memberKey(m)) ?? m.principal_id}`}
+                aria-label={`Remove ${safeText(directory.names.get(memberKey(m)) ?? m.principal_id, { max: NAME_MAX_LENGTH })}`}
                 onClick={() => setRemoving(m)}
               >
                 <Trash2 className="size-4" />
@@ -333,6 +336,9 @@ function AddMemberForm({
   // Without directory access the only way to name a user or service account is by id.
   const pickable = type === "group" || directory.canListUsers;
   const choices = directory.options[type];
+  // A picked principal is always a real id; a typed one is checked here rather
+  // than coming back from the backend as a 400 toast.
+  const principalValid = pickable ? !!principalId : UUID_PATTERN.test(principalId.trim());
 
   return (
     <DialogContent>
@@ -346,7 +352,7 @@ function AddMemberForm({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!principalId.trim()) return;
+          if (!principalValid) return;
           onSubmit({
             principal_type: type,
             principal_id: principalId.trim(),
@@ -396,11 +402,18 @@ function AddMemberForm({
                 id="member-principal"
                 value={principalId}
                 placeholder="00000000-0000-0000-0000-000000000000"
+                aria-invalid={principalId.trim() !== "" && !principalValid}
+                aria-describedby="member-principal-help"
                 onChange={(e) => setPrincipalId(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
+              <p id="member-principal-help" className="text-xs text-muted-foreground">
                 Only global admins can browse users. Enter the account&apos;s id.
               </p>
+              {principalId.trim() !== "" && !principalValid && (
+                <p className="text-xs text-destructive" role="alert">
+                  That is not an id. It looks like 00000000-0000-0000-0000-000000000000.
+                </p>
+              )}
             </>
           )}
         </div>
@@ -423,7 +436,7 @@ function AddMemberForm({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!principalId.trim() || pending}>
+          <Button type="submit" disabled={!principalValid || pending}>
             Add
           </Button>
         </DialogFooter>

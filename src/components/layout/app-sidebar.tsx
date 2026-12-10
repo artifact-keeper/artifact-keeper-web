@@ -210,13 +210,15 @@ export function AppSidebar() {
   // The drill-down answers only an unscoped instance admin (artifact-keeper#5865):
   // a repository-scoped admin token gets 403 and an older backend 404.
   const canListFindings = useCanListFindings();
-  const { projects } = useActiveProject();
+  const { projects, projectsLoaded } = useActiveProject();
 
   // Global admins find Projects under Administration. The Administration group
   // is hidden from everyone else, so a project admin gets the link under
-  // Overview instead, and only when they have a project to show.
+  // Overview instead. Finding out whether someone administers a project costs
+  // several requests, so it is not done on every page: until a page has asked,
+  // the link is shown, and it goes away once the list is known to be empty.
   const visibleOverviewItems =
-    isAuthenticated && !isAdmin && projects.length > 0
+    isAuthenticated && !isAdmin && (projects.length > 0 || !projectsLoaded)
       ? [...overviewItems, projectsItem]
       : overviewItems;
 

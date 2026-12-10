@@ -415,6 +415,20 @@ export function RepoDialogs({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createOpen]);
 
+  // The project list can arrive after the dialog opened (a user who is not a
+  // global admin only fetches it once the page asks), so a default that was not
+  // known at open is applied once it is, unless a project is already chosen.
+  const appliedProjectDefault = useRef(false);
+  useEffect(() => {
+    if (!createOpen) {
+      appliedProjectDefault.current = false;
+      return;
+    }
+    if (appliedProjectDefault.current || !defaultProjectId) return;
+    appliedProjectDefault.current = true;
+    setCreateForm((f) => (f.project_id ? f : { ...f, project_id: defaultProjectId }));
+  }, [createOpen, defaultProjectId]);
+
   // Build member_repos array from selected keys
   const buildMemberRepos = (): VirtualRepoMemberInput[] => {
     return selectedMembers.map((key, idx) => ({

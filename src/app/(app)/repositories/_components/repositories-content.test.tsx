@@ -223,7 +223,7 @@ vi.mock("./repo-detail-panel", () => ({
 
 vi.mock("./repo-dialogs", () => ({
   RepoDialogs: (props: any) => (
-    <div data-testid="repo-dialogs">
+    <div data-testid="repo-dialogs" data-initial-project={props.initialProjectId ?? ""} data-create-open={String(props.createOpen)}>
       <button
         data-testid="dialog-create-submit"
         onClick={() => props.onCreateSubmit?.({ key: "new-repo", format: "maven", repo_type: "local", name: "New" })}
@@ -276,7 +276,7 @@ describe("RepositoriesContent", () => {
     useQueryCallIndex = 0;
     useQueryCallKeys.length = 0;
     mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: true } });
-    mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn() });
+    mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
     mockUseIsMobile.mockReturnValue(false);
 
     useQueryResponses = {
@@ -690,6 +690,56 @@ describe("RepositoriesContent", () => {
     }
 
     const listCalls = () => (repositoriesApi.list as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+
+    it("asks for the project list, which a user who is not a global admin only fetches on demand (#988 review)", () => {
+      const requestProjects = vi.fn();
+      withProjects({ requestProjects });
+      render(<RepositoriesContent />);
+      expect(requestProjects).toHaveBeenCalled();
+    });
+
+    describe("?new=1&project=<id> from a project page", () => {
+      const dialogs = () => screen.getByTestId("repo-dialogs");
+      afterEach(() => window.history.replaceState(null, "", "/"));
+
+      it("preselects a project the user can see and opens the create dialog", () => {
+        window.history.replaceState(null, "", "/repositories?new=1&project=p2");
+        withProjects();
+        render(<RepositoriesContent />);
+        expect(dialogs().getAttribute("data-initial-project")).toBe("p2");
+        expect(dialogs().getAttribute("data-create-open")).toBe("true");
+      });
+
+      it("ignores an id the user cannot see, so the address bar cannot name a project they never get to see", () => {
+        window.history.replaceState(null, "", "/repositories?new=1&project=not-mine");
+        withProjects();
+        render(<RepositoriesContent />);
+        expect(dialogs().getAttribute("data-initial-project")).toBe("");
+      });
+
+      it("ignores the project when the dialog was not asked for", () => {
+        window.history.replaceState(null, "", "/repositories?project=p2");
+        withProjects();
+        render(<RepositoriesContent />);
+        expect(dialogs().getAttribute("data-initial-project")).toBe("");
+      });
+    });
+
+    it("shows hidden and bidi characters in a project name visibly, in the filter and the scope notice (#988 review)", () => {
+      withProjects({ activeProject: { ...alpha, name: "\u202eAlpha" } });
+      mockUseActiveProject.mockReturnValue({
+        projects: [{ ...alpha, name: "\u202eAlpha" }, beta],
+        activeProject: { ...alpha, name: "\u202eAlpha" },
+        setActiveProjectId: vi.fn(),
+        projectsLoaded: true,
+        requestProjects: vi.fn(),
+      });
+      render(<RepositoriesContent />);
+      expect(screen.getByRole("status").textContent).toContain("[U+202E]Alpha");
+      expect(screen.getByRole("status").textContent).not.toContain("\u202e");
+      const option = Array.from(projectSelect().options).find((o) => o.value === "p1");
+      expect(option?.textContent).toBe("[U+202E]Alpha");
+    });
 
     it("offers no project filter until a project exists", () => {
       render(<RepositoriesContent />);

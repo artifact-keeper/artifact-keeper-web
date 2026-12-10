@@ -44,28 +44,50 @@ interface ProjectContextValue {
   /** The project the app is scoped to, or null for "All projects". */
   activeProject: Project | null;
   setActiveProjectId: (id: string | null) => void;
+  /**
+   * Whether the project list has been fetched. For a global admin that is one
+   * cheap request, made on load. For anyone else it is the repository-derived
+   * discovery (up to 10 repository pages plus a read per project), which only
+   * runs once a page that needs projects asks for it with `requestProjects`,
+   * so it is not paid on every page load by developers who never use it.
+   */
+  projectsLoaded: boolean;
+  /** Ask for the project list to be fetched. Idempotent; call from the pages that show projects. */
+  requestProjects: () => void;
 }
 
 const ProjectContext = createContext<ProjectContextValue>({
   projects: [],
   activeProject: null,
   setActiveProjectId: () => {},
+  projectsLoaded: false,
+  requestProjects: () => {},
 });
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth();
-  const { data } = useProjects({
-    enabled: isAuthenticated,
+  const isGlobalAdmin = !!user?.is_admin;
+  const [wanted, setWanted] = useState(false);
+  const { data, isSuccess } = useProjects({
+    // A global admin gets the list with one request. Anyone else would pay for
+    // the discovery on every session, for a switcher most never use, so it
+    // waits until a page asks for it.
+    enabled: isAuthenticated && (isGlobalAdmin || wanted),
     // A signed-in user who is not a global admin would only get a 403 from the
     // project list, so go straight to the repository-derived list.
-    isGlobalAdmin: user ? !!user.is_admin : undefined,
+    isGlobalAdmin: user ? isGlobalAdmin : undefined,
   });
   const projects = useMemo(() => data ?? [], [data]);
   const [activeId, setActiveId] = useState<string | null>(null);
 
+  const requestProjects = useCallback(() => setWanted(true), []);
+
   useEffect(() => {
+    const stored = readStoredProjectId();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from sessionStorage after mount to keep SSR markup stable
-    setActiveId(readStoredProjectId());
+    setActiveId(stored);
+    // A scope chosen earlier in this session has to resolve to a project.
+    if (stored) setWanted(true);
   }, []);
 
   const setActiveProjectId = useCallback((id: string | null) => {
@@ -81,8 +103,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ projects, activeProject, setActiveProjectId }),
-    [projects, activeProject, setActiveProjectId],
+    () => ({
+      projects,
+      activeProject,
+      setActiveProjectId,
+      projectsLoaded: isSuccess,
+      requestProjects,
+    }),
+    [projects, activeProject, setActiveProjectId, isSuccess, requestProjects],
   );
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
