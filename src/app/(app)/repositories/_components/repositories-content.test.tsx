@@ -26,6 +26,7 @@ let useQueryCallIndex = 0;
 const useQueryCallKeys: string[][] = [];
 
 vi.mock("@tanstack/react-query", () => ({
+  keepPreviousData: (previous: unknown) => previous,
   useQuery: (opts: any) => {
     const key = opts.queryKey;
     useQueryCallKeys.push(key);
@@ -93,6 +94,11 @@ vi.mock("@/lib/api/search", () => ({
 vi.mock("@/lib/query-keys", () => ({
   invalidateGroup: vi.fn(),
   QUERY_KEYS: { REPOSITORIES: ["repositories"] },
+}));
+
+const mockUseActiveProject = vi.fn();
+vi.mock("@/providers/project-provider", () => ({
+  useActiveProject: () => mockUseActiveProject(),
 }));
 
 const mockUseAuth = vi.fn();
@@ -217,7 +223,7 @@ vi.mock("./repo-detail-panel", () => ({
 
 vi.mock("./repo-dialogs", () => ({
   RepoDialogs: (props: any) => (
-    <div data-testid="repo-dialogs">
+    <div data-testid="repo-dialogs" data-initial-project={props.initialProjectId ?? ""} data-create-open={String(props.createOpen)}>
       <button
         data-testid="dialog-create-submit"
         onClick={() => props.onCreateSubmit?.({ key: "new-repo", format: "maven", repo_type: "local", name: "New" })}
@@ -251,6 +257,7 @@ vi.mock("./repo-dialogs", () => ({
 // ---------------------------------------------------------------------------
 
 import { RepositoriesContent } from "./repositories-content";
+import { repositoriesApi } from "@/lib/api/repositories";
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -269,6 +276,7 @@ describe("RepositoriesContent", () => {
     useQueryCallIndex = 0;
     useQueryCallKeys.length = 0;
     mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: true } });
+    mockUseActiveProject.mockReturnValue({ projects: [], activeProject: null, setActiveProjectId: vi.fn(), projectsLoaded: true, requestProjects: vi.fn() });
     mockUseIsMobile.mockReturnValue(false);
 
     useQueryResponses = {
@@ -653,6 +661,253 @@ describe("RepositoriesContent", () => {
     render(<RepositoriesContent />);
     // The RefreshCw icon should be rendered (even if not spinning in mock)
     expect(screen.getByTestId("icon-RefreshCw")).toBeInTheDocument();
+  });
+
+  // ---- Project filter and scope (#988) ----
+
+  describe("project filter and scope (#988)", () => {
+    const alpha = { id: "p1", key: "alpha", name: "Alpha" };
+    const beta = { id: "p2", key: "beta", name: "Beta" };
+
+    function withProjects(extra: Record<string, unknown> = {}) {
+      const setActiveProjectId = vi.fn();
+      mockUseActiveProject.mockReturnValue({
+        projects: [alpha, beta],
+        activeProject: null,
+        setActiveProjectId,
+        ...extra,
+      });
+      return setActiveProjectId;
+    }
+
+    /** The project filter is the <select> that offers "No project". */
+    function projectSelect(): HTMLSelectElement {
+      const el = screen
+        .getAllByTestId("mock-select")
+        .find((s) => Array.from((s as HTMLSelectElement).options).some((o) => o.value === "__none__"));
+      if (!el) throw new Error("project filter not rendered");
+      return el as HTMLSelectElement;
+    }
+
+    const listCalls = () => (repositoriesApi.list as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+
+    it("asks for the project list, which a user who is not a global admin only fetches on demand (#988 review)", () => {
+      const requestProjects = vi.fn();
+      withProjects({ requestProjects });
+      render(<RepositoriesContent />);
+      expect(requestProjects).toHaveBeenCalled();
+    });
+
+    describe("?new=1&project=<id> from a project page", () => {
+      const dialogs = () => screen.getByTestId("repo-dialogs");
+      afterEach(() => window.history.replaceState(null, "", "/"));
+
+      it("preselects a project the user can see and opens the create dialog", () => {
+        window.history.replaceState(null, "", "/repositories?new=1&project=p2");
+        withProjects();
+        render(<RepositoriesContent />);
+        expect(dialogs().getAttribute("data-initial-project")).toBe("p2");
+        expect(dialogs().getAttribute("data-create-open")).toBe("true");
+      });
+
+      it("ignores an id the user cannot see, so the address bar cannot name a project they never get to see", () => {
+        window.history.replaceState(null, "", "/repositories?new=1&project=not-mine");
+        withProjects();
+        render(<RepositoriesContent />);
+        expect(dialogs().getAttribute("data-initial-project")).toBe("");
+      });
+
+      it("ignores the project when the dialog was not asked for", () => {
+        window.history.replaceState(null, "", "/repositories?project=p2");
+        withProjects();
+        render(<RepositoriesContent />);
+        expect(dialogs().getAttribute("data-initial-project")).toBe("");
+      });
+    });
+
+    it("shows hidden and bidi characters in a project name visibly, in the filter and the scope notice (#988 review)", () => {
+      withProjects({ activeProject: { ...alpha, name: "\u202eAlpha" } });
+      mockUseActiveProject.mockReturnValue({
+        projects: [{ ...alpha, name: "\u202eAlpha" }, beta],
+        activeProject: { ...alpha, name: "\u202eAlpha" },
+        setActiveProjectId: vi.fn(),
+        projectsLoaded: true,
+        requestProjects: vi.fn(),
+      });
+      render(<RepositoriesContent />);
+      expect(screen.getByRole("status").textContent).toContain("[U+202E]Alpha");
+      expect(screen.getByRole("status").textContent).not.toContain("\u202e");
+      const option = Array.from(projectSelect().options).find((o) => o.value === "p1");
+      expect(option?.textContent).toBe("[U+202E]Alpha");
+    });
+
+    it("offers no project filter until a project exists", () => {
+      render(<RepositoriesContent />);
+      expect(screen.queryByLabelText("Filter by project")).toBeNull();
+      expect(
+        screen.getAllByTestId("mock-select").some((s) =>
+          Array.from((s as HTMLSelectElement).options).some((o) => o.value === "__none__"),
+        ),
+      ).toBe(false);
+    });
+
+    it("lists every project, All projects and No project", () => {
+      withProjects();
+      render(<RepositoriesContent />);
+      expect(Array.from(projectSelect().options).map((o) => o.value)).toEqual(["__all__", "__none__", "p1", "p2"]);
+    });
+
+    it("asks the backend for one project's repositories when it is picked", () => {
+      withProjects();
+      render(<RepositoriesContent />);
+      vi.mocked(repositoriesApi.list).mockClear();
+      fireEvent.change(projectSelect(), { target: { value: "p2" } });
+      expect(listCalls().some((c) => c.project === "p2")).toBe(true);
+    });
+
+    it("does not send a project when All projects is chosen", () => {
+      withProjects();
+      render(<RepositoriesContent />);
+      vi.mocked(repositoriesApi.list).mockClear();
+      fireEvent.change(projectSelect(), { target: { value: "__all__" } });
+      expect(listCalls().every((c) => c.project === undefined)).toBe(true);
+    });
+
+    it("answers No project with a paged scan, 100 at a time, not one 1000-item request", () => {
+      withProjects();
+      render(<RepositoriesContent />);
+      vi.mocked(repositoriesApi.list).mockClear();
+      fireEvent.change(projectSelect(), { target: { value: "__none__" } });
+      const calls = listCalls();
+      expect(calls.length).toBeGreaterThan(0);
+      expect(calls.every((c) => c.per_page === 100 && c.project === undefined)).toBe(true);
+      expect(calls.some((c) => c.per_page === 1000)).toBe(false);
+    });
+
+    it("scopes the list to the sidebar's project and says so", () => {
+      const setActiveProjectId = withProjects({ activeProject: alpha });
+      render(<RepositoriesContent />);
+      expect(screen.getByRole("status").textContent).toMatch(/Showing only\s*Alpha/);
+      expect(listCalls().some((c) => c.project === "p1")).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+      expect(setActiveProjectId).toHaveBeenCalledWith(null);
+    });
+
+    it("shows no scope notice when nothing is scoped", () => {
+      withProjects();
+      render(<RepositoriesContent />);
+      expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    });
+
+    it("drops the notice once the list's own filter overrides the scope", () => {
+      withProjects({ activeProject: alpha });
+      render(<RepositoriesContent />);
+      expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
+      fireEvent.change(projectSelect(), { target: { value: "__all__" } });
+      expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    });
+  });
+
+  // ---- Who may create and manage (#1043) ----
+
+  describe("create and manage permissions (#1043)", () => {
+    const project = { id: "proj-1", key: "payments", name: "Payments" };
+
+    const known = (projects: object[]) =>
+      mockUseActiveProject.mockReturnValue({
+        projects,
+        activeProject: null,
+        setActiveProjectId: vi.fn(),
+        projectsLoaded: true,
+        requestProjects: vi.fn(),
+      });
+    const createButton = () => screen.getByRole("button", { name: "Create Repository" });
+
+    it("shows Create Repository disabled, with the reason, to a user who administers no project (#1114 option 3)", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      known([]);
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeDisabled();
+      expect(screen.getByTestId("create-repository-disabled")).toHaveAttribute("tabindex", "0");
+      expect(screen.getByText(/create repositories in a project you administer/i)).toBeInTheDocument();
+    });
+
+    it("does not open the create dialog from a disabled button, and keeps it closed even if asked to open", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      known([]);
+      window.history.replaceState(null, "", "/repositories?new=1");
+      try {
+        render(<RepositoriesContent />);
+        expect(screen.getByTestId("repo-dialogs").getAttribute("data-create-open")).toBe("false");
+        fireEvent.click(createButton());
+        expect(screen.getByTestId("repo-dialogs").getAttribute("data-create-open")).toBe("false");
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
+    });
+
+    it("keeps Create Repository usable while a non-admin's projects are not known yet, so a project admin is not locked out while they load", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      mockUseActiveProject.mockReturnValue({
+        projects: [],
+        activeProject: null,
+        setActiveProjectId: vi.fn(),
+        projectsLoaded: false,
+        requestProjects: vi.fn(),
+      });
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeEnabled();
+      expect(screen.queryByTestId("create-repository-disabled")).toBeNull();
+    });
+
+    it("shows an enabled Create Repository to a project admin", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      known([project]);
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeEnabled();
+    });
+
+    it("shows an enabled Create Repository to a global admin with no projects", () => {
+      render(<RepositoriesContent />);
+      expect(createButton()).toBeEnabled();
+    });
+
+    it("shows nothing to someone who is not signed in", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: false, user: null });
+      render(<RepositoriesContent />);
+      expect(screen.queryByText("Create Repository")).toBeNull();
+    });
+
+    it("offers edit and delete only for repositories in a project the user administers", () => {
+      mockUseAuth.mockReturnValue({ isAuthenticated: true, user: { is_admin: false } });
+      mockUseActiveProject.mockReturnValue({ projects: [project], activeProject: null, setActiveProjectId: vi.fn() });
+      useQueryResponses.repositories = {
+        data: {
+          items: [
+            { ...sampleRepos[0], project_id: "proj-1" },
+            { ...sampleRepos[1], project_id: "someone-elses" },
+            { ...sampleRepos[2] },
+          ],
+          pagination: { total_pages: 1, total: 3 },
+        },
+        isLoading: false,
+        isFetching: false,
+      };
+      render(<RepositoriesContent />);
+
+      expect(screen.getByTestId(`edit-${sampleRepos[0].key}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`delete-${sampleRepos[0].key}`)).toBeInTheDocument();
+      expect(screen.queryByTestId(`edit-${sampleRepos[1].key}`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`delete-${sampleRepos[2].key}`)).not.toBeInTheDocument();
+    });
+
+    it("offers edit and delete on every repository to a global admin", () => {
+      render(<RepositoriesContent />);
+      for (const repo of sampleRepos) {
+        expect(screen.getByTestId(`edit-${repo.key}`)).toBeInTheDocument();
+      }
+    });
   });
 
   // ---- Non-admin user ----
