@@ -1,5 +1,4 @@
 import { apiFetch } from '@/lib/api/fetch';
-import { quarantineApi, type QuarantineActionResult } from '@/lib/api/quarantine';
 
 /**
  * Counts the released holds API actually returns. `policyBlocked` is absent
@@ -164,10 +163,4 @@ export const holdsApi = {
     );
     return { items: dto.items.map(adaptHold), total: dto.pagination.total };
   },
-
-  release: (artifactId: string): Promise<QuarantineActionResult> =>
-    quarantineApi.release(artifactId),
-
-  reject: (artifactId: string, reason?: string): Promise<QuarantineActionResult> =>
-    quarantineApi.reject(artifactId, reason),
 };

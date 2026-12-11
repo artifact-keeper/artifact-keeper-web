@@ -2,7 +2,8 @@
 import React from "react";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, act } from "@testing-library/react";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
 beforeAll(() => {
@@ -16,68 +17,18 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = vi.fn();
 });
 
-interface MutationConfig {
-  mutationFn: (...a: unknown[]) => unknown;
-  onSuccess?: (...a: unknown[]) => void;
-  onError?: (...a: unknown[]) => void;
-}
-const mutation = vi.hoisted(() => ({
-  configs: [] as MutationConfig[],
-  releaseMutate: vi.fn(),
-  rejectMutate: vi.fn(),
-  slot: 0,
+const api = vi.hoisted(() => ({
+  listQuarantine: vi.fn(), post: vi.fn(), getById: vi.fn(), getHealth: vi.fn(),
 }));
-const mockInvalidate = vi.fn();
-let holdData: { data: unknown; isLoading?: boolean; isError?: boolean; error?: unknown } = {
-  data: { items: [], total: 0 },
-  isLoading: false,
-};
-
-vi.mock("@tanstack/react-query", () => ({
-  useQuery: (opts: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
-    if (opts.enabled !== false) {
-      try {
-        opts.queryFn();
-      } catch {
-        /* ignore */
-      }
-    }
-    return { refetch: vi.fn(), isFetching: false, ...holdData };
-  },
-  // The page registers release then reject. Each render would otherwise mint
-  // a fresh mutate fn; keep the pair stable so Confirm hits the same spies.
-  useMutation: (config: MutationConfig) => {
-    mutation.configs.push(config);
-    const mutate = mutation.slot++ % 2 === 0 ? mutation.releaseMutate : mutation.rejectMutate;
-    return { mutate, isPending: false };
-  },
-  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+vi.mock("@/lib/api/fetch", () => ({ apiFetch: api.post }));
+vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: { getById: api.getById } }));
+vi.mock("@/lib/api/admin", () => ({ adminApi: { getHealth: api.getHealth } }));
+vi.mock("@/lib/api/holds", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api/holds")>(),
+  holdsApi: { listQuarantine: api.listQuarantine },
 }));
-
-const mockToastSuccess = vi.fn();
-vi.mock("sonner", () => ({
-  toast: {
-    success: (...a: unknown[]) => mockToastSuccess(...a),
-    error: vi.fn(),
-  },
-}));
-
-const api = {
-  listQuarantine: vi.fn(),
-  release: vi.fn(),
-  reject: vi.fn(),
-};
-vi.mock("@/lib/api/holds", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/api/holds")>("@/lib/api/holds");
-  return {
-    ...actual,
-    holdsApi: {
-      listQuarantine: (...a: unknown[]) => api.listQuarantine(...a),
-      release: (...a: unknown[]) => api.release(...a),
-      reject: (...a: unknown[]) => api.reject(...a),
-    },
-  };
-});
 
 let isAdmin = true;
 vi.mock("@/providers/auth-provider", () => ({
@@ -125,42 +76,54 @@ const REJECTED = {
   isBlocked: true,
 };
 
+const IMAGE = { ...ACTIVE, path: "v2/team/app/manifests/latest", repositoryFormat: "docker" };
+const reviewed = "ab".repeat(32);
+const replacement = "cd".repeat(32);
+
+function renderQueue() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><QuarantineHoldsPage /></QueryClientProvider>);
+  return client;
+}
+
 beforeEach(() => {
-  mutation.configs.length = 0;
-  mutation.slot = 0;
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   isAdmin = true;
-  holdData = { data: { items: [], total: 0 }, isLoading: false };
+  api.listQuarantine.mockResolvedValue({ items: [], total: 0 });
+  api.post.mockResolvedValue({});
+  api.getHealth.mockResolvedValue({ version: "1.12.4" });
+  api.getById.mockResolvedValue({ path: IMAGE.path, checksum_sha256: reviewed });
 });
 afterEach(() => cleanup());
 
 describe("QuarantineHoldsPage", () => {
   it("gates non-admins", () => {
     isAdmin = false;
-    render(<QuarantineHoldsPage />);
+    renderQueue();
+    expect(api.listQuarantine).not.toHaveBeenCalled();
     expect(screen.getByText(/requires administrator access/i)).toBeInTheDocument();
   });
 
-  it("lists currently-blocking kinds by default", () => {
-    render(<QuarantineHoldsPage />);
+  it("lists currently-blocking kinds by default", async () => {
+    renderQueue();
     expect(api.listQuarantine).toHaveBeenCalledWith({
       kinds: ["active", "rejected"],
       perPage: 100,
     });
-    expect(screen.getByText(/No active or rejected packages/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No active or rejected packages/i)).toBeInTheDocument();
   });
 
-  it("shows remaining time, reason, and release/reject for an active hold", () => {
-    holdData = { data: { items: [ACTIVE], total: 1 }, isLoading: false };
-    render(<QuarantineHoldsPage />);
-    expect(screen.getByText("leftpad")).toBeInTheDocument();
+  it("shows remaining time, reason, and release/reject for an active hold", async () => {
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
+    renderQueue();
+    expect(await screen.findByText("leftpad")).toBeInTheDocument();
     expect(screen.getByText("1h remaining")).toBeInTheDocument();
     expect(screen.getByText(/upload hold/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Release" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
   });
 
-  it("lists proxy-cache rows without release or reject", () => {
+  it("lists proxy-cache rows without release or reject", async () => {
     const first = {
       ...ACTIVE,
       source: "proxy-cache",
@@ -173,9 +136,9 @@ describe("QuarantineHoldsPage", () => {
       name: "held-b.whl",
       path: "simple/held/held-b.whl",
     };
-    holdData = { data: { items: [first, second], total: 2 }, isLoading: false };
-    render(<QuarantineHoldsPage />);
-    expect(screen.getByText("held-a.whl")).toBeInTheDocument();
+    api.listQuarantine.mockResolvedValue({ items: [first, second], total: 2 });
+    renderQueue();
+    expect(await screen.findByText("held-a.whl")).toBeInTheDocument();
     expect(screen.getByText("held-b.whl")).toBeInTheDocument();
     expect(screen.getAllByText("proxy-cache")).toHaveLength(2);
     expect(screen.getAllByText(/Listed only/i)).toHaveLength(2);
@@ -184,60 +147,113 @@ describe("QuarantineHoldsPage", () => {
     expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
   });
 
-  it("does not offer actions on a rejected row", () => {
-    holdData = { data: { items: [REJECTED], total: 1 }, isLoading: false };
-    render(<QuarantineHoldsPage />);
-    expect(screen.getByText("Permanent block")).toBeInTheDocument();
+  it("does not offer actions on a rejected row", async () => {
+    api.listQuarantine.mockResolvedValue({ items: [REJECTED], total: 1 });
+    renderQueue();
+    expect(await screen.findByText("Permanent block")).toBeInTheDocument();
     expect(screen.getByText("Terminal")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Release" })).toBeNull();
   });
 
   it("confirms release and calls the mutation", async () => {
     const user = userEvent.setup();
-    holdData = { data: { items: [ACTIVE], total: 1 }, isLoading: false };
-    render(<QuarantineHoldsPage />);
-    await user.click(screen.getByRole("button", { name: "Release" }));
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
+    renderQueue();
+    await user.click(await screen.findByRole("button", { name: "Release" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/lifts the hold/i);
     await user.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(mutation.releaseMutate).toHaveBeenCalledWith(ACTIVE);
-    expect(mutation.rejectMutate).not.toHaveBeenCalled();
+    expect(api.post).toHaveBeenCalledWith("/api/v1/quarantine/a1/release", {
+      method: "POST", body: "{}",
+    });
+    expect(api.getById).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("Released leftpad@1.0.0");
   });
 
   it("rejects with the trimmed reason, then closes the dialog", async () => {
     const user = userEvent.setup();
-    holdData = { data: { items: [ACTIVE], total: 1 }, isLoading: false };
-    render(<QuarantineHoldsPage />);
-    await user.click(screen.getByRole("button", { name: "Reject" }));
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
+    renderQueue();
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/permanent/i);
     await user.type(screen.getByLabelText("Rejection reason"), "  typosquat  ");
     await user.click(screen.getByRole("button", { name: "Confirm" }));
-    const vars = { hold: ACTIVE, why: "typosquat" };
-    expect(mutation.rejectMutate).toHaveBeenCalledWith(vars);
-    expect(mutation.releaseMutate).not.toHaveBeenCalled();
-
-    const rejectConfig = mutation.configs[mutation.configs.length - 1];
-    await rejectConfig.mutationFn(vars);
-    expect(api.reject).toHaveBeenCalledWith("a1", "typosquat");
-    act(() => rejectConfig.onSuccess?.(undefined, vars));
-    expect(mockInvalidate).toHaveBeenCalledTimes(2);
-    expect(mockToastSuccess).toHaveBeenCalledWith("Rejected leftpad@1.0.0");
+    expect(api.post).toHaveBeenCalledWith("/api/v1/quarantine/a1/reject", {
+      method: "POST", body: JSON.stringify({ reason: "typosquat" }),
+    });
+    expect(toast.success).toHaveBeenCalledWith("Rejected leftpad@1.0.0");
+    await waitFor(() => expect(api.listQuarantine).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("asks for at least one kind and names the kinds in the empty state", async () => {
     const user = userEvent.setup();
-    render(<QuarantineHoldsPage />);
+    renderQueue();
     await user.click(screen.getByRole("checkbox", { name: "Show rejected" }));
-    expect(screen.getByText("No active packages in quarantine.")).toBeInTheDocument();
+    expect(await screen.findByText("No active packages in quarantine.")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Show active" }));
     expect(screen.getByText(/Select at least one kind/i)).toBeInTheDocument();
   });
 
-  it("shows an error state", () => {
-    holdData = { data: undefined, isLoading: false, isError: true, error: new Error("x") };
-    render(<QuarantineHoldsPage />);
-    expect(screen.getByText(/Couldn't load the quarantine queue/i)).toBeInTheDocument();
+  it("retries a failed queue request", async () => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockRejectedValueOnce(new Error("Offline"));
+    renderQueue();
+    expect(await screen.findByText(/Couldn't load the quarantine queue/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/No active or rejected packages/i)).toBeInTheDocument();
+  });
+
+  it.each(["Release", "Reject"])("applies %s to the displayed image after its tag moves", async (label) => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
+    api.post.mockResolvedValue({ held_digest: `sha256:${reviewed}`, moved_to_digest: `sha256:${replacement}` });
+    const client = renderQueue();
+    await user.click(await screen.findByRole("button", { name: label }));
+    expect(await screen.findByText(`sha256:${reviewed}`)).toBeVisible();
+
+    // A subsequent read would now return the replacement image.
+    api.getById.mockResolvedValue({ path: IMAGE.path, checksum_sha256: replacement });
+    await client.invalidateQueries({ queryKey: ["quarantine-holds"] });
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+
+    const [path, request] = api.post.mock.calls[0];
+    expect(path).toBe(`/api/v1/quarantine/a1/${label.toLowerCase()}`);
+    expect(JSON.parse(request.body)).toEqual({
+      expected_digest: `sha256:${reviewed}`, ...(label === "Reject" ? { reason: null } : {}),
+    });
+    expect(api.getById).toHaveBeenCalledTimes(1);
+    expect(toast.warning.mock.calls[0][0]).toContain(`sha256:${replacement}`);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Release", "1.12.3", "1.12.4"],
+    ["Reject", "1.11.3", "1.12.0"],
+  ])("keeps OCI %s disabled on backend %s", async (label, version, minimum) => {
+    api.getHealth.mockResolvedValue({ version });
+    api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
+    renderQueue();
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+    expect(await screen.findByText(new RegExp("requires backend " + minimum))).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("blocks confirmation while loading an image and when its checksum is missing", async () => {
+    const detail = Promise.withResolvers<{ path: string }>();
+    api.getById.mockReturnValue(detail.promise);
+    api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
+    renderQueue();
+    await userEvent.click(await screen.findByRole("button", { name: "Release" }));
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(confirm).toBeDisabled();
+    detail.resolve({ path: IMAGE.path });
+    expect(await screen.findByText(/image digest is unavailable/i)).toBeVisible();
+    expect(confirm).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
   });
 });

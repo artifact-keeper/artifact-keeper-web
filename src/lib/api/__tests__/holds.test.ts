@@ -5,15 +5,6 @@ vi.mock("../fetch", () => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
 }));
 
-const mockRelease = vi.fn();
-const mockReject = vi.fn();
-vi.mock("../quarantine", () => ({
-  quarantineApi: {
-    release: (...args: unknown[]) => mockRelease(...args),
-    reject: (...args: unknown[]) => mockReject(...args),
-  },
-}));
-
 import {
   holdsApi,
   formatHoldRemaining,
@@ -117,19 +108,6 @@ describe("holdsApi.listQuarantine", () => {
     expect(page.items[0].artifactId).toBeNull();
     expect(page.items[0].source).toBe("proxy-cache");
     expect(page.items[0].path).toBe("simple/x/x-1.0.whl");
-  });
-});
-
-describe("holdsApi.release / reject", () => {
-  it("delegates to quarantineApi", async () => {
-    mockRelease.mockResolvedValue({ artifact_id: "a1", new_status: "released", message: "ok" });
-    mockReject.mockResolvedValue({ artifact_id: "a1", new_status: "rejected", message: "ok" });
-
-    await holdsApi.release("a1");
-    await holdsApi.reject("a1", "malware");
-
-    expect(mockRelease).toHaveBeenCalledWith("a1");
-    expect(mockReject).toHaveBeenCalledWith("a1", "malware");
   });
 });
 

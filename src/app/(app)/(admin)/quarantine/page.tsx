@@ -2,44 +2,32 @@
 
 import { useDocumentTitle } from "@/hooks/use-document-title";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ShieldAlert, RefreshCw, AlertCircle, AlertTriangle, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { ShieldAlert, RefreshCw, AlertCircle } from "lucide-react";
 
 import {
   holdsApi,
   HOLD_KINDS,
   DEFAULT_HOLD_KINDS,
-  HOLD_SUMMARY_QUERY_KEY,
   QUARANTINE_HOLDS_QUERY_KEY,
   formatHoldRemaining,
   joinHoldKinds,
   quarantineHoldKey,
   type HoldKind,
-  type QuarantineHold,
 } from "@/lib/api/holds";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { toUserMessage } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 import { formatDate } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import { HoldsNav } from "@/components/common/holds-nav";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { HoldDecisionDialog, type HoldAction } from "./hold-decision-dialog";
 
 const KIND_BADGE_CLASS: Record<HoldKind, string> = {
   active:
@@ -48,8 +36,6 @@ const KIND_BADGE_CLASS: Record<HoldKind, string> = {
   rejected:
     "border-red-200 bg-red-100 text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-400",
 };
-
-type HoldAction = { hold: QuarantineHold; target: "release" | "reject" };
 
 function useNowTick(intervalMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());
@@ -63,11 +49,9 @@ function useNowTick(intervalMs = 15_000): number {
 export default function QuarantineHoldsPage() {
   useDocumentTitle("Quarantine");
   const { user } = useAuth();
-  const queryClient = useQueryClient();
 
   const [kinds, setKinds] = useState<HoldKind[]>([...DEFAULT_HOLD_KINDS]);
   const [action, setAction] = useState<HoldAction | null>(null);
-  const [reason, setReason] = useState("");
 
   const kindsKey = [...kinds].sort().join(",");
   const {
@@ -84,19 +68,9 @@ export default function QuarantineHoldsPage() {
     enabled: !!user?.is_admin && kinds.length > 0,
   });
 
-  const rows = useMemo(() => holdPage?.items ?? [], [holdPage]);
+  const rows = holdPage?.items ?? [];
   const now = useNowTick();
   const elapsed = Math.max(0, Math.floor((now - (dataUpdatedAt || now)) / 1000));
-
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: QUARANTINE_HOLDS_QUERY_KEY });
-    queryClient.invalidateQueries({ queryKey: HOLD_SUMMARY_QUERY_KEY });
-  };
-
-  const closeDialog = () => {
-    setAction(null);
-    setReason("");
-  };
 
   const toggleKind = (kind: HoldKind, checked: boolean) => {
     setKinds((current) =>
@@ -105,38 +79,6 @@ export default function QuarantineHoldsPage() {
         : current.filter((k) => k !== kind),
     );
   };
-
-  const releaseMutation = useMutation({
-    mutationFn: (hold: QuarantineHold) => {
-      if (!hold.artifactId) {
-        return Promise.reject(new Error("Proxy-cache holds have no artifact to release"));
-      }
-      return holdsApi.release(hold.artifactId);
-    },
-    onSuccess: (_result, hold) => {
-      invalidate();
-      closeDialog();
-      toast.success(`Released ${hold.name}${hold.version ? `@${hold.version}` : ""}`);
-    },
-    onError: mutationErrorToast("Could not release quarantine"),
-  });
-
-  const rejectMutation = useMutation({
-    mutationFn: ({ hold, why }: { hold: QuarantineHold; why: string }) => {
-      if (!hold.artifactId) {
-        return Promise.reject(new Error("Proxy-cache holds have no artifact to reject"));
-      }
-      return holdsApi.reject(hold.artifactId, why);
-    },
-    onSuccess: (_result, { hold }) => {
-      invalidate();
-      closeDialog();
-      toast.success(`Rejected ${hold.name}${hold.version ? `@${hold.version}` : ""}`);
-    },
-    onError: mutationErrorToast("Could not reject artifact"),
-  });
-
-  const mutationPending = releaseMutation.isPending || rejectMutation.isPending;
 
   if (!user?.is_admin) {
     return (
@@ -181,7 +123,7 @@ export default function QuarantineHoldsPage() {
           variant="outline"
           size="sm"
           className="ml-auto"
-          disabled={isFetching}
+          disabled={isFetching || kinds.length === 0}
           onClick={() => refetch()}
         >
           <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
@@ -238,76 +180,75 @@ export default function QuarantineHoldsPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {rows.map((hold) => (
-                <tr key={quarantineHoldKey(hold)}>
-                  <td className="px-3 py-2">
-                    <Badge variant="outline">{hold.source}</Badge>
-                  </td>
-                  <td className="px-3 py-2 font-medium">
-                    {hold.name}
-                    {hold.source === "proxy-cache" && hold.path && (
-                      <div className="mt-0.5 max-w-xs truncate font-mono text-xs text-muted-foreground" title={hold.path}>
-                        {hold.path}
+              {rows.map((hold) => {
+                const { artifactId } = hold;
+                return (
+                  <tr key={quarantineHoldKey(hold)}>
+                    <td className="px-3 py-2">
+                      <Badge variant="outline">{hold.source}</Badge>
+                    </td>
+                    <td className="px-3 py-2 font-medium">
+                      {hold.name}
+                      {hold.source === "proxy-cache" && hold.path && (
+                        <div className="mt-0.5 max-w-xs truncate font-mono text-xs text-muted-foreground" title={hold.path}>
+                          {hold.path}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">{hold.version ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      <Link
+                        href={`/repositories/${encodeURIComponent(hold.repositoryKey)}`}
+                        title={`Open ${hold.repositoryKey}`}
+                      >
+                        <Badge variant="outline">{hold.repositoryKey}</Badge>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge variant="outline" className={`capitalize ${KIND_BADGE_CLASS[hold.kind]}`}>
+                        {hold.kind}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">
+                      <div title={hold.quarantineUntil ?? undefined}>
+                        {formatHoldRemaining(hold, elapsed)}
                       </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-xs">{hold.version ?? "—"}</td>
-                  <td className="px-3 py-2">
-                    <Link
-                      href={`/repositories/${encodeURIComponent(hold.repositoryKey)}`}
-                      title={`Open ${hold.repositoryKey}`}
-                    >
-                      <Badge variant="outline">{hold.repositoryKey}</Badge>
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2">
-                    <Badge variant="outline" className={`capitalize ${KIND_BADGE_CLASS[hold.kind]}`}>
-                      {hold.kind}
-                    </Badge>
-                  </td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">
-                    <div title={hold.quarantineUntil ?? undefined}>
-                      {formatHoldRemaining(hold, elapsed)}
-                    </div>
-                    {hold.quarantineReason && (
-                      <div className="mt-0.5 max-w-xs italic">&ldquo;{hold.quarantineReason}&rdquo;</div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(hold.createdAt)}</td>
-                  <td className="px-3 py-2">
-                    {!hold.artifactId ? (
-                      <span className="text-xs text-muted-foreground">
-                        Listed only. Release it with POST /api/v1/quarantine/proxy-cache/{"{repo}"}/release; Reject is hosted-only.
-                      </span>
-                    ) : hold.kind === "rejected" ? (
-                      <span className="text-xs text-muted-foreground/60">Terminal</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setReason("");
-                            setAction({ hold, target: "release" });
-                          }}
-                        >
-                          Release
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setReason("");
-                            setAction({ hold, target: "reject" });
-                          }}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                      {hold.quarantineReason && (
+                        <div className="mt-0.5 max-w-xs italic">&ldquo;{hold.quarantineReason}&rdquo;</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(hold.createdAt)}</td>
+                    <td className="px-3 py-2">
+                      {hold.source === "proxy-cache" ? (
+                        <span className="text-xs text-muted-foreground">
+                          Listed only. Release it with POST /api/v1/quarantine/proxy-cache/{"{repo}"}/release; Reject is hosted-only.
+                        </span>
+                      ) : !artifactId || hold.source !== "hosted" ? (
+                        <span className="text-xs text-muted-foreground">Unavailable</span>
+                      ) : hold.kind === "rejected" ? (
+                        <span className="text-xs text-muted-foreground/60">Terminal</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAction({ hold, artifactId, target: "release" })}
+                          >
+                            Release
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAction({ hold, artifactId, target: "reject" })}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -315,67 +256,7 @@ export default function QuarantineHoldsPage() {
 
       <ListTruncationNotice shown={rows.length} total={holdPage?.total ?? 0} />
 
-      <Dialog open={action !== null} onOpenChange={(o) => { if (!o) closeDialog(); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {action?.target === "release" ? "Release " : "Reject "}
-              {action?.hold.name}
-              {action?.hold.version ? `@${action.hold.version}` : ""}
-            </DialogTitle>
-            <DialogDescription>
-              {action?.target === "release"
-                ? action.hold.kind === "expired"
-                  ? "This clears the expired quarantine label. Downloads already work because the window lapsed."
-                  : "This lifts the hold. Clients can download the package immediately."
-                : "Rejecting is permanent: the artifact stays blocked and cannot be released afterwards. The reason is stored on the artifact and recorded in the audit log."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {action?.target === "reject" && (
-            <Alert variant="destructive">
-              <AlertTriangle className="size-4" />
-              <AlertDescription>
-                Confirm you mean to permanently refuse {action.hold.name}
-                {action.hold.version ? `@${action.hold.version}` : ""}.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {action?.target === "reject" && (
-            <div className="space-y-1 py-2">
-              <Textarea
-                placeholder="Reason (optional)"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                aria-label="Rejection reason"
-              />
-              <p className="text-xs text-muted-foreground">
-                Recorded in the audit log with this decision.
-              </p>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="ghost" onClick={closeDialog}>Cancel</Button>
-            <Button
-              variant={action?.target === "reject" ? "destructive" : "default"}
-              disabled={mutationPending}
-              onClick={() => {
-                if (!action) return;
-                if (action.target === "release") {
-                  releaseMutation.mutate(action.hold);
-                } else {
-                  rejectMutation.mutate({ hold: action.hold, why: reason.trim() });
-                }
-              }}
-            >
-              {mutationPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              Confirm
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {action && <HoldDecisionDialog action={action} onClose={() => setAction(null)} />}
     </div>
   );
 }

@@ -39,8 +39,7 @@ export function HoldsNav() {
     >
       {TABS.map((tab) => {
         const active = pathname === tab.href;
-        const count =
-          summary && typeof tab.count(summary) === "number" ? tab.count(summary) : null;
+        const count = summary ? tab.count(summary) : null;
         return (
           <Link
             key={tab.href}
