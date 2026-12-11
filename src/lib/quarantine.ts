@@ -220,6 +220,10 @@ export function formatQuarantineExpiry(quarantineUntil: string | null | undefine
   })}`;
 }
 
+export function isOciManifestPath(path: string): boolean {
+  return /^v2\/.+\/manifests\/[^/]+$/.test(path);
+}
+
 /**
  * The digest to bind an admin action to (`expected_digest`, #1238): for an
  * OCI manifest row (`v2/<name>/manifests/<ref>`, the shape the backend binds
@@ -232,7 +236,7 @@ export function ociExpectedDigest(artifact: {
   checksum_sha256?: string | null;
 }): string | undefined {
   const path = artifact.path ?? '';
-  if (!/^v2\/.+\/manifests\/[^/]+$/.test(path)) return undefined;
+  if (!isOciManifestPath(path)) return undefined;
   const hex = artifact.checksum_sha256?.trim().toLowerCase() ?? '';
   return /^[0-9a-f]{64}$/.test(hex) ? `sha256:${hex}` : undefined;
 }
