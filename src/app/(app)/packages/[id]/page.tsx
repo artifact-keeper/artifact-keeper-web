@@ -299,8 +299,15 @@ function PackageDetailContent() {
         ) : null}
       </div>
 
-      {/* Tabs */}
-      <Tabs defaultValue="overview">
+      {/* Tabs, addressable as `?package_tab=` like the repository's Packages tab (#1262) */}
+      <Tabs
+        value={["versions", "files"].find((t) => t === searchParams.get("package_tab")) ?? "overview"}
+        onValueChange={(t) => {
+          const params = new URLSearchParams(searchParams.toString());
+          params.set("package_tab", t);
+          router.replace(`?${params.toString()}`, { scroll: false });
+        }}
+      >
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="versions">
