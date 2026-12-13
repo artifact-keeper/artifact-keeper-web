@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 test.describe('Replication Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -131,5 +131,79 @@ test.describe('Replication Page', () => {
       (e) => !e.includes('favicon') && !e.includes('net::') && !e.includes('Failed to load resource')
     );
     expect(criticalErrors).toEqual([]);
+  });
+});
+
+/**
+ * Peer failure signals (web #1289, backend artifact-keeper#6565). The E2E stack
+ * has no failing peer, so the peer list is stubbed at the network layer.
+ */
+const PEER = {
+  endpoint_url: 'https://peer.example.com',
+  status: 'online',
+  region: null,
+  cache_size_bytes: 0,
+  cache_used_bytes: 0,
+  cache_usage_percent: 0,
+  is_local: false,
+  last_heartbeat_at: null,
+  last_sync_at: null,
+  created_at: '2026-01-01T00:00:00Z',
+};
+
+async function stubPeers(page: Page, items: object[]) {
+  await page.route(/\/api\/v1\/peers(\?.*)?$/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items, total: items.length }),
+    }),
+  );
+}
+
+test.describe('Replication peer failure signals', () => {
+  test('a failing peer in backoff is marked and a healthy one is not', async ({ page }) => {
+    await stubPeers(page, [
+      {
+        ...PEER,
+        id: '00000000-0000-4000-8000-000000001289',
+        name: 'peer-failing',
+        consecutive_failures: 3,
+        backoff_until: new Date(Date.now() + 3_600_000).toISOString(),
+        transfer_failures_total: 12,
+      },
+      {
+        ...PEER,
+        id: '00000000-0000-4000-8000-000000001290',
+        name: 'peer-healthy',
+        consecutive_failures: 0,
+        backoff_until: null,
+        transfer_failures_total: 0,
+      },
+    ]);
+    await page.goto('/replication');
+
+    const failing = page.getByTestId('peer-card-00000000-0000-4000-8000-000000001289');
+    await expect(failing.getByTestId('peer-failures')).toHaveText('3 failures in a row', { timeout: 10000 });
+    await expect(failing.getByTestId('peer-backoff')).toContainText('Backing off until');
+    await expect(failing.getByTestId('peer-transfer-failures')).toContainText('12');
+
+    const healthy = page.getByTestId('peer-card-00000000-0000-4000-8000-000000001290');
+    await expect(healthy.getByTestId('peer-transfer-failures')).toContainText('0');
+    await expect(healthy.getByTestId('peer-failures')).toHaveCount(0);
+    await expect(healthy.getByTestId('peer-backoff')).toHaveCount(0);
+  });
+
+  test('a backend without the fields shows the cards as before', async ({ page }) => {
+    await stubPeers(page, [
+      { ...PEER, id: '00000000-0000-4000-8000-000000001291', name: 'peer-old' },
+    ]);
+    await page.goto('/replication');
+
+    const card = page.getByTestId('peer-card-00000000-0000-4000-8000-000000001291');
+    await expect(card.getByText('Heartbeat')).toBeVisible({ timeout: 10000 });
+    await expect(card.getByTestId('peer-failures')).toHaveCount(0);
+    await expect(card.getByTestId('peer-backoff')).toHaveCount(0);
+    await expect(card.getByTestId('peer-transfer-failures')).toHaveCount(0);
   });
 });

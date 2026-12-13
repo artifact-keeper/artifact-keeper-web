@@ -50,6 +50,13 @@ export interface PeerInstance {
   last_heartbeat_at: string | null;
   last_sync_at: string | null;
   created_at: string;
+  /**
+   * Failure signals from backend 1.13.0 (artifact-keeper#6565). Absent on
+   * older backends, which the SDK still describes, so `undefined` means unknown.
+   */
+  consecutive_failures?: number;
+  backoff_until?: string | null;
+  transfer_failures_total?: number;
 }
 
 export type ReplicationMode = 'push' | 'pull' | 'mirror' | 'none';
@@ -103,7 +110,17 @@ export interface AssignedSubscription {
 // SDK ⇄ local adapters. Status fields use narrowEnum; nullable fields
 // normalize undefined → null to match the local type.
 
+function optionalCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function optionalTimestamp(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === 'string' ? value : undefined;
+}
+
 function adaptPeerInstance(sdk: SdkPeerInstanceResponse): PeerInstance {
+  const raw = sdk as SdkPeerInstanceResponse & Record<string, unknown>;
   return {
     id: sdk.id,
     name: sdk.name,
@@ -121,6 +138,9 @@ function adaptPeerInstance(sdk: SdkPeerInstanceResponse): PeerInstance {
     last_heartbeat_at: sdk.last_heartbeat_at ?? null,
     last_sync_at: sdk.last_sync_at ?? null,
     created_at: sdk.created_at,
+    consecutive_failures: optionalCount(raw.consecutive_failures),
+    backoff_until: optionalTimestamp(raw.backoff_until),
+    transfer_failures_total: optionalCount(raw.transfer_failures_total),
   };
 }
 
