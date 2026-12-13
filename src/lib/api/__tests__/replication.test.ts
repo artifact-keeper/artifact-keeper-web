@@ -128,6 +128,63 @@ describe("peersApi", () => {
     expect(out.items[0].last_sync_at).toBeNull();
   });
 
+  it("list reads the peer failure signals from backend 1.13.0 (#1289)", async () => {
+    mockListPeers.mockResolvedValue({
+      data: {
+        items: [
+          {
+            ...SDK_PEER,
+            consecutive_failures: 3,
+            backoff_until: "2026-12-13T12:05:00Z",
+            transfer_failures_total: 11,
+          },
+          {
+            ...SDK_PEER,
+            id: "p2",
+            consecutive_failures: 0,
+            backoff_until: null,
+            transfer_failures_total: 0,
+          },
+        ],
+        total: 2,
+      },
+      error: undefined,
+    });
+    const { peersApi } = await import("../replication");
+    const [failing, healthy] = (await peersApi.list()).items;
+    expect(failing.consecutive_failures).toBe(3);
+    expect(failing.backoff_until).toBe("2026-12-13T12:05:00Z");
+    expect(failing.transfer_failures_total).toBe(11);
+    expect(healthy.consecutive_failures).toBe(0);
+    expect(healthy.backoff_until).toBeNull();
+    expect(healthy.transfer_failures_total).toBe(0);
+  });
+
+  it("list leaves the failure signals unknown when the backend omits or garbles them (#1289)", async () => {
+    mockListPeers.mockResolvedValue({
+      data: {
+        items: [
+          SDK_PEER,
+          {
+            ...SDK_PEER,
+            id: "p2",
+            consecutive_failures: "3",
+            backoff_until: 5,
+            transfer_failures_total: null,
+          },
+        ],
+        total: 2,
+      },
+      error: undefined,
+    });
+    const { peersApi } = await import("../replication");
+    for (const peer of (await peersApi.list()).items) {
+      expect(peer.consecutive_failures).toBeUndefined();
+      expect(peer.backoff_until).toBeUndefined();
+      expect(peer.transfer_failures_total).toBeUndefined();
+    }
+  });
+
   it("list narrows unknown peer status to fallback (#359)", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockListPeers.mockResolvedValue({
