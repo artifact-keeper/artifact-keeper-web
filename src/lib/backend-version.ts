@@ -104,3 +104,11 @@ export const BUILD_DELETE_MIN = "1.13.0";
  * `end_session_url` in the logout response. Earlier backends ignore both.
  */
 export const OIDC_RP_LOGOUT_MIN = "1.13.0";
+
+/**
+ * Backend release whose build list takes `branch`, `agent`,
+ * `created_after` and `created_before` (artifact-keeper#6123). Earlier
+ * backends drop them and return every build, so the Builds page hides those
+ * filters.
+ */
+export const BUILD_FILTERS_MIN = "1.13.0";
