@@ -211,12 +211,20 @@ vi.mock("@/components/common/page-header", () => ({
 }));
 
 vi.mock("@/components/common/data-table", () => ({
-  DataTable: ({ data, columns, loading, emptyMessage, rowKey }: any) => {
+  DataTable: ({ data, columns, loading, emptyMessage, rowKey, onSortChange }: any) => {
     if (loading) return <div data-testid="data-table-loading">Loading...</div>;
     if (!data || data.length === 0)
       return <div data-testid="data-table-empty">{emptyMessage}</div>;
     return (
       <table data-testid="data-table">
+        {onSortChange && (
+          <caption>
+            <button
+              data-testid="sort-members-desc"
+              onClick={() => onSortChange({ column: "member_count", dir: "desc" })}
+            />
+          </caption>
+        )}
         <tbody>
           {data.map((row: any, i: number) => (
             <tr key={rowKey ? rowKey(row) : i}>
@@ -382,6 +390,27 @@ describe("GroupsPage", () => {
   afterEach(() => cleanup());
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("asks the server to sort the groups (#5844)", async () => {
+    setupMocks();
+    render(<GroupsPage />);
+
+    fireEvent.click(screen.getByTestId("sort-members-desc"));
+
+    const groupsQuery = capturedQueryConfigs
+      .filter((c) => c.queryKey[0] === "admin-groups")
+      .at(-1);
+    expect(groupsQuery.queryKey).toEqual([
+      "admin-groups",
+      { column: "member_count", dir: "desc" },
+    ]);
+    await groupsQuery.queryFn();
+    expect(mockGroupsList).toHaveBeenLastCalledWith({
+      per_page: 1000,
+      sort_by: "member_count",
+      sort_order: "desc",
+    });
   });
 
   it("renders the groups table for admins", () => {
