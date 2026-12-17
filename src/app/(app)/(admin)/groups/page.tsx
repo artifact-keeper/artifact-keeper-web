@@ -50,7 +50,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 
 import { PageHeader } from "@/components/common/page-header";
-import { DataTable, type DataTableColumn } from "@/components/common/data-table";
+import {
+  DataTable,
+  type DataTableColumn,
+  type ServerSort,
+} from "@/components/common/data-table";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
@@ -87,10 +91,19 @@ export default function GroupsPage() {
   const [addUserSearch, setAddUserSearch] = useState("");
   const [addUserId, setAddUserId] = useState<string>("");
 
+  // The list is capped (see the truncation notice), so a sort is done by the
+  // server over every group, not over the rows that came back (#5844)
+  const [sort, setSort] = useState<ServerSort>({ column: null, dir: "asc" });
+
   // -- queries --
   const { data: groupsData, isLoading } = useQuery({
-    queryKey: ["admin-groups"],
-    queryFn: () => groupsApi.list({ per_page: 1000 }),
+    queryKey: ["admin-groups", sort],
+    queryFn: () =>
+      groupsApi.list({
+        per_page: 1000,
+        sort_by: sort.column ?? undefined,
+        sort_order: sort.column ? sort.dir : undefined,
+      }),
     enabled: !!currentUser?.is_admin,
   });
 
@@ -371,6 +384,8 @@ export default function GroupsPage() {
         <DataTable
           columns={columns}
           data={groups}
+          sort={sort}
+          onSortChange={setSort}
           loading={isLoading}
           emptyMessage="No groups found."
           rowKey={(g) => g.id}

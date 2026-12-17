@@ -52,7 +52,11 @@ import {
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
 import { PageHeader } from "@/components/common/page-header";
-import { DataTable, type DataTableColumn } from "@/components/common/data-table";
+import {
+  DataTable,
+  type DataTableColumn,
+  type ServerSort,
+} from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AuthSourceBadge, getAuthProviderLabel } from "@/components/common/auth-source-badge";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
@@ -101,6 +105,14 @@ const EMPTY_CREATE: CreateUserForm = {
 
 // -- page --
 
+/** Table column to `sort_by` on `GET /api/v1/users` (#5844) */
+const USER_SORT_KEYS: Record<string, string> = {
+  username: "username",
+  email: "email",
+  display_name: "display_name",
+  auth_source: "auth_provider",
+};
+
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -129,6 +141,7 @@ export default function UsersPage() {
   // server-side pagination (#564)
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [sort, setSort] = useState<ServerSort>({ column: null, dir: "asc" });
 
   // -- queries --
   // People only (#825). Service accounts are rows in the `users` table, so an
@@ -140,9 +153,15 @@ export default function UsersPage() {
   // from a page in the browser would leave `total` counting rows the page no
   // longer shows.
   const { data: usersData, isLoading } = useQuery({
-    queryKey: ["admin-users", page, pageSize],
+    queryKey: ["admin-users", page, pageSize, sort],
     queryFn: () =>
-      adminApi.listUsersPage({ page, perPage: pageSize, isServiceAccount: false }),
+      adminApi.listUsersPage({
+        page,
+        perPage: pageSize,
+        isServiceAccount: false,
+        sortBy: sort.column ? USER_SORT_KEYS[sort.column] : undefined,
+        sortOrder: sort.column ? sort.dir : undefined,
+      }),
     enabled: !!currentUser?.is_admin,
   });
 
@@ -529,6 +548,11 @@ export default function UsersPage() {
             setPage(1);
           }}
           pageSizeOptions={[20, 50, 100]}
+          sort={sort}
+          onSortChange={(next) => {
+            setSort(next);
+            setPage(1);
+          }}
           loading={isLoading}
           emptyMessage="No users found."
           rowKey={(u) => u.id}

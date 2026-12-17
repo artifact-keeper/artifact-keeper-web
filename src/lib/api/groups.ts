@@ -13,6 +13,7 @@ import type {
   GroupDetailResponse,
   GroupListResponse,
   CreatedGroupRow,
+  ListGroupsData,
 } from '@artifact-keeper/sdk';
 import type { PaginatedResponse } from '@/types';
 import { assertData } from '@/lib/api/fetch';
@@ -26,6 +27,9 @@ export interface ListGroupsParams {
   page?: number;
   per_page?: number;
   search?: string;
+  /** Server-side sort (#5844): name, member_count or created_at */
+  sort_by?: string;
+  sort_order?: "asc" | "desc";
 }
 
 // external_source ("oidc"|"saml"|"ldap"; null/absent=local) drives is_external.
@@ -78,7 +82,8 @@ function adaptGroupList(sdk: GroupListResponse): PaginatedResponse<Group> {
 
 export const groupsApi = {
   list: async (params: ListGroupsParams = {}): Promise<PaginatedResponse<Group>> => {
-    const data = await unwrap(listGroups({ query: params }));
+    // sort_by/sort_order are not in the generated SDK yet (#5844)
+    const data = await unwrap(listGroups({ query: params as ListGroupsData['query'] }));
     return adaptGroupList(assertData(data, 'groupsApi.list'));
   },
 

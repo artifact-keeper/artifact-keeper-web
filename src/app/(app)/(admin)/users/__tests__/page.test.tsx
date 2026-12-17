@@ -245,12 +245,25 @@ vi.mock("@/components/common/data-table", () => ({
     pageSize,
     onPageChange,
     onPageSizeChange,
+    onSortChange,
   }: any) => {
     if (loading) return <div data-testid="data-table-loading">Loading...</div>;
+    const sortButton = onSortChange ? (
+      <button
+        data-testid="sort-email-desc"
+        onClick={() => onSortChange({ column: "email", dir: "desc" })}
+      />
+    ) : null;
     if (!data || data.length === 0)
-      return <div data-testid="data-table-empty">{emptyMessage}</div>;
+      return (
+        <div data-testid="data-table-empty">
+          {emptyMessage}
+          {sortButton}
+        </div>
+      );
     return (
       <div>
+        {sortButton}
         <table data-testid="data-table">
           <thead>
             <tr>
@@ -1328,7 +1341,38 @@ describe("UsersPage", () => {
       const usersQuery = capturedQueryConfigs.find(
         (c) => c.queryKey[0] === "admin-users"
       );
-      expect(usersQuery.queryKey).toEqual(["admin-users", 1, 20]);
+      expect(usersQuery.queryKey).toEqual([
+        "admin-users",
+        1,
+        20,
+        { column: null, dir: "asc" },
+      ]);
+    });
+
+    it("asks the server to sort, from page 1 (#5844)", async () => {
+      mockAdminListUsersPage.mockResolvedValue({ items: [], total: 0 });
+      setupMocks();
+      render(<UsersPage />);
+
+      fireEvent.click(screen.getByTestId("sort-email-desc"));
+
+      const usersQuery = capturedQueryConfigs
+        .filter((c) => c.queryKey[0] === "admin-users")
+        .at(-1);
+      expect(usersQuery.queryKey).toEqual([
+        "admin-users",
+        1,
+        20,
+        { column: "email", dir: "desc" },
+      ]);
+      await usersQuery.queryFn();
+      expect(mockAdminListUsersPage).toHaveBeenLastCalledWith({
+        page: 1,
+        perPage: 20,
+        isServiceAccount: false,
+        sortBy: "email",
+        sortOrder: "desc",
+      });
     });
 
     it("queryFn calls adminApi.listUsersPage with the current page", async () => {
@@ -1400,7 +1444,12 @@ describe("UsersPage", () => {
         (c) => c.queryKey[0] === "admin-users" && c.queryKey[1] === 2
       );
       expect(pageTwoQuery).toBeDefined();
-      expect(pageTwoQuery.queryKey).toEqual(["admin-users", 2, 20]);
+      expect(pageTwoQuery.queryKey).toEqual([
+        "admin-users",
+        2,
+        20,
+        { column: null, dir: "asc" },
+      ]);
       await pageTwoQuery.queryFn();
       expect(mockAdminListUsersPage).toHaveBeenCalledWith({
         page: 2,
