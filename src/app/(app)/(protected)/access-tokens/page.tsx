@@ -3,12 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Key,
-  Shield,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { Key, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { profileApi } from "@/lib/api/profile";
@@ -16,11 +11,8 @@ import { adminApi } from "@/lib/api/admin";
 import { apiErrorMessage } from "@/lib/api/fetch";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import type {
-  ApiKey,
   AccessToken,
-  CreateApiKeyRequest,
   CreateAccessTokenRequest,
-  CreateApiKeyResponse,
   CreateAccessTokenResponse,
 } from "@/lib/api/profile";
 import type { RepoSelector } from "@/lib/api/service-accounts";
@@ -33,12 +25,6 @@ import { SCOPES } from "@/lib/constants/token";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -55,6 +41,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { EmptyState } from "@/components/common/empty-state";
 import { TokenCreatedAlert } from "@/components/common/token-created-alert";
 import { TokenCreateForm } from "@/components/common/token-create-form";
+import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { selectorHasFilters } from "@/components/common/repo-selector-form";
 
 /**
@@ -73,18 +60,6 @@ function DateCell({ value }: { value?: string | null }) {
     <span className="text-sm text-muted-foreground">
       {new Date(value).toLocaleDateString()}
     </span>
-  );
-}
-
-function ScopeBadges({ scopes }: { scopes?: string[] }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {(scopes ?? []).map((s) => (
-        <Badge key={s} variant="secondary" className="text-xs">
-          {s}
-        </Badge>
-      ))}
-    </div>
   );
 }
 
@@ -124,6 +99,13 @@ function PersonalTokenScopeNote({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
+/**
+ * The repository restriction of a personal token, drawn like the Service
+ * Accounts list draws one. Backend 1.12.x and 1.13.0 do not return it on the
+ * list endpoint (artifact-keeper#6943), so an absent restriction there says
+ * nothing: printing "All repos" for it was false for every restricted token
+ * (web #1278).
+ */
 export function renderRepoAccess(token: AccessToken) {
   if (token.repo_selector) {
     const parts: string[] = [];
@@ -150,11 +132,27 @@ export function renderRepoAccess(token: AccessToken) {
       </Badge>
     );
   }
+  if (token.repo_access_reported) {
+    return <span className="text-xs text-muted-foreground">All repos</span>;
+  }
   return (
-    <span className="text-xs text-muted-foreground">All repos</span>
+    <span
+      className="text-xs text-muted-foreground"
+      data-testid="repo-access-not-reported"
+    >
+      Not reported by this server version
+    </span>
   );
 }
 
+const DEFAULT_SCOPES = ["read:artifacts"];
+
+/**
+ * Personal tokens are one kind in the backend: what used to be two tabs, "API
+ * Keys" and "Access Tokens", listed the same `GET /api/v1/users/{id}/tokens`
+ * and minted through the same `POST /api/v1/auth/tokens`, so every token
+ * showed on both (web #1278). One list, one create flow.
+ */
 export default function AccessTokensPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -162,33 +160,24 @@ export default function AccessTokensPage() {
     (s) => s.value !== "admin" || user?.is_admin
   );
 
-  // API Key state
-  const [createKeyOpen, setCreateKeyOpen] = useState(false);
-  const [keyName, setKeyName] = useState("");
-  const [keyExpiry, setKeyExpiry] = useState("90");
-  const [keyScopes, setKeyScopes] = useState<string[]>(["read:artifacts"]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [tokenName, setTokenName] = useState("");
+  const [tokenExpiry, setTokenExpiry] = useState("90");
+  const [tokenScopes, setTokenScopes] = useState<string[]>(DEFAULT_SCOPES);
+  const [tokenRepoSelector, setTokenRepoSelector] = useState<RepoSelector>({});
   // The whole create response, not just the secret: the reveal also reports
   // the expiry the server stamped and whether the instance policy set it
   // (backend artifact-keeper#3460, #854).
-  const [newlyCreatedKey, setNewlyCreatedKey] =
-    useState<CreateApiKeyResponse | null>(null);
-  const [revokeKeyId, setRevokeKeyId] = useState<string | null>(null);
-
-  // Access Token state
-  const [createTokenOpen, setCreateTokenOpen] = useState(false);
-  const [tokenName, setTokenName] = useState("");
-  const [tokenExpiry, setTokenExpiry] = useState("90");
-  const [tokenScopes, setTokenScopes] = useState<string[]>(["read:artifacts"]);
-  const [tokenRepoSelector, setTokenRepoSelector] = useState<RepoSelector>({});
   const [newlyCreatedToken, setNewlyCreatedToken] =
     useState<CreateAccessTokenResponse | null>(null);
   const [revokeTokenId, setRevokeTokenId] = useState<string | null>(null);
 
-  // Queries
-  const { data: apiKeys = [], isLoading: keysLoading } = useQuery({
-    queryKey: ["profile", "api-keys"],
-    queryFn: () => profileApi.listApiKeys(),
-  });
+  const resetForm = () => {
+    setTokenName("");
+    setTokenScopes(DEFAULT_SCOPES);
+    setTokenExpiry("90");
+    setTokenRepoSelector({});
+  };
 
   const { data: accessTokens = [], isLoading: tokensLoading } = useQuery({
     queryKey: ["profile", "access-tokens"],
@@ -208,30 +197,6 @@ export default function AccessTokensPage() {
     PERSONAL_TOKEN_REPO_SELECTOR_MIN
   );
 
-  // Mutations
-  const createKeyMutation = useMutation({
-    mutationFn: (data: CreateApiKeyRequest) => profileApi.createApiKey(data),
-    onSuccess: (result: CreateApiKeyResponse) => {
-      queryClient.invalidateQueries({ queryKey: ["profile", "api-keys"] });
-      setNewlyCreatedKey(result);
-      setKeyName("");
-      setKeyScopes(["read:artifacts"]);
-      setKeyExpiry("90");
-      toast.success("API key created");
-    },
-    onError: (err: unknown) => toast.error(mintErrorMessage(err, "Failed to create API key")),
-  });
-
-  const revokeKeyMutation = useMutation({
-    mutationFn: (id: string) => profileApi.deleteApiKey(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["profile", "api-keys"] });
-      setRevokeKeyId(null);
-      toast.success("API key revoked");
-    },
-    onError: mutationErrorToast("Failed to revoke API key"),
-  });
-
   const createTokenMutation = useMutation({
     mutationFn: (data: CreateAccessTokenRequest) =>
       profileApi.createAccessToken(data),
@@ -240,12 +205,12 @@ export default function AccessTokensPage() {
         queryKey: ["profile", "access-tokens"],
       });
       setNewlyCreatedToken(result);
-      setTokenName("");
-      setTokenScopes(["read:artifacts"]);
-      setTokenExpiry("90");
-      setTokenRepoSelector({});
+      resetForm();
       toast.success("Access token created");
     },
+    // Backend 1.13.0 refuses an empty scope list with 400 "A token needs at
+    // least one scope"; the form blocks that, and this shows the words if a
+    // refusal comes back anyway (web #1279).
     onError: (err: unknown) =>
       toast.error(mintErrorMessage(err, "Failed to create access token")),
   });
@@ -262,48 +227,6 @@ export default function AccessTokensPage() {
     onError: mutationErrorToast("Failed to revoke access token"),
   });
 
-  // Column definitions
-  const keyColumns: DataTableColumn<ApiKey>[] = [
-    {
-      id: "name",
-      header: "Name",
-      accessor: (k) => k.name,
-      sortable: true,
-      cell: (k) => (
-        <div className="flex items-center gap-2">
-          <Key className="size-3.5 text-muted-foreground" />
-          <span className="font-medium text-sm">{k.name}</span>
-        </div>
-      ),
-    },
-    { id: "prefix", header: "Key Prefix", cell: (k) => <TokenPrefix prefix={k.key_prefix} /> },
-    { id: "scopes", header: "Scopes", cell: (k) => <ScopeBadges scopes={k.scopes} /> },
-    { id: "expires", header: "Expires", accessor: (k) => k.expires_at ?? "", cell: (k) => <DateCell value={k.expires_at} /> },
-    { id: "last_used", header: "Last Used", accessor: (k) => k.last_used_at ?? "", cell: (k) => <DateCell value={k.last_used_at} /> },
-    { id: "created", header: "Created", accessor: (k) => k.created_at, sortable: true, cell: (k) => <DateCell value={k.created_at} /> },
-    {
-      id: "actions",
-      header: "",
-      cell: (k) => (
-        <div className="flex justify-end">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setRevokeKeyId(k.id)}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Revoke</TooltipContent>
-          </Tooltip>
-        </div>
-      ),
-    },
-  ];
-
   const tokenColumns: DataTableColumn<AccessToken>[] = [
     {
       id: "name",
@@ -312,13 +235,13 @@ export default function AccessTokensPage() {
       sortable: true,
       cell: (t) => (
         <div className="flex items-center gap-2">
-          <Shield className="size-3.5 text-muted-foreground" />
+          <Key className="size-3.5 text-muted-foreground" />
           <span className="font-medium text-sm">{t.name}</span>
         </div>
       ),
     },
     { id: "prefix", header: "Token Prefix", cell: (t) => <TokenPrefix prefix={t.token_prefix} /> },
-    { id: "scopes", header: "Scopes", cell: (t) => <ScopeBadges scopes={t.scopes} /> },
+    { id: "scopes", header: "Scopes", cell: (t) => <TokenScopeBadges scopes={t.scopes} /> },
     { id: "repo_access", header: "Repo Access", cell: renderRepoAccess },
     { id: "expires", header: "Expires", accessor: (t) => t.expires_at ?? "", cell: (t) => <DateCell value={t.expires_at} /> },
     { id: "last_used", header: "Last Used", accessor: (t) => t.last_used_at ?? "", cell: (t) => <DateCell value={t.last_used_at} /> },
@@ -350,153 +273,43 @@ export default function AccessTokensPage() {
     <div className="space-y-6">
       <PageHeader
         title="Access Tokens"
-        description="Manage API keys and personal access tokens for programmatic access to the registry."
+        description="Personal tokens for the API, CLI and CI/CD. API keys and access tokens are the same kind of token."
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="size-4" />
+            Create Token
+          </Button>
+        }
       />
 
-      <Tabs defaultValue="api-keys">
-        <TabsList>
-          <TabsTrigger value="api-keys">
-            <Key className="size-4" />
-            API Keys
-          </TabsTrigger>
-          <TabsTrigger value="access-tokens">
-            <Shield className="size-4" />
-            Access Tokens
-          </TabsTrigger>
-        </TabsList>
+      <p className="text-sm text-muted-foreground" data-testid="access-tokens-summary">
+        {personalRepoSelector
+          ? "A token can do only what your account can. It can be limited to specific repositories."
+          : "A token can do only what your account can, in every repository your account can reach."}
+      </p>
 
-        {/* API Keys Tab */}
-        <TabsContent value="api-keys" className="mt-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold">API Keys</h2>
-              <p className="text-sm text-muted-foreground">
-                Use API keys for programmatic access to the registry API.
-              </p>
-            </div>
-            <Button onClick={() => setCreateKeyOpen(true)}>
-              <Plus className="size-4" />
-              Create API Key
-            </Button>
-          </div>
+      {accessTokens.length === 0 && !tokensLoading ? (
+        <EmptyState
+          icon={Key}
+          title="No access tokens"
+          description="Create a personal token for API, CLI or CI/CD access."
+        />
+      ) : (
+        <DataTable
+          columns={tokenColumns}
+          data={accessTokens}
+          loading={tokensLoading}
+          rowKey={(t) => t.id}
+          emptyMessage="No access tokens found."
+        />
+      )}
 
-          {apiKeys.length === 0 && !keysLoading ? (
-            <EmptyState
-              icon={Key}
-              title="No API keys"
-              description="Create an API key for programmatic access to the registry."
-            />
-          ) : (
-            <DataTable
-              columns={keyColumns}
-              data={apiKeys}
-              loading={keysLoading}
-              rowKey={(k) => k.id}
-              emptyMessage="No API keys found."
-            />
-          )}
-        </TabsContent>
-
-        {/* Access Tokens Tab */}
-        <TabsContent value="access-tokens" className="mt-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold">Access Tokens</h2>
-              <p className="text-sm text-muted-foreground">
-                Personal access tokens for CLI and CI/CD authentication.{" "}
-                {personalRepoSelector
-                  ? "Tokens can be limited to specific repositories."
-                  : "A personal token can reach every repository your account can."}
-              </p>
-            </div>
-            <Button onClick={() => setCreateTokenOpen(true)}>
-              <Plus className="size-4" />
-              Create Token
-            </Button>
-          </div>
-
-          {accessTokens.length === 0 && !tokensLoading ? (
-            <EmptyState
-              icon={Shield}
-              title="No access tokens"
-              description="Create a personal access token for CLI or CI/CD authentication."
-            />
-          ) : (
-            <DataTable
-              columns={tokenColumns}
-              data={accessTokens}
-              loading={tokensLoading}
-              rowKey={(t) => t.id}
-              emptyMessage="No access tokens found."
-            />
-          )}
-        </TabsContent>
-      </Tabs>
-
-      {/* Create API Key Dialog */}
       <Dialog
-        open={createKeyOpen}
+        open={createOpen}
         onOpenChange={(o) => {
-          setCreateKeyOpen(o);
+          setCreateOpen(o);
           if (!o) {
-            setKeyName("");
-            setKeyScopes(["read:artifacts"]);
-            setKeyExpiry("90");
-            setNewlyCreatedKey(null);
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          {newlyCreatedKey ? (
-            <TokenCreatedAlert
-              title="API Key Created"
-              description="Copy your API key now. You will not be able to see it again."
-              token={newlyCreatedKey.token}
-              expiresAt={newlyCreatedKey.expires_at}
-              policyApplied={newlyCreatedKey.policy_applied}
-              onDone={() => {
-                setCreateKeyOpen(false);
-                setNewlyCreatedKey(null);
-              }}
-            />
-          ) : (
-            <TokenCreateForm
-              title="Create API Key"
-              description="Generate a new API key for programmatic access."
-              name={keyName}
-              onNameChange={setKeyName}
-              namePlaceholder="e.g., CI/CD Pipeline"
-              expiry={keyExpiry}
-              onExpiryChange={setKeyExpiry}
-              scopes={keyScopes}
-              onScopesChange={setKeyScopes}
-              availableScopes={availableScopes}
-              isPending={createKeyMutation.isPending}
-              onSubmit={() =>
-                createKeyMutation.mutate({
-                  name: keyName,
-                  expires_in_days:
-                    keyExpiry === "0" ? undefined : Number(keyExpiry),
-                  scopes: keyScopes,
-                })
-              }
-              onCancel={() => setCreateKeyOpen(false)}
-              submitLabel="Create Key"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Create Access Token Dialog */}
-      <Dialog
-        open={createTokenOpen}
-        onOpenChange={(o) => {
-          setCreateTokenOpen(o);
-          if (!o) {
-            setTokenName("");
-            setTokenScopes(["read:artifacts"]);
-            setTokenExpiry("90");
-            setTokenRepoSelector({});
+            resetForm();
             setNewlyCreatedToken(null);
           }
         }}
@@ -510,17 +323,17 @@ export default function AccessTokensPage() {
               expiresAt={newlyCreatedToken.expires_at}
               policyApplied={newlyCreatedToken.policy_applied}
               onDone={() => {
-                setCreateTokenOpen(false);
+                setCreateOpen(false);
                 setNewlyCreatedToken(null);
               }}
             />
           ) : (
             <TokenCreateForm
               title="Create Access Token"
-              description="Generate a personal access token for CLI or CI/CD authentication."
+              description="Generate a personal token for API, CLI or CI/CD access."
               name={tokenName}
               onNameChange={setTokenName}
-              namePlaceholder="e.g., Local Development"
+              namePlaceholder="e.g., CI/CD Pipeline"
               expiry={tokenExpiry}
               onExpiryChange={setTokenExpiry}
               scopes={tokenScopes}
@@ -541,7 +354,7 @@ export default function AccessTokensPage() {
                     : {}),
                 })
               }
-              onCancel={() => setCreateTokenOpen(false)}
+              onCancel={() => setCreateOpen(false)}
               submitLabel="Create Token"
               showRepoSelector={personalRepoSelector}
               repoSelector={tokenRepoSelector}
@@ -556,30 +369,13 @@ export default function AccessTokensPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Revoke API Key Confirm */}
-      <ConfirmDialog
-        open={!!revokeKeyId}
-        onOpenChange={(o) => {
-          if (!o) setRevokeKeyId(null);
-        }}
-        title="Revoke API Key"
-        description="This will permanently invalidate this API key. Any applications using it will lose access immediately."
-        confirmText="Revoke Key"
-        danger
-        loading={revokeKeyMutation.isPending}
-        onConfirm={() => {
-          if (revokeKeyId) revokeKeyMutation.mutate(revokeKeyId);
-        }}
-      />
-
-      {/* Revoke Access Token Confirm */}
       <ConfirmDialog
         open={!!revokeTokenId}
         onOpenChange={(o) => {
           if (!o) setRevokeTokenId(null);
         }}
         title="Revoke Access Token"
-        description="This will permanently invalidate this access token. Any sessions using it will be terminated."
+        description="This will permanently invalidate this token. Anything using it will lose access immediately."
         confirmText="Revoke Token"
         danger
         loading={revokeTokenMutation.isPending}

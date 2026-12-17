@@ -1,9 +1,7 @@
 // Quality gate and health score types
 
-export interface QualityGate {
-  id: string;
-  repository_id?: string | null;
-  name: string;
+/** Description and score/issue limits shared by a gate and its create/update requests. */
+interface QualityGateLimits {
   description?: string | null;
   min_health_score?: number | null;
   min_security_score?: number | null;
@@ -12,6 +10,12 @@ export interface QualityGate {
   max_critical_issues?: number | null;
   max_high_issues?: number | null;
   max_medium_issues?: number | null;
+}
+
+export interface QualityGate extends QualityGateLimits {
+  id: string;
+  repository_id?: string | null;
+  name: string;
   required_checks: string[];
   enforce_on_promotion: boolean;
   enforce_on_download: boolean;
@@ -21,44 +25,30 @@ export interface QualityGate {
   updated_at: string;
 }
 
-export interface CreateQualityGateRequest {
+export interface CreateQualityGateRequest extends QualityGateLimits {
   repository_id?: string | null;
   name: string;
-  description?: string | null;
-  min_health_score?: number | null;
-  min_security_score?: number | null;
-  min_quality_score?: number | null;
-  min_metadata_score?: number | null;
-  max_critical_issues?: number | null;
-  max_high_issues?: number | null;
-  max_medium_issues?: number | null;
   required_checks?: string[];
   enforce_on_promotion?: boolean;
   enforce_on_download?: boolean;
   action?: string;
 }
 
-export interface UpdateQualityGateRequest {
+export interface UpdateQualityGateRequest
+  extends Omit<CreateQualityGateRequest, "repository_id" | "name"> {
   name?: string;
-  description?: string | null;
-  min_health_score?: number | null;
-  min_security_score?: number | null;
-  min_quality_score?: number | null;
-  min_metadata_score?: number | null;
-  max_critical_issues?: number | null;
-  max_high_issues?: number | null;
-  max_medium_issues?: number | null;
-  required_checks?: string[];
-  enforce_on_promotion?: boolean;
-  enforce_on_download?: boolean;
-  action?: string;
   is_enabled?: boolean;
 }
 
 export interface ArtifactHealth {
   artifact_id: string;
-  health_score: number;
-  health_grade: string;
+  /**
+   * `null` when the artifact is unrated: no security, license, quality or
+   * metadata score exists for it (backend 1.13.0, artifact-keeper#5656).
+   * Never `null` on a 1.12.x backend, which scored such an artifact 100 / A.
+   */
+  health_score: number | null;
+  health_grade: string | null;
   security_score?: number | null;
   license_score?: number | null;
   quality_score?: number | null;

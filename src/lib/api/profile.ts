@@ -65,6 +65,12 @@ export interface AccessToken {
   scopes?: string[];
   repo_selector?: RepoSelector;
   repository_ids?: string[];
+  /**
+   * Whether the server's list response carried a repository restriction
+   * field at all. False on backends before artifact-keeper#6943, where an
+   * absent restriction means "not reported", not "all repositories".
+   */
+  repo_access_reported?: boolean;
 }
 
 /**
@@ -120,10 +126,20 @@ function adaptApiKey(sdk: ApiTokenResponse): ApiKey {
   };
 }
 
-// SDK ApiTokenResponse doesn't expose repo_selector / repository_ids so the
-// caller-visible AccessToken just carries forward the same data we have for
-// API keys, with token_prefix mapped 1:1.
+/**
+ * Backend 1.12.x and 1.13.0 do not return a personal token's repository
+ * restriction on the list endpoints, though they store and enforce it
+ * (web #1278); artifact-keeper#6943 adds `repo_selector`. So the restriction
+ * is read off the raw item when the server sends it, and
+ * `repo_access_reported` says whether it did: without it nothing is known,
+ * and the list must not claim the token reaches every repository.
+ */
 function adaptAccessToken(sdk: ApiTokenResponse): AccessToken {
+  const raw = sdk as ApiTokenResponse & {
+    repo_selector?: RepoSelector | null;
+    repository_ids?: string[] | null;
+  };
+  const repo_access_reported = 'repo_selector' in raw || 'repository_ids' in raw;
   return {
     id: sdk.id,
     name: sdk.name,
@@ -132,6 +148,9 @@ function adaptAccessToken(sdk: ApiTokenResponse): AccessToken {
     expires_at: sdk.expires_at ?? undefined,
     last_used_at: sdk.last_used_at ?? undefined,
     scopes: sdk.scopes,
+    ...(raw.repo_selector ? { repo_selector: raw.repo_selector } : {}),
+    ...(raw.repository_ids?.length ? { repository_ids: raw.repository_ids } : {}),
+    repo_access_reported,
   };
 }
 

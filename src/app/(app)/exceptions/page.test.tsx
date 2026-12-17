@@ -39,7 +39,7 @@ let reviewersData: unknown = null;
 const disabledQueries = new Set<string>();
 const declaredQueries = new Set<string>();
 
-// The exception queue needs backend 1.13.0 (EXCEPTIONS_MIN); tests default
+// The exception queue needs backend 1.14.0 (EXCEPTIONS_MIN); tests default
 // to a backend that has it and the gate tests turn it off.
 const mockExceptionsSupported = vi.hoisted(() =>
   vi.fn(() => ({ supported: true, isLoading: false })),
@@ -358,13 +358,13 @@ describe("capability gate", () => {
 });
 
 describe("backend version gate", () => {
-  it.each([["1.12.1"], [undefined]])(
-    "says the queue needs backend 1.13.0, and fetches nothing, on backend %s",
+  it.each([["1.12.1"], ["1.13.0"], [undefined]])(
+    "says the queue needs backend 1.14.0, and fetches nothing, on backend %s",
     (version) => {
       onBackend(version);
       render(<ExceptionsPage />);
       expect(
-        screen.getByText(/requires backend 1\.13\.0 or later/),
+        screen.getByText(/requires backend 1\.14\.0 or later/),
       ).toBeInTheDocument();
       expect(screen.queryByText("Package Exceptions")).not.toBeInTheDocument();
       expect(declaredQueries.size).toBe(0);
@@ -382,8 +382,8 @@ describe("backend version gate", () => {
     expect(declaredQueries.size).toBe(0);
   });
 
-  it("renders the queue on backend 1.13.0", () => {
-    onBackend("1.13.0");
+  it("renders the queue on backend 1.14.0", () => {
+    onBackend("1.14.0");
     render(<ExceptionsPage />);
     expect(screen.getByText("Package Exceptions")).toBeInTheDocument();
     expect(screen.queryByText(/requires backend/)).not.toBeInTheDocument();

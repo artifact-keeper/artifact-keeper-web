@@ -30,12 +30,21 @@ import {
 } from "@/lib/saml-slug";
 import type {
   OidcConfig,
+  OidcAttributeMappingPatch,
   LdapConfig,
   SamlConfig,
   UpdateOidcConfigRequest,
   UpdateLdapConfigRequest,
   UpdateSamlConfigRequest,
 } from "@/types/sso";
+
+import {
+  DEFAULT_OIDC_LOGOUT,
+  OidcLogoutFields,
+  oidcLogoutMapping,
+  readOidcLogoutSettings,
+  useOidcLogoutSupported,
+} from "./_components/oidc-logout-settings";
 
 import { CopyButton } from "@/components/common/copy-button";
 import { PageHeader } from "@/components/common/page-header";
@@ -100,6 +109,8 @@ function OidcTab() {
   const [displayNameClaim, setDisplayNameClaim] = useState("name");
   const [groupsClaim, setGroupsClaim] = useState("groups");
   const [adminGroup, setAdminGroup] = useState("");
+  const [idpLogout, setIdpLogout] = useState(DEFAULT_OIDC_LOGOUT);
+  const idpLogoutSupported = useOidcLogoutSupported(editTarget?.attribute_mapping);
 
   const { data: configs, isLoading } = useQuery({
     queryKey: ["sso", "oidc"],
@@ -161,6 +172,7 @@ function OidcTab() {
     setDisplayNameClaim("name");
     setGroupsClaim("groups");
     setAdminGroup("");
+    setIdpLogout(DEFAULT_OIDC_LOGOUT);
   }
 
   function closeDialog() {
@@ -210,6 +222,7 @@ function OidcTab() {
         "groups",
     );
     setAdminGroup(config.attribute_mapping?.admin_group || "");
+    setIdpLogout(readOidcLogoutSettings(config.attribute_mapping));
     setDialogOpen(true);
   }
 
@@ -223,10 +236,10 @@ function OidcTab() {
     // On create there's nothing to preserve, so start fresh.
     // #516: the backend (sso.rs::resolve_oidc_claim_name) expects the claim
     // overrides under the `<field>_claim` keys — `username_claim`,
-    // `email_claim`, `groups_claim` (`display_name_claim` is not consumed by
-    // the backend yet but is written for parity). The pre-fix UI wrote bare
-    // `username` / `email` / `groups` keys that the backend silently ignored.
-    const attributeMapping: Record<string, string> = {
+    // `email_claim`, `display_name_claim`, `groups_claim`. The pre-fix UI
+    // wrote bare `username` / `email` / `groups` keys that the backend
+    // silently ignored.
+    const attributeMapping: OidcAttributeMappingPatch = {
       ...(editTarget?.attribute_mapping ?? {}),
       username_claim: usernameClaim,
       email_claim: emailClaim,
@@ -245,6 +258,9 @@ function OidcTab() {
       // Empty admin_group means the operator deliberately cleared it —
       // drop the key so it isn't carried over from the previous state.
       delete attributeMapping.admin_group;
+    }
+    if (idpLogoutSupported) {
+      Object.assign(attributeMapping, oidcLogoutMapping(idpLogout, !!editTarget));
     }
 
     const scopeList = scopes
@@ -580,6 +596,10 @@ function OidcTab() {
                 </div>
               </div>
             </div>
+
+            {idpLogoutSupported && (
+              <OidcLogoutFields value={idpLogout} onChange={setIdpLogout} />
+            )}
           </div>
 
           <DialogFooter>

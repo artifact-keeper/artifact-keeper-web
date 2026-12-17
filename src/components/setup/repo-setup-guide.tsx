@@ -24,7 +24,7 @@ export interface SetupStep {
 
 /** A single client variant for a repository format (e.g. Maven vs. Gradle for a
  *  JVM repo). The Setup dialog renders one tab per variant when present. */
-interface SetupClientVariant {
+export interface SetupClientVariant {
   key: string;
   label: string;
   steps: SetupStep[];
@@ -33,7 +33,7 @@ interface SetupClientVariant {
 /** Setup content for a repository — either a flat list of steps (most formats)
  *  or a set of client-tool variants (e.g. JVM repos serve Maven, Gradle Groovy,
  *  Gradle Kotlin DSL, and SBT clients from the same wire format). */
-type RepoSetupContent =
+export type RepoSetupContent =
   | { kind: "steps"; steps: SetupStep[] }
   | { kind: "variants"; variants: SetupClientVariant[]; defaultKey: string };
 
@@ -866,7 +866,7 @@ mcp-publisher publish`,
 /** Generate repo-specific setup content based on format. JVM, npm, PyPI, and
  *  conda formats return a set of client variants (rendered as tabs); all other
  *  formats return a flat list of steps. */
-function getRepoSetupContent(repo: Repository): RepoSetupContent {
+export function getRepoSetupContent(repo: Repository): RepoSetupContent {
   if (repo.format === "maven" || repo.format === "gradle" || repo.format === "sbt") {
     return {
       kind: "variants",

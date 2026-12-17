@@ -36,7 +36,17 @@ export interface FormatHandler {
    * generated SDK type yet; absent on older backends.
    */
   repository_types?: string[];
+  /**
+   * Whether the backend enforces `scan_on_proxy` for this handler's proxied
+   * downloads (artifact-keeper#4099, backend 1.11.0+): `enforced`, `accepted`
+   * (stored, served unscanned) or `unsupported` (WASM plugin). Not on the
+   * generated SDK type yet; absent on older backends.
+   */
+  scan_on_proxy?: ScanOnProxySupport;
 }
+
+/** `GET /api/v1/formats` `scan_on_proxy` values. */
+export type ScanOnProxySupport = 'enforced' | 'accepted' | 'unsupported';
 
 /** Result of dry-running a handler against sample content. */
 export interface FormatTestResult {
@@ -64,7 +74,13 @@ function adapt(sdk: FormatHandlerResponse): FormatHandler {
     plugin_id: sdk.plugin_id ?? null,
     capabilities: sdk.capabilities ?? null,
     ...repositoryTypes(sdk),
+    ...scanOnProxy(sdk),
   };
+}
+
+function scanOnProxy(sdk: FormatHandlerResponse): Pick<FormatHandler, 'scan_on_proxy'> {
+  const v = (sdk as FormatHandlerResponse & { scan_on_proxy?: unknown }).scan_on_proxy;
+  return v === 'enforced' || v === 'accepted' || v === 'unsupported' ? { scan_on_proxy: v } : {};
 }
 
 function repositoryTypes(sdk: FormatHandlerResponse): Pick<FormatHandler, 'repository_types'> {

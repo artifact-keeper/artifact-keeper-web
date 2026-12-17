@@ -304,7 +304,14 @@ export async function seedRt15Remote(admin: APIRequestContext, viewer: APIReques
     ((await (await ok('read the catalog', await admin.get(`${base}/catalog?limit=200`))).json()) as { items?: CatalogItem[] })
       .items ?? [];
   if ((await catalog()).length < 2) {
-    await ok('start a sync', await admin.post(`${base}/sync`), [409]);
+    // The UI triggers a sync through `apiFetch` (`mcpApi.triggerSync`), which
+    // sends `X-Requested-With`; a bodyless cookie POST without it is refused
+    // by the backend's CSRF contract.
+    await ok(
+      'start a sync',
+      await admin.post(`${base}/sync`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }),
+      [409],
+    );
     const deadline = Date.now() + 30_000;
     type SyncStatus = { running?: boolean; lastError?: string | null; lastSummary?: { pages?: number } };
     let status: SyncStatus = { running: true };

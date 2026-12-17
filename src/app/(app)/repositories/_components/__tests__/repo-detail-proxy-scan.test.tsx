@@ -49,6 +49,10 @@ let repository: Record<string, unknown> = {
 };
 let isAdmin = false;
 let isAuthenticated = true;
+// `GET /api/v1/formats` as the `format-handlers` query returns it (#1259).
+let formatHandlers:
+  | { data?: { format_key: string; scan_on_proxy?: string }[]; isPending: boolean }
+  | undefined;
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[] }) => {
@@ -66,6 +70,7 @@ vi.mock("@tanstack/react-query", () => ({
         isFetching: false,
       };
     }
+    if (key === "format-handlers" && formatHandlers) return formatHandlers;
     return { data: undefined, isLoading: false, isFetching: false };
   },
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -162,6 +167,7 @@ beforeEach(() => {
   repository = { ...REMOTE_NPM };
   isAdmin = false;
   isAuthenticated = true;
+  formatHandlers = undefined;
 });
 afterEach(() => cleanup());
 
@@ -228,5 +234,52 @@ describe("Repository Security tab — proxy scan audience", () => {
     await openSecurityTab();
 
     expect(screen.queryByTestId("stub-proxy-scan-summary")).toBeNull();
+  });
+});
+
+describe("Repository Security tab — backend-reported scan-on-proxy coverage (#1259)", () => {
+  it("gives a non-admin the tab and summary on a Maven remote the backend enforces", async () => {
+    repository = { ...REMOTE_NPM, format: "maven" };
+    formatHandlers = {
+      data: [{ format_key: "maven", scan_on_proxy: "enforced" }],
+      isPending: false,
+    };
+
+    await openSecurityTab();
+
+    expect(screen.getByTestId("stub-proxy-scan-summary")).toBeInTheDocument();
+  });
+
+  it("resolves an alias format through its handler key (gradle -> maven)", async () => {
+    repository = { ...REMOTE_NPM, format: "gradle" };
+    formatHandlers = {
+      data: [{ format_key: "maven", scan_on_proxy: "enforced" }],
+      isPending: false,
+    };
+
+    await openSecurityTab();
+
+    expect(screen.getByTestId("stub-proxy-scan-summary")).toBeInTheDocument();
+  });
+
+  it("hides the summary when the backend reports the format as only accepted", () => {
+    // The backend's answer wins over the static list in both directions.
+    formatHandlers = {
+      data: [{ format_key: "npm", scan_on_proxy: "accepted" }],
+      isPending: false,
+    };
+
+    render(<RepoDetailContent repoKey="npm-remote" />);
+
+    expect(screen.queryByRole("tab", { name: /security/i })).toBeNull();
+  });
+
+  it("falls back to the static list when the backend does not report the field", () => {
+    repository = { ...REMOTE_NPM, format: "maven" };
+    formatHandlers = { data: [{ format_key: "maven" }], isPending: false };
+
+    render(<RepoDetailContent repoKey="npm-remote" />);
+
+    expect(screen.queryByRole("tab", { name: /security/i })).toBeNull();
   });
 });

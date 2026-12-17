@@ -6,7 +6,12 @@ const API_BASE = '/api/v1';
 /** Helper to make API requests as admin */
 async function api(request: APIRequestContext, method: string, path: string, data?: unknown) {
   const url = `${API_BASE}${path}`;
-  const options: Parameters<typeof request.fetch>[1] = { method };
+  // The same-origin proof the web UI sends on every API call. A bodyless
+  // cookie-authenticated POST (`/admin/monitoring/check`) is refused without it.
+  const options: Parameters<typeof request.fetch>[1] = {
+    method,
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+  };
   if (data) options.data = data;
   const resp = await request.fetch(url, options);
   if (!resp.ok()) {

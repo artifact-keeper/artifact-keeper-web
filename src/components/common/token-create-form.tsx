@@ -19,6 +19,12 @@ import {
 import { SCOPES, EXPIRY_OPTIONS } from "@/lib/constants/token";
 import type { RepoSelector } from "@/lib/api/service-accounts";
 import { RepoSelectorForm } from "@/components/common/repo-selector-form";
+import {
+  ARTIFACT_READ_SCOPE,
+  EMPTY_SCOPES_HINT,
+  NO_READ_SCOPE_NOTICE,
+  scopesReadArtifacts,
+} from "@/lib/token-scopes";
 
 type ScopeOption = { value: string; label: string };
 
@@ -72,6 +78,15 @@ export function TokenCreateForm({
         : [...scopes, scope]
     );
   };
+  // A mint with no scope is refused by backend 1.13.0 and never made a useful
+  // token before it, so the form will not send one (#1279).
+  const noScopes = scopes.length === 0;
+  // From backend 1.13.0 a token's scopes also bound what it can read; warn on
+  // any backend, since the guidance is accurate either way.
+  const cannotRead = !noScopes && !scopesReadArtifacts(scopes);
+  const canAddRead = availableScopes.some(
+    (s) => s.value === ARTIFACT_READ_SCOPE
+  );
 
   return (
     <>
@@ -83,6 +98,7 @@ export function TokenCreateForm({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
+          if (noScopes) return;
           onSubmit();
         }}
       >
@@ -127,6 +143,34 @@ export function TokenCreateForm({
               </label>
             ))}
           </div>
+          {noScopes && (
+            <p
+              id="token-form-scopes-hint"
+              className="text-xs text-destructive"
+              data-testid="token-form-no-scopes"
+            >
+              {EMPTY_SCOPES_HINT}
+            </p>
+          )}
+          {cannotRead && (
+            <div
+              role="status"
+              className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+              data-testid="token-form-no-read-scope"
+            >
+              <p>{NO_READ_SCOPE_NOTICE}</p>
+              {canAddRead && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onScopesChange([...scopes, ARTIFACT_READ_SCOPE])}
+                >
+                  Add Read
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         {showRepoSelector && repoSelector && onRepoSelectorChange && (
           <div className="space-y-2 border-t pt-4">
@@ -146,7 +190,11 @@ export function TokenCreateForm({
           <Button variant="outline" type="button" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isPending || !name}>
+          <Button
+            type="submit"
+            disabled={isPending || !name || noScopes}
+            aria-describedby={noScopes ? "token-form-scopes-hint" : undefined}
+          >
             {isPending ? "Creating..." : submitLabel}
           </Button>
         </DialogFooter>

@@ -77,7 +77,7 @@ vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-// The exception queue needs backend 1.13.0 (EXCEPTIONS_MIN); tests default
+// The exception queue needs backend 1.14.0 (EXCEPTIONS_MIN); tests default
 // to a backend that has it and the gate tests turn it off.
 const mockExceptionsSupported = vi.hoisted(() =>
   vi.fn(() => ({ supported: true, isLoading: false })),
@@ -1523,6 +1523,33 @@ describe("UsersPage", () => {
     expect(screen.getByText("CI Pipeline")).toBeInTheDocument();
   });
 
+  // #1279: from backend 1.13.0 a token without an artifact read scope sees
+  // only what anonymous users see in internal and private repositories.
+  it("marks a token without an artifact read scope", () => {
+    setupMocks({
+      tokens: [
+        { ...mockTokens[0], id: "t-del", name: "Cleanup", scopes: ["delete:artifacts"] },
+        { ...mockTokens[0], id: "t-read", name: "Reader", scopes: ["read:artifacts"] },
+      ],
+    });
+    render(<UsersPage />);
+
+    const keyIcons = screen.getAllByTestId("icon-Key");
+    fireEvent.click(keyIcons[1]);
+
+    expect(screen.getAllByText("No read scope")).toHaveLength(1);
+  });
+
+  it("does not mark a token whose scopes were not reported", () => {
+    setupMocks({ tokens: [{ ...mockTokens[0], scopes: null }] });
+    render(<UsersPage />);
+
+    const keyIcons = screen.getAllByTestId("icon-Key");
+    fireEvent.click(keyIcons[1]);
+
+    expect(screen.queryByText("No read scope")).toBeNull();
+  });
+
   it("renders token with null scopes", () => {
     setupMocks({
       tokens: [
@@ -2120,7 +2147,7 @@ describe("UsersPage security reviewer toggle", () => {
     expect(screen.queryByLabelText(/^Security reviewer:/)).not.toBeInTheDocument();
   });
 
-  it.each([["1.12.1"], [undefined]])(
+  it.each([["1.12.1"], ["1.13.0"], [undefined]])(
     "has no reviewer column, and asks for none, on backend %s",
     (version) => {
       onBackend(version);
@@ -2138,8 +2165,8 @@ describe("UsersPage security reviewer toggle", () => {
     },
   );
 
-  it("shows the reviewer column on backend 1.13.0", () => {
-    onBackend("1.13.0");
+  it("shows the reviewer column on backend 1.14.0", () => {
+    onBackend("1.14.0");
     withReviewers({
       users: [{ id: regularUser.id, username: "jdoe", display_name: null, is_active: true }],
       groups: [],

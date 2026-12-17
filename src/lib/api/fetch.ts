@@ -1,4 +1,9 @@
 import { getActiveInstanceBaseUrl, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@/lib/sdk-client';
+import {
+  fetchWithOverloadRetry,
+  isOverloadStatus,
+  retryAfterSeconds,
+} from '@/lib/api/overload';
 
 /**
  * Throw if a successful SDK response had no body when the caller expects one.
@@ -50,12 +55,18 @@ export class ApiError extends Error {
   readonly status: number;
   /** Raw response body text. Empty string when the body could not be read. */
   readonly body: string;
+  /**
+   * Seconds from the `Retry-After` header of a `429` / `503`, when present
+   * (#1281). Same name as on the sign-in errors (`unwrapSignIn`).
+   */
+  readonly retryAfter?: number;
 
-  constructor(status: number, body: string) {
+  constructor(status: number, body: string, retryAfter?: number) {
     super(`API error ${status}: ${body}`);
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    if (retryAfter !== undefined) this.retryAfter = retryAfter;
   }
 }
 
@@ -116,14 +127,23 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     headers.set(key, value);
   });
 
-  const response = await fetch(`${baseUrl}${path}`, {
-    credentials: 'include',
-    ...rest,
-    headers,
-  });
+  // GET and HEAD are retried after Retry-After while the backend sheds load
+  // (#1281); mutations are sent once.
+  const response = await fetchWithOverloadRetry(
+    () =>
+      fetch(`${baseUrl}${path}`, {
+        credentials: 'include',
+        ...rest,
+        headers,
+      }),
+    { method: rest.method, signal: rest.signal },
+  );
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new ApiError(response.status, body);
+    const retryAfter = isOverloadStatus(response.status)
+      ? retryAfterSeconds(response)
+      : undefined;
+    throw new ApiError(response.status, body, retryAfter);
   }
   if (response.status === 204) return undefined as T;
 

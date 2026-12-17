@@ -33,8 +33,9 @@
  *
  * Exactly one attempt is made per browser session (sessionStorage guard,
  * written BEFORE the redirect so an interrupted round trip can never loop);
- * the guard is cleared on explicit sign-in and sign-out so the next session
- * starts fresh.
+ * the guard is cleared on sign-in so a later anonymous session probes
+ * afresh, and set on explicit sign-out so the IdP cannot sign the user
+ * straight back in (#1272).
  */
 
 /** sessionStorage key recording that this browser session already probed. */
@@ -76,10 +77,10 @@ export function markSilentSsoAttempted(): void {
 }
 
 /**
- * Forget the recorded attempt. Called on explicit sign-in and sign-out so a
- * later anonymous page load (e.g. after signing out of Artifact Keeper while
- * the IdP session lives on) probes again — that re-login-after-sign-out is
- * the standard check-sso semantic, matching Keycloak's own JS adapter.
+ * Forget the recorded attempt. Called on sign-in so a later anonymous page
+ * load probes again. Sign-out sets the guard instead (#1272): an explicit
+ * sign-out is not undone by an invisible re-login for the rest of the
+ * browser session, whether or not the IdP session was ended too.
  */
 export function clearSilentSsoAttempt(): void {
   try {

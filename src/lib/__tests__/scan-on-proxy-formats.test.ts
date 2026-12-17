@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   SCAN_ON_PROXY_GATED_FORMATS,
+  formatHandlerKey,
   supportsScanOnProxy,
 } from '@/lib/scan-on-proxy-formats';
 import type { RepositoryFormat } from '@/types';
@@ -111,5 +112,56 @@ describe('supportsScanOnProxy (backend artifact-keeper#1274)', () => {
   it('distinguishes helm from helm_oci', () => {
     expect(supportsScanOnProxy('helm')).toBe(false);
     expect(supportsScanOnProxy('helm_oci')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Backend-reported coverage (#1259): `GET /api/v1/formats` `scan_on_proxy`
+// (backend 1.11.0+) wins over the static list, keyed by handler key.
+// ---------------------------------------------------------------------------
+
+describe('supportsScanOnProxy with the backend format list (#1259)', () => {
+  const handlers = [
+    { format_key: 'maven', scan_on_proxy: 'enforced' as const },
+    { format_key: 'oci', scan_on_proxy: 'enforced' as const },
+    { format_key: 'nuget', scan_on_proxy: 'enforced' as const },
+    { format_key: 'npm', scan_on_proxy: 'accepted' as const },
+    { format_key: 'my-plugin', scan_on_proxy: 'unsupported' as const },
+  ];
+
+  it('trusts an `enforced` report the static list does not know', () => {
+    expect(supportsScanOnProxy('maven')).toBe(false);
+    expect(supportsScanOnProxy('maven', handlers)).toBe(true);
+  });
+
+  it('resolves alias formats through their handler key', () => {
+    expect(formatHandlerKey('gradle')).toBe('maven');
+    expect(formatHandlerKey('helm_oci')).toBe('oci');
+    expect(formatHandlerKey('powershell')).toBe('nuget');
+    expect(formatHandlerKey('cargo')).toBe('cargo');
+    expect(supportsScanOnProxy('gradle', handlers)).toBe(true);
+    expect(supportsScanOnProxy('docker', handlers)).toBe(true);
+    expect(supportsScanOnProxy('chocolatey', handlers)).toBe(true);
+  });
+
+  it('trusts `accepted` and `unsupported` over the static list', () => {
+    expect(supportsScanOnProxy('npm', handlers)).toBe(false);
+    expect(supportsScanOnProxy('yarn', handlers)).toBe(false);
+    expect(supportsScanOnProxy('my-plugin', handlers)).toBe(false);
+  });
+
+  it('falls back to the static list when the format is not reported', () => {
+    // `pypi` is absent from the list; `cargo` is listed without the field,
+    // as an older backend would.
+    const old = [{ format_key: 'cargo' }, { format_key: 'npm' }];
+    expect(supportsScanOnProxy('pypi', handlers)).toBe(true);
+    expect(supportsScanOnProxy('cargo', old)).toBe(false);
+    expect(supportsScanOnProxy('npm', old)).toBe(true);
+  });
+
+  it('falls back to the static list while the list is loading or failed', () => {
+    expect(supportsScanOnProxy('npm', undefined)).toBe(true);
+    expect(supportsScanOnProxy('npm', null)).toBe(true);
+    expect(supportsScanOnProxy('maven', undefined)).toBe(false);
   });
 });

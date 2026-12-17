@@ -5,8 +5,8 @@
  * (`repo-settings-tab.tsx`) — both render the same control, so the wording has
  * one home rather than two copies that drift apart.
  *
- * Backend 1.10.0 enforces the inline scan-and-block gate in four handlers only
- * (`supportsScanOnProxy` in `../_lib/constants`); every other format stores
+ * Only the handlers `supportsScanOnProxy` (`@/lib/scan-on-proxy-formats`)
+ * reports as enforced run the inline scan-and-block gate; every other format stores
  * `scan_on_proxy` and serves proxied content unscanned
  * (artifact-keeper#1274), which is what the unenforced wording says out loud.
  *
@@ -42,8 +42,7 @@ export function ScanOnProxyNote({
         </>
       ) : (
         <>
-          Scan on proxy is enforced for npm, PyPI, Docker/OCI and VS Code
-          remotes. For {formatLabel} the backend accepts the setting but serves
+          For {formatLabel} the backend accepts the setting but serves
           proxied content unscanned (artifact-keeper#1274).
         </>
       )}{" "}

@@ -31,16 +31,18 @@ describe("useExceptionsSupported", () => {
     expect(mockGetHealth).toHaveBeenCalled();
   });
 
-  it("names backend 1.13.0 as the minimum", () => {
-    expect(EXCEPTIONS_MIN).toBe("1.13.0");
+  it("names backend 1.14.0 as the minimum", () => {
+    expect(EXCEPTIONS_MIN).toBe("1.14.0");
   });
 
   it.each([
     ["1.12.1", false],
-    ["1.13.0-rc.1", false],
+    ["1.13.0", false],
+    ["1.13.9", false],
+    ["1.14.0-rc.1", false],
     ["dev", false],
-    ["1.13.0", true],
-    ["1.13.2", true],
+    ["1.14.0", true],
+    ["1.14.2", true],
     ["2.0.0", true],
   ])("on backend %s supported is %s", (version, expected) => {
     mockUseQuery.mockReturnValue({ data: { version }, isLoading: false });

@@ -342,8 +342,10 @@ export function showsInheritedVerdict(
  * Two independent conditions, both required:
  *  * the repository actually has a proxy cache — Remote only; and
  *  * the backend enforces `scan_on_proxy` for its format, so there can be a
- *    verdict to show. That set is `supportsScanOnProxy`
- *    (`@/lib/scan-on-proxy-formats`), the same one the repository settings
+ *    verdict to show. That is `supportsScanOnProxy`
+ *    (`@/lib/scan-on-proxy-formats`): the backend's per-format report from
+ *    `GET /api/v1/formats` when `handlers` carries it, else the static
+ *    fallback list (#1259). It is the same predicate the repository settings
  *    forms gate their "Scan on proxy" toggle on, so the panel and the toggle
  *    can never disagree about which formats are covered. Showing an
  *    always-empty summary for an ungated format is noise; claiming coverage
@@ -358,9 +360,10 @@ export function hasProxyScanSummary(
     | { repo_type?: string | null; format?: string | null }
     | null
     | undefined,
+  handlers?: Parameters<typeof supportsScanOnProxy>[1],
 ): boolean {
   if (repository?.repo_type !== "remote") return false;
-  return supportsScanOnProxy(repository.format);
+  return supportsScanOnProxy(repository.format, handlers);
 }
 
 /**

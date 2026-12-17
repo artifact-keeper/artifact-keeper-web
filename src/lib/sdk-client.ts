@@ -17,6 +17,12 @@ import {
   recentlyBecameVisible,
   UNFREEZE_REFRESH_RETRY_DELAY_MS,
 } from './tab-unfreeze';
+import {
+  isIdempotentMethod,
+  isOverloadStatus,
+  retryOverloaded,
+  withOverloadInfo,
+} from './api/overload';
 
 // ---------------------------------------------------------------------------
 // CSRF defense-in-depth
@@ -347,6 +353,28 @@ client.interceptors.response.use(async (response, request) => {
   // Retry the original request -- cookies are updated by the refresh response
   return retryOriginalRequest(request);
 });
+
+// ---------------------------------------------------------------------------
+// Overload: 503 / 429 retry for GET and HEAD, and the status on the error
+// ---------------------------------------------------------------------------
+
+// Registered after the 401 interceptor, which passes a 503 or 429 through
+// untouched. GET and HEAD carry no body, so the request can be sent again as
+// is; mutations are never resent (#1281).
+client.interceptors.response.use(async (response, request) => {
+  if (!isOverloadStatus(response.status) || !isIdempotentMethod(request.method)) {
+    return response;
+  }
+  return retryOverloaded(response, () => fetch(new Request(request)), {
+    method: request.method,
+    signal: request.signal,
+  });
+});
+
+// The SDK throws only the response body. Put the status and Retry-After on
+// it so the UI can say "busy, try again in N seconds" for a shed mutation and
+// TanStack Query does not retry what was already retried.
+client.interceptors.error.use((error, response) => withOverloadInfo(error, response));
 
 export { client };
 export { getActiveInstanceBaseUrl };

@@ -24,7 +24,7 @@ interface MutationConfig {
 const mutationConfigs: MutationConfig[] = [];
 const mutateFns: Array<ReturnType<typeof vi.fn>> = [];
 
-// The exception queue needs backend 1.13.0 (EXCEPTIONS_MIN); tests default
+// The exception queue needs backend 1.14.0 (EXCEPTIONS_MIN); tests default
 // to a backend that has it and the gate tests turn it off.
 const mockExceptionsSupported = vi.hoisted(() =>
   vi.fn(() => ({ supported: true, isLoading: false })),
@@ -165,21 +165,21 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("backend version gate", () => {
-  it.each([["1.12.1"], [undefined]])(
-    "says requests need backend 1.13.0, with no form, on backend %s",
+  it.each([["1.12.1"], ["1.13.0"], [undefined]])(
+    "says requests need backend 1.14.0, with no form, on backend %s",
     (version) => {
       onBackend(version);
       render(<RequestExceptionPage />);
       expect(
-        screen.getByText(/requires backend 1\.13\.0 or later/),
+        screen.getByText(/requires backend 1\.14\.0 or later/),
       ).toBeInTheDocument();
       expect(screen.queryByLabelText("Repository")).not.toBeInTheDocument();
       expect(screen.queryByTestId("my-requests")).not.toBeInTheDocument();
     },
   );
 
-  it("shows the form on backend 1.13.0", () => {
-    onBackend("1.13.0");
+  it("shows the form on backend 1.14.0", () => {
+    onBackend("1.14.0");
     render(<RequestExceptionPage />);
     expect(screen.getByLabelText("Repository")).toBeInTheDocument();
     expect(screen.queryByText(/requires backend/)).not.toBeInTheDocument();

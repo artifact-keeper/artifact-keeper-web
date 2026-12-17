@@ -67,7 +67,7 @@ vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-// The exception queue needs backend 1.13.0 (EXCEPTIONS_MIN); tests default
+// The exception queue needs backend 1.14.0 (EXCEPTIONS_MIN); tests default
 // to a backend that has it and the gate tests turn it off.
 const mockExceptionsSupported = vi.hoisted(() =>
   vi.fn(() => ({ supported: true, isLoading: false })),
@@ -529,7 +529,7 @@ describe("GroupsPage security reviewer toggle", () => {
     expect(screen.queryByLabelText(/^Security reviewer:/)).not.toBeInTheDocument();
   });
 
-  it.each([["1.12.1"], [undefined]])(
+  it.each([["1.12.1"], ["1.13.0"], [undefined]])(
     "has no reviewer column, and asks for none, on backend %s",
     (version) => {
       onBackend(version);
@@ -547,8 +547,8 @@ describe("GroupsPage security reviewer toggle", () => {
     },
   );
 
-  it("shows the reviewer column on backend 1.13.0", () => {
-    onBackend("1.13.0");
+  it("shows the reviewer column on backend 1.14.0", () => {
+    onBackend("1.14.0");
     withReviewers({
       users: [],
       groups: [{ id: mockGroup.id, name: "engineering", external_source: null, member_count: 1 }],

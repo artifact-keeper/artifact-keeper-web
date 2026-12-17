@@ -302,3 +302,69 @@ describe("Security tab sends only what changed (#1229)", () => {
     expect(screen.queryByText(/for the first time locks/)).toBeNull();
   });
 });
+
+describe("Security tab says what the proxy scan gate blocks (#1255)", () => {
+  async function openSecurityTab() {
+    render(<RepoDetailContent repoKey="proxy" />);
+    await userEvent.click(screen.getByRole("tab", { name: /Security/i }));
+  }
+  const threshold = () => screen.getByRole("combobox", { name: "Severity Threshold" });
+
+  it("with the switch off, says any finding blocks and disables the threshold", async () => {
+    storedFields = { proxy_scan_action: "fail_closed" };
+    await openSecurityTab();
+    expect(
+      screen.getByText(/^Off: a proxied download with any Low, Medium, High or Critical finding is blocked/)
+    ).toBeInTheDocument();
+    expect(threshold()).toBeDisabled();
+    expect(
+      screen.getByText("Not used while “Block on Violation” is off: any finding blocks. Turn it on to use the threshold.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Uploaded artifacts are blocked by scan policies/)).toBeInTheDocument();
+  });
+
+  it("with the switch on, enables the threshold and says what it blocks", async () => {
+    await openSecurityTab();
+    await userEvent.click(screen.getByRole("switch", { name: "Block on Violation" }));
+    expect(threshold()).toBeEnabled();
+    expect(
+      screen.getByText(/^On: a proxied download is blocked only if a finding is at or above the severity threshold/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Findings at or above this severity block the download/)).toBeInTheDocument();
+  });
+
+  it("under Record only, says nothing blocks and disables the threshold even with the switch on", async () => {
+    storedFields = { proxy_scan_action: "record_only", block_on_policy_violation: true };
+    await openSecurityTab();
+    expect(threshold()).toBeDisabled();
+    expect(
+      screen.getByText(/^Not used: the proxy scan action is Record only, so no proxied download is blocked/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Not used: the proxy scan action is Record only, which never blocks.")
+    ).toBeInTheDocument();
+  });
+
+  it("adds the stricter-of-two note on a virtual repository only", async () => {
+    await openSecurityTab();
+    expect(screen.queryByText(/stricter of its own settings/)).toBeNull();
+    cleanup();
+    repository.repo_type = "virtual";
+    try {
+      await openSecurityTab();
+      expect(screen.getByText(/stricter of its own settings/)).toBeInTheDocument();
+    } finally {
+      repository.repo_type = "remote";
+    }
+  });
+
+  it("does not change what a threshold save sends", async () => {
+    storedFields = { block_on_policy_violation: true };
+    await openSecurityTab();
+    await userEvent.click(screen.getByRole("switch", { name: "Block on Violation" }));
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(mockUpdateRepoSecurity.mock.calls[0][1]).toEqual({
+      block_on_policy_violation: false,
+    });
+  });
+});

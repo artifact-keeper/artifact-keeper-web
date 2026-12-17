@@ -15,7 +15,7 @@ vi.mock("@/providers/auth-provider", () => ({
 const mockUseQuery = vi.hoisted(() => vi.fn());
 const mockUseMutation = vi.hoisted(() => vi.fn());
 const mockUseQueryClient = vi.hoisted(() => vi.fn());
-// The exception queue needs backend 1.13.0 (EXCEPTIONS_MIN); tests default
+// The exception queue needs backend 1.14.0 (EXCEPTIONS_MIN); tests default
 // to a backend that has it and the gate tests turn it off.
 const mockExceptionsSupported = vi.hoisted(() =>
   vi.fn(() => ({ supported: true, isLoading: false })),
@@ -551,7 +551,7 @@ describe("SettingsPage", () => {
     expect(screen.getByText("API token expiry policy")).toBeDefined();
   });
 
-  it.each([["1.12.1"], [undefined]])(
+  it.each([["1.12.1"], ["1.13.0"], [undefined]])(
     "hides the exception request link card on backend %s",
     (version) => {
       onBackend(version);
@@ -562,8 +562,8 @@ describe("SettingsPage", () => {
     },
   );
 
-  it("shows the exception request link card on backend 1.13.0", () => {
-    onBackend("1.13.0");
+  it("shows the exception request link card on backend 1.14.0", () => {
+    onBackend("1.14.0");
     mockUseAuth.mockReturnValue({ user: { is_admin: true } });
     render(<SettingsPage />);
     expect(screen.getByText("Exception request link")).toBeDefined();

@@ -121,6 +121,11 @@ test.describe('Internal repository visibility (authenticated, no grant)', () => 
     const resp = await request.post(
       `${API}/repositories/e2e-internal-pypi/artifacts`,
       {
+        // The same-origin proof the web UI's upload sends. Without it the
+        // backend's CSRF contract refuses this cookie-authenticated multipart
+        // POST before any permission check, and the test would pass for the
+        // wrong reason.
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
         multipart: {
           file: {
             name: 'probe.txt',
@@ -130,8 +135,13 @@ test.describe('Internal repository visibility (authenticated, no grant)', () => 
         },
       }
     );
-    expect(resp.ok()).toBe(false);
-    expect([401, 403, 404]).toContain(resp.status());
+    // The repository is readable, so the write refusal is a 403 from the
+    // permission check: the JSON error body with code FORBIDDEN. The CSRF
+    // refusal is a plain-text 403 and does not match.
+    expect(resp.status()).toBe(403);
+    const body = await resp.json();
+    expect(body.code).toBe('FORBIDDEN');
+    expect(body.message).not.toMatch(/CSRF|same origin/i);
   });
 
   test('internal confers no repository administration', async ({ request }) => {
