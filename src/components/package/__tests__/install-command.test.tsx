@@ -141,7 +141,31 @@ describe("PackageInstallCommand (#1263)", () => {
       pagination: { total_pages: 1 },
     });
     renderCommands();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load download commands");
+    expect(await screen.findByText("1 file skipped: unsafe path.")).toHaveRole("status");
     expect(screen.queryByRole("button", { name: "Copy install command" })).not.toBeInTheDocument();
+  });
+
+  it("skips an unsafe path, says so, and keeps the commands for the other files", async () => {
+    mocks.list.mockResolvedValue({
+      items: [
+        { path: "my-dataset/2026-08-28/data.tar.gz", version: props.version },
+        { path: "my-dataset/../escape", version: props.version },
+        { path: "my-dataset/2026-08-28//empty", version: props.version },
+      ],
+      pagination: { total_pages: 1 },
+    });
+    const { container } = renderCommands();
+    await screen.findByRole("button", { name: "Copy install command" });
+    const snippet = container.querySelector("pre")!.textContent!;
+    expect(snippet.split("\n")).toHaveLength(1);
+    expect(snippet).toContain("-o 'data.tar.gz'");
+    expect(screen.getByText(/2 files skipped: unsafe path\./)).toBeInTheDocument();
+    expect(screen.getByText(/For a public repository, remove the -H option\./)).toBeInTheDocument();
+  });
+
+  it("says a flat-layout format without a client command has no download command", () => {
+    renderCommands(<PackageInstallCommand {...props} format="pacman" />);
+    expect(screen.getByRole("status")).toHaveTextContent("No download command for this format.");
+    expect(mocks.list).not.toHaveBeenCalled();
   });
 });

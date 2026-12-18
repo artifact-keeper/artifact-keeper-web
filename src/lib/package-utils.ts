@@ -184,7 +184,9 @@ export function getPackageDownloadCommand(
     throw new Error("Unsafe artifact path");
   }
   const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
-  return `curl -fLO -H "Authorization: Bearer $AK_TOKEN" '${url.replaceAll("'", "%27")}'`;
+  // -O would name the file from the encoded URL (`a%2Bb.tgz`), so name it explicitly.
+  const name = segments[segments.length - 1].replaceAll("'", "'\\''");
+  return `curl -fL -H "Authorization: Bearer $AK_TOKEN" -o '${name}' '${url.replaceAll("'", "%27")}'`;
 }
 
 export const FORMAT_OPTIONS: string[] = [

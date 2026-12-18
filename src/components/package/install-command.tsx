@@ -28,7 +28,7 @@ export function PackageInstallCommand({
   const baseUrl = typeof window === "undefined" ? "" : new URL(
     getActiveInstanceBaseUrl() || window.location.origin, window.location.origin,
   ).href;
-  const { data: downloadCommand, isLoading, error } = useQuery({
+  const { data: download, isLoading, error } = useQuery({
     queryKey: ["artifacts", repositoryKey, "package-download-files", baseUrl, root],
     enabled: nativeCommand === null && !!root && !!version && !!baseUrl,
     queryFn: async () => {
@@ -42,18 +42,34 @@ export function PackageInstallCommand({
       }
       return files;
     },
-    select: (files) => version && files.filter((file) =>
-      file.path.startsWith(`${root}/`) &&
-      (file.version ? file.version === version : file.path.startsWith(`${root}/${version}/`)),
-    ).map((file) => getPackageDownloadCommand(baseUrl, repositoryKey, file.path)).join("\n"),
+    select: (files) => {
+      const commands: string[] = [];
+      let skipped = 0;
+      for (const file of version ? files : []) {
+        if (!file.path.startsWith(`${root}/`) ||
+          !(file.version ? file.version === version : file.path.startsWith(`${root}/${version}/`))) continue;
+        // One unsafe path must not hide the commands for every other file.
+        try {
+          commands.push(getPackageDownloadCommand(baseUrl, repositoryKey, file.path));
+        } catch {
+          skipped++;
+        }
+      }
+      return { command: commands.join("\n"), skipped };
+    },
   });
-  const command = nativeCommand ?? downloadCommand;
+  const command = nativeCommand ?? download?.command;
+  const skipped = nativeCommand === null && download?.skipped
+    ? `${download.skipped} ${download.skipped === 1 ? "file" : "files"} skipped: unsafe path.`
+    : null;
 
   if (!command || (nativeCommand === null && error)) {
     return (
       <span className="text-xs text-muted-foreground" role={error ? "alert" : "status"}>
         {error ? "Could not load download commands. Reload to retry." :
-          isLoading ? "Loading download commands..." : "No files found for this version."}
+          isLoading ? "Loading download commands..." :
+          !root ? "No download command for this format." :
+          skipped ?? "No files found for this version."}
       </span>
     );
   }
@@ -74,7 +90,8 @@ export function PackageInstallCommand({
       </div>
       {nativeCommand === null && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Set AK_TOKEN to an API token with read access.
+          Set AK_TOKEN to an API token with read access. For a public repository, remove the -H option.
+          {skipped && ` ${skipped}`}
         </p>
       )}
     </div>

@@ -206,9 +206,9 @@ describe("getInstallCommand", () => {
 });
 
 describe("getPackageDownloadCommand", () => {
-  it("downloads the actual version path from this instance using curl's remote filename", () => {
+  it("downloads the actual version path from this instance under the file's own name", () => {
     expect(getPackageDownloadCommand("http://localhost:3000", "my-generic", "my-dataset/2026-08-28/data.tar.gz")).toBe(
-      `curl -fLO -H "Authorization: Bearer $AK_TOKEN" 'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz'`,
+      `curl -fL -H "Authorization: Bearer $AK_TOKEN" -o 'data.tar.gz' 'http://localhost:3000/api/v1/repositories/my-generic/download/my-dataset/2026-08-28/data.tar.gz'`,
     );
   });
 
@@ -219,6 +219,8 @@ describe("getPackageDownloadCommand", () => {
       "dataset/1.0/O'Brien $5 (#3)?.zip",
     );
     expect(command).toContain("'https://registry.example/api/v1/instances/remote/proxy/api/v1/repositories/my%20repo/download/dataset/1.0/O%27Brien%20%245%20(%233)%3F.zip'");
+    // The saved name is the decoded basename, not the encoded URL segment.
+    expect(command).toContain(`-o 'O'\\''Brien $5 (#3)?.zip' `);
   });
 
   it.each(["/etc/passwd", "../escape", "dataset/../escape", "dataset/./file", "dataset//file"])(

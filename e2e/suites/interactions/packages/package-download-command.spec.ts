@@ -54,7 +54,7 @@ for (const view of ['repository', 'standalone']) {
     }
 
     const snippet = page.locator('pre').first();
-    await expect(snippet).toContainText('curl -fLO');
+    await expect(snippet).toContainText(`curl -fL -H "Authorization: Bearer $AK_TOKEN" -o 'data.tar.gz'`);
     await expect(snippet).not.toContainText('--no-clobber');
     await expect(snippet).toContainText('/my-dataset/2026-08-28/nested/data.tar.gz');
     await expect(snippet).not.toContainText('old.tar.gz');
