@@ -587,6 +587,16 @@ describe("withExclusions", () => {
     ).toEqual({ days: 30, exclude: { versions: ["latest"] } });
   });
 
+  it("keeps exclude.labels when the editor holds versions (#7223)", async () => {
+    const mod = await import("../lifecycle");
+    expect(
+      mod.withExclusions(
+        { days: 14, exclude: { labels: { retain: "true" }, version_patterns: ["^old"] } },
+        { versions: ["latest"], version_patterns: [] }
+      )
+    ).toEqual({ days: 14, exclude: { labels: { retain: "true" }, versions: ["latest"] } });
+  });
+
   it("leaves a hand-written exclude block alone when the editor is empty", async () => {
     const mod = await import("../lifecycle");
     const config = { days: 30, exclude: { versions: ["stable"] } };
