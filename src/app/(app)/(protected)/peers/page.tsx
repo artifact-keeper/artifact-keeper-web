@@ -15,6 +15,11 @@ import { toast } from "sonner";
 
 import { peersApi } from "@/lib/api/replication";
 import type { PeerInstance } from "@/lib/api/replication";
+import { peerHealth } from "../replication/_lib/peer-health";
+import {
+  PeerBackoffNote,
+  PeerFailuresBadge,
+} from "../replication/_components/peer-failure-signals";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { formatBytes, isSafeUrl } from "@/lib/utils";
 
@@ -101,7 +106,7 @@ export default function PeersPage() {
   });
 
   // -- queries --
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ["peers", statusFilter === "__all__" ? undefined : statusFilter],
     queryFn: () =>
       peersApi.list({
@@ -111,6 +116,7 @@ export default function PeersPage() {
   });
 
   const peers = data?.items ?? [];
+  const peersReadAt = new Date(dataUpdatedAt);
   const onlineCount = peers.filter((p) => p.status === "online").length;
   const syncingCount = peers.filter((p) => p.status === "syncing").length;
 
@@ -188,12 +194,19 @@ export default function PeersPage() {
     {
       id: "status",
       header: "Status",
-      cell: (p) => (
-        <StatusBadge
-          status={p.status}
-          color={STATUS_COLORS[p.status] ?? "default"}
-        />
-      ),
+      cell: (p) => {
+        const health = peerHealth(p, peersReadAt);
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <StatusBadge
+              status={p.status}
+              color={STATUS_COLORS[p.status] ?? "default"}
+            />
+            <PeerFailuresBadge health={health} />
+            <PeerBackoffNote health={health} />
+          </div>
+        );
+      },
     },
     {
       id: "region",

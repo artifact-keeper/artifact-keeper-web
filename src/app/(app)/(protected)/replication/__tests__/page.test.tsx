@@ -160,6 +160,19 @@ describe("ReplicationPage peer failure signals (#1289)", () => {
     );
   });
 
+  it("a backoff still running after the count reset shows on its own", () => {
+    // A successful heartbeat probe resets the count but leaves backoff_until set
+    const until = "2026-12-13T12:05:00Z";
+    peers = [
+      { ...BASE, consecutive_failures: 0, backoff_until: until, transfer_failures_total: 3 },
+    ];
+    render(<ReplicationPage />);
+    expect(card().queryByTestId("peer-failures")).toBeNull();
+    expect(card().getByTestId("peer-backoff")).toHaveTextContent(
+      `Backing off until ${new Date(until).toLocaleString()}`,
+    );
+  });
+
   it("a backoff that ended before the peers were read is not shown", () => {
     peers = [
       {

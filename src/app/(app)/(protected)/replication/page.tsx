@@ -9,7 +9,6 @@ import {
   Globe,
   Loader2,
   Info,
-  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,7 +18,8 @@ import { mutationErrorToast } from "@/lib/error-utils";
 import { formatBytes } from "@/lib/utils";
 import { useRepositories } from "@/hooks/use-repositories";
 import { refreshReplicationDashboard } from "./_lib/refresh";
-import { peerHealth, consecutiveFailuresLabel } from "./_lib/peer-health";
+import { peerHealth } from "./_lib/peer-health";
+import { PeerBackoffNote, PeerFailuresBadge } from "./_components/peer-failure-signals";
 import type { Repository } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -81,9 +81,6 @@ const STATUS_COLORS: Record<string, "green" | "red" | "blue" | "yellow" | "defau
   connected: "green",
   disconnected: "red",
 };
-
-const WARN_STYLE =
-  "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-400";
 
 type ReplicationModeOption = "push" | "pull" | "mirror" | "none";
 
@@ -479,27 +476,10 @@ export default function ReplicationPage() {
                           color={STATUS_COLORS[peer.status] ?? "default"}
                         />
                       </div>
-                      {health.failing && health.consecutiveFailures !== null && (
-                        <Badge
-                          variant="outline"
-                          className={`text-xs ${WARN_STYLE}`}
-                          data-testid="peer-failures"
-                        >
-                          <AlertTriangle aria-hidden="true" />
-                          {consecutiveFailuresLabel(health.consecutiveFailures)}
-                        </Badge>
-                      )}
+                      <PeerFailuresBadge health={health} />
                     </CardHeader>
                     <CardContent className="space-y-3">
-                      {health.backoffUntil && (
-                        <p
-                          className="text-xs text-amber-700 dark:text-amber-400"
-                          data-testid="peer-backoff"
-                        >
-                          Backing off until{" "}
-                          {health.backoffUntil.toLocaleString()}
-                        </p>
-                      )}
+                      <PeerBackoffNote health={health} />
                       {peer.region && (
                         <p className="text-xs text-muted-foreground">
                           Region: {peer.region}
