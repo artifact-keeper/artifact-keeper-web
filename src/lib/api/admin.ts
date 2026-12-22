@@ -129,7 +129,18 @@ export interface ListUsersParams {
    * and the group member picker both want service accounts in their results.
    */
   isServiceAccount?: boolean;
+  /** Server-side sort (#5844), backend LIST_SORT_MIN and later */
+  sortBy?: UserSortKey;
+  sortOrder?: "asc" | "desc";
 }
+
+/** `sort_by` values `GET /api/v1/users` accepts (#5844) */
+export type UserSortKey =
+  | "username"
+  | "email"
+  | "display_name"
+  | "auth_provider"
+  | "created_at";
 
 export interface ListUsersResult {
   items: User[];
@@ -161,6 +172,7 @@ export const adminApi = {
       ...(params.isServiceAccount === undefined
         ? {}
         : { is_service_account: params.isServiceAccount }),
+      ...(params.sortBy ? { sort_by: params.sortBy, sort_order: params.sortOrder } : {}),
     };
     const data = await unwrap(listUsers({
       query: query as ListUsersData['query'],

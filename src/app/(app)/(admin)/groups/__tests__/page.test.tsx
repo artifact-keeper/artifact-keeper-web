@@ -91,6 +91,7 @@ function onBackend(version: string | undefined) {
 }
 
 vi.mock("@tanstack/react-query", () => ({
+  keepPreviousData: "keepPreviousData",
   useQuery: (opts: any) => mockUseQuery(opts),
   useMutation: (opts: any) => mockUseMutation(opts),
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
@@ -211,12 +212,22 @@ vi.mock("@/components/common/page-header", () => ({
 }));
 
 vi.mock("@/components/common/data-table", () => ({
-  DataTable: ({ data, columns, loading, emptyMessage, rowKey }: any) => {
+  DataTable: ({ data, columns, loading, emptyMessage, rowKey, onSortChange, sort, fetching }: any) => {
     if (loading) return <div data-testid="data-table-loading">Loading...</div>;
     if (!data || data.length === 0)
       return <div data-testid="data-table-empty">{emptyMessage}</div>;
     return (
       <table data-testid="data-table">
+        <caption>
+          {fetching && <span data-testid="data-table-fetching" />}
+          {sort && <span data-testid="data-table-sort">{`${sort.column}:${sort.dir}`}</span>}
+          {onSortChange && (
+            <button
+              data-testid="sort-members-desc"
+              onClick={() => onSortChange({ column: "member_count", dir: "desc" })}
+            />
+          )}
+        </caption>
         <tbody>
           {data.map((row: any, i: number) => (
             <tr key={rowKey ? rowKey(row) : i}>
@@ -307,6 +318,7 @@ const groupDetail = {
 };
 
 let capturedQueryConfigs: any[] = [];
+const mockRefetchGroups = vi.fn();
 
 function setupMocks(
   opts: {
@@ -315,6 +327,9 @@ function setupMocks(
     groupsTotal?: number;
     pickerUsers?: any[];
     pickerTotal?: number;
+    groupsError?: boolean;
+    groupsPlaceholder?: boolean;
+    backendVersion?: string | null;
   } = {}
 ) {
   const {
@@ -323,6 +338,9 @@ function setupMocks(
     groupsTotal,
     pickerUsers = [memberUser, nonMemberUser],
     pickerTotal,
+    groupsError = false,
+    groupsPlaceholder = false,
+    backendVersion = "1.14.0",
   } = opts;
 
   mockUseAuth.mockReturnValue({ user });
@@ -332,12 +350,22 @@ function setupMocks(
     capturedQueryConfigs.push(q);
     if (q.queryKey[0] === "admin-groups") {
       return {
-        data: {
-          items: groups,
-          pagination: { total: groupsTotal ?? groups.length },
-        },
+        data: groupsError
+          ? undefined
+          : {
+              items: groups,
+              pagination: { total: groupsTotal ?? groups.length },
+            },
         isLoading: false,
+        isError: groupsError,
+        error: groupsError ? new Error("list failed") : null,
+        refetch: mockRefetchGroups,
+        isFetching: false,
+        isPlaceholderData: groupsPlaceholder,
       };
+    }
+    if (q.queryKey[0] === "health") {
+      return { data: { status: "healthy", version: backendVersion }, isLoading: false };
     }
     if (q.queryKey[0] === "admin-group-detail") {
       return { data: groupDetail, isLoading: false };
@@ -382,6 +410,64 @@ describe("GroupsPage", () => {
   afterEach(() => cleanup());
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("asks the server to sort the groups (#5844)", async () => {
+    setupMocks();
+    render(<GroupsPage />);
+
+    fireEvent.click(screen.getByTestId("sort-members-desc"));
+
+    const groupsQuery = capturedQueryConfigs
+      .filter((c) => c.queryKey[0] === "admin-groups")
+      .at(-1);
+    expect(groupsQuery.queryKey).toEqual([
+      "admin-groups",
+      { column: "member_count", dir: "desc" },
+    ]);
+    await groupsQuery.queryFn();
+    expect(mockGroupsList).toHaveBeenLastCalledWith({
+      per_page: 1000,
+      sort_by: "member_count",
+      sort_order: "desc",
+    });
+  });
+
+  it.each(["1.13.3", "1.14.0-rc.1", "dev", null])(
+    "keeps the browser sort on backend %s, which cannot sort the list (#5844)",
+    async (version) => {
+      setupMocks({ backendVersion: version });
+      render(<GroupsPage />);
+
+      expect(screen.queryByTestId("sort-members-desc")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("data-table-sort")).not.toBeInTheDocument();
+      const groupsQuery = capturedQueryConfigs
+        .filter((c) => c.queryKey[0] === "admin-groups")
+        .at(-1);
+      await groupsQuery.queryFn();
+      expect(mockGroupsList).toHaveBeenLastCalledWith({ per_page: 1000 });
+    }
+  );
+
+  it("keeps the rows on screen while the next sort loads (#5844)", () => {
+    setupMocks({ groupsPlaceholder: true });
+    render(<GroupsPage />);
+
+    const groupsQuery = capturedQueryConfigs.find(
+      (c) => c.queryKey[0] === "admin-groups"
+    );
+    expect(groupsQuery.placeholderData).toBe("keepPreviousData");
+    expect(screen.getByTestId("data-table-fetching")).toBeInTheDocument();
+  });
+
+  it("shows a failed list as an error with a retry, not as no groups", () => {
+    setupMocks({ groupsError: true });
+    render(<GroupsPage />);
+
+    expect(screen.queryByText("No groups yet")).not.toBeInTheDocument();
+    expect(screen.getByText("Couldn't load groups")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mockRefetchGroups).toHaveBeenCalled();
   });
 
   it("renders the groups table for admins", () => {

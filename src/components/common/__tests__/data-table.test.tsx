@@ -163,6 +163,48 @@ describe("DataTable", () => {
 
   // ---- Sorting ----
 
+  it("hands a sort to the server and keeps the row order it got (#5844)", () => {
+    const onSortChange = vi.fn();
+    const rows = [testData[2], testData[0], testData[1]];
+    const { rerender } = render(
+      <DataTable
+        columns={columns}
+        data={rows}
+        sort={{ column: null, dir: "asc" }}
+        onSortChange={onSortChange}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText("Sort by Name"));
+    expect(onSortChange).toHaveBeenLastCalledWith({ column: "name", dir: "asc" });
+    let cells = screen.getAllByRole("cell");
+    expect(cells[0]).toHaveTextContent("Gamma");
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={rows}
+        sort={{ column: "name", dir: "asc" }}
+        onSortChange={onSortChange}
+      />
+    );
+    fireEvent.click(screen.getByLabelText("Sort by Name"));
+    expect(onSortChange).toHaveBeenLastCalledWith({ column: "name", dir: "desc" });
+    cells = screen.getAllByRole("cell");
+    expect(cells[0]).toHaveTextContent("Gamma");
+    expect(screen.getAllByRole("columnheader")[0]).toHaveAttribute(
+      "aria-sort",
+      "ascending"
+    );
+  });
+
+  it("takes a server sort only as sort and onSortChange together (#5844)", () => {
+    // @ts-expect-error onSortChange alone would report every click as asc
+    void (<DataTable columns={columns} data={testData} onSortChange={() => {}} />);
+    // @ts-expect-error sort alone would leave the headers unable to sort
+    void (<DataTable columns={columns} data={testData} sort={{ column: null, dir: "asc" }} />);
+  });
+
   it("sorts ascending on first click of a sortable column", () => {
     render(<DataTable columns={columns} data={testData} />);
 

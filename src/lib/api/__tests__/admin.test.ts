@@ -229,6 +229,30 @@ describe("adminApi", () => {
     expect("is_service_account" in lastQuery).toBe(false);
   });
 
+  it("listUsersPage sends a sort as sort_by and sort_order (#5844)", async () => {
+    mockListUsers.mockResolvedValue({
+      data: { items: [], pagination: { total: 0 } },
+      error: undefined,
+    });
+    const { adminApi } = await import("../admin");
+
+    await adminApi.listUsersPage({ page: 2, perPage: 20, sortBy: "auth_provider", sortOrder: "desc" });
+    expect(mockListUsers).toHaveBeenLastCalledWith({
+      query: {
+        page: 2,
+        per_page: 20,
+        search: undefined,
+        sort_by: "auth_provider",
+        sort_order: "desc",
+      },
+    });
+
+    await adminApi.listUsersPage({ page: 1, perPage: 20 });
+    const lastQuery = mockListUsers.mock.calls.at(-1)![0].query;
+    expect("sort_by" in lastQuery).toBe(false);
+    expect("sort_order" in lastQuery).toBe(false);
+  });
+
   it("getHealth returns health response", async () => {
     const health = {
       status: "ok",

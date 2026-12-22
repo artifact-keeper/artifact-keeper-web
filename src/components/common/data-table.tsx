@@ -24,9 +24,25 @@ export interface DataTableColumn<T> {
   headerClassName?: string;
 }
 
-type SortDir = "asc" | "desc";
+export type SortDir = "asc" | "desc";
 
-interface DataTableProps<T> {
+/** Sort state of a table whose rows the server sorts (#5844) */
+export interface ServerSort {
+  column: string | null;
+  dir: SortDir;
+}
+
+/**
+ * Server-side sort (#5844): with both set, a header click calls `onSortChange`
+ * and the rows are shown in the order they came, since sorting one loaded page
+ * in the browser would not sort the whole list. Both or neither: either one
+ * alone leaves the headers unable to sort
+ */
+export type ServerSortProps =
+  | { sort: ServerSort; onSortChange: (sort: ServerSort) => void }
+  | { sort?: undefined; onSortChange?: undefined };
+
+type DataTableProps<T> = ServerSortProps & {
   columns: DataTableColumn<T>[];
   data: T[];
   /** Total items for server-side pagination */
@@ -42,7 +58,7 @@ interface DataTableProps<T> {
   emptyMessage?: string;
   onRowClick?: (row: T) => void;
   rowKey?: (row: T) => string;
-}
+};
 
 export function DataTable<T>({
   columns,
@@ -58,24 +74,30 @@ export function DataTable<T>({
   emptyMessage = "No data found.",
   onRowClick,
   rowKey,
+  sort,
+  onSortChange,
 }: DataTableProps<T>) {
-  const [sortColumn, setSortColumn] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [localColumn, setLocalColumn] = useState<string | null>(null);
+  const [localDir, setLocalDir] = useState<SortDir>("asc");
+  const sortColumn = sort ? sort.column : localColumn;
+  const sortDir = sort ? sort.dir : localDir;
 
   const handleSort = useCallback(
     (colId: string) => {
-      if (sortColumn === colId) {
-        setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+      const dir: SortDir =
+        sortColumn === colId && sortDir === "asc" ? "desc" : "asc";
+      if (onSortChange) {
+        onSortChange({ column: colId, dir });
       } else {
-        setSortColumn(colId);
-        setSortDir("asc");
+        setLocalColumn(colId);
+        setLocalDir(dir);
       }
     },
-    [sortColumn]
+    [sortColumn, sortDir, onSortChange]
   );
 
   const sortedData = useMemo(() => {
-    if (!sortColumn) return data;
+    if (onSortChange || !sortColumn) return data;
     const col = columns.find((c) => c.id === sortColumn);
     if (!col || !col.accessor) return data;
     const accessor = col.accessor;
@@ -95,7 +117,7 @@ export function DataTable<T>({
       }
       return 0;
     });
-  }, [data, sortColumn, sortDir, columns]);
+  }, [data, sortColumn, sortDir, columns, onSortChange]);
 
   const totalItems = total ?? data.length;
 
