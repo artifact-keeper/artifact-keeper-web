@@ -34,6 +34,40 @@ describe("splitPolicyConfig", () => {
     });
   });
 
+  it("moves the version lists out of a block that also holds labels (#7223)", () => {
+    expect(splitPolicyConfig({ days: 14, exclude: { labels: { retain: "true" }, versions: ["latest"] } }))
+      .toEqual({
+        config: { days: 14, exclude: { labels: { retain: "true" } } },
+        exclusions: { versions: ["latest"], version_patterns: [] },
+      });
+  });
+
+  it("keeps a stored version when another is added next to labels (#7223)", () => {
+    const { config, exclusions } = splitPolicyConfig({
+      days: 14,
+      exclude: { labels: { retain: "true" }, versions: ["latest"] },
+    });
+    expect(withExclusions(config, { ...exclusions, versions: [...exclusions.versions, "stable"] }))
+      .toEqual({ days: 14, exclude: { labels: { retain: "true" }, versions: ["latest", "stable"] } });
+  });
+
+  it("keeps labels when the last version next to them is removed (#7223)", () => {
+    const { config } = splitPolicyConfig({
+      days: 14,
+      exclude: { labels: { retain: "true" }, versions: ["latest"] },
+    });
+    expect(withExclusions(config, { versions: [], version_patterns: [] }))
+      .toEqual({ days: 14, exclude: { labels: { retain: "true" } } });
+  });
+
+  it("moves a string list but leaves one of another shape in the JSON", () => {
+    expect(splitPolicyConfig({ days: 14, exclude: { versions: "latest", version_patterns: ["^v1"] } }))
+      .toEqual({
+        config: { days: 14, exclude: { versions: "latest" } },
+        exclusions: { versions: [], version_patterns: ["^v1"] },
+      });
+  });
+
   it("round-trips: removing the last exclusion removes config.exclude", () => {
     const { config } = splitPolicyConfig(policy.config);
     expect(withExclusions(config, { versions: [], version_patterns: [] })).toEqual({ days: 90 });

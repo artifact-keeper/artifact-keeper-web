@@ -13,15 +13,18 @@ function isStringArray(value: unknown): value is string[] {
  * Split a stored policy `config` into what the edit form shows as raw JSON
  * and what it shows in the exclusions editor.
  *
- * The `exclude` block moves to the editor only when it is exactly the shape
- * the editor can represent (`versions` and/or `version_patterns` string
- * lists). Anything else stays in the JSON untouched, so opening and saving a
- * policy never silently drops a block the editor could not show.
+ * `exclude.versions` and `exclude.version_patterns` each move to the editor
+ * when they are absent or a string list. Every other key of the block, such
+ * as `labels` (artifact-keeper#7223), stays in the JSON untouched, and so
+ * does a list of any other shape, so opening and saving a policy never
+ * silently drops what the editor could not show. Leaving the lists in the
+ * JSON next to another key would let the next save replace them with the
+ * editor's empty lists.
  *
- * Moving `exclude` out of the JSON is what lets removing the last exclusion
+ * Moving the lists out of the JSON is what lets removing the last exclusion
  * actually remove it: `withExclusions` leaves the config untouched when both
  * lists are empty, and the config sent on save no longer carries the old
- * block (the backend replaces `config` whole, it does not merge).
+ * lists (the backend replaces `config` whole, it does not merge).
  */
 export function splitPolicyConfig(config: Record<string, unknown>): {
   config: Record<string, unknown>;
@@ -32,22 +35,20 @@ export function splitPolicyConfig(config: Record<string, unknown>): {
   if (typeof exclude !== "object" || exclude === null || Array.isArray(exclude)) {
     return { config, exclusions: empty };
   }
-  const block = exclude as Record<string, unknown>;
-  const keys = Object.keys(block);
-  const representable =
-    keys.every((k) => k === "versions" || k === "version_patterns") &&
-    (block.versions === undefined || isStringArray(block.versions)) &&
-    (block.version_patterns === undefined || isStringArray(block.version_patterns));
-  if (!representable) return { config, exclusions: empty };
+  const rest: Record<string, unknown> = { ...(exclude as Record<string, unknown>) };
+  const exclusions: PolicyExclusions = { versions: [], version_patterns: [] };
+  for (const key of ["versions", "version_patterns"] as const) {
+    const list = rest[key];
+    if (list !== undefined && !isStringArray(list)) continue;
+    exclusions[key] = list ?? [];
+    delete rest[key];
+  }
 
-  const { exclude: _moved, ...rest } = config;
+  const { exclude: _moved, ...others } = config;
   void _moved;
   return {
-    config: rest,
-    exclusions: {
-      versions: (block.versions as string[] | undefined) ?? [],
-      version_patterns: (block.version_patterns as string[] | undefined) ?? [],
-    },
+    config: Object.keys(rest).length > 0 ? { ...others, exclude: rest } : others,
+    exclusions,
   };
 }
 
