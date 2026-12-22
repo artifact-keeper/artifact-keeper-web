@@ -77,6 +77,15 @@ describe("groupsApi", () => {
     });
   });
 
+  it("list sends a sort as sort_by and sort_order (#5844)", async () => {
+    mockListGroups.mockResolvedValue({ data: { items: [], pagination: { total: 0 } }, error: undefined });
+    const { groupsApi } = await import("../groups");
+    await groupsApi.list({ per_page: 1000, sort_by: "member_count", sort_order: "desc" });
+    expect(mockListGroups).toHaveBeenLastCalledWith({
+      query: { per_page: 1000, sort_by: "member_count", sort_order: "desc" },
+    });
+  });
+
   it("list throws on error", async () => {
     mockListGroups.mockResolvedValue({ data: undefined, error: "fail" });
     const { groupsApi } = await import("../groups");

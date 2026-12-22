@@ -101,6 +101,7 @@ function onBackend(version: string | undefined) {
 }
 
 vi.mock("@tanstack/react-query", () => ({
+  keepPreviousData: "keepPreviousData",
   useQuery: (opts: any) => mockUseQuery(opts),
   useMutation: (opts: any) => mockUseMutation(opts),
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
@@ -246,14 +247,28 @@ vi.mock("@/components/common/data-table", () => ({
     onPageChange,
     onPageSizeChange,
     onSortChange,
+    sort,
+    fetching,
   }: any) => {
     if (loading) return <div data-testid="data-table-loading">Loading...</div>;
-    const sortButton = onSortChange ? (
-      <button
-        data-testid="sort-email-desc"
-        onClick={() => onSortChange({ column: "email", dir: "desc" })}
-      />
-    ) : null;
+    const sortButton = (
+      <>
+        {fetching && <span data-testid="data-table-fetching" />}
+        {sort && <span data-testid="data-table-sort">{`${sort.column}:${sort.dir}`}</span>}
+        {onSortChange && (
+          <>
+            <button
+              data-testid="sort-email-desc"
+              onClick={() => onSortChange({ column: "email", dir: "desc" })}
+            />
+            <button
+              data-testid="sort-auth-asc"
+              onClick={() => onSortChange({ column: "auth_source", dir: "asc" })}
+            />
+          </>
+        )}
+      </>
+    );
     if (!data || data.length === 0)
       return (
         <div data-testid="data-table-empty">
@@ -404,6 +419,7 @@ const mockTokens = [
 // Track mutation handlers so we can trigger them in tests
 let capturedMutationConfigs: any[] = [];
 let capturedQueryConfigs: any[] = [];
+const mockRefetchUsers = vi.fn();
 
 /**
  * Map from a mutation identifier (by index in registration order) to its config.
@@ -433,6 +449,9 @@ function setupMocks(opts: {
   users?: any[];
   usersTotal?: number;
   usersLoading?: boolean;
+  usersError?: boolean;
+  usersPlaceholder?: boolean;
+  backendVersion?: string | null;
   tokens?: any[];
   tokensLoading?: boolean;
   mutationOverrides?: Record<number, Partial<{ isPending: boolean }>>;
@@ -442,6 +461,9 @@ function setupMocks(opts: {
     users = mockUsers,
     usersTotal,
     usersLoading = false,
+    usersError = false,
+    usersPlaceholder = false,
+    backendVersion = "1.14.0",
     tokens = [],
     tokensLoading = false,
     mutationOverrides = {},
@@ -458,11 +480,19 @@ function setupMocks(opts: {
     if (opts.queryKey[0] === "admin-users") {
       return {
         data:
-          users === undefined
+          users === undefined || usersError
             ? undefined
             : { items: users, total: usersTotal ?? users.length },
         isLoading: usersLoading,
+        isError: usersError,
+        error: usersError ? new Error("list failed") : null,
+        refetch: mockRefetchUsers,
+        isFetching: false,
+        isPlaceholderData: usersPlaceholder,
       };
+    }
+    if (opts.queryKey[0] === "health") {
+      return { data: { status: "healthy", version: backendVersion }, isLoading: false };
     }
     if (opts.queryKey[0] === "admin-user-tokens") {
       return { data: tokens, isLoading: tokensLoading };
@@ -1351,9 +1381,12 @@ describe("UsersPage", () => {
 
     it("asks the server to sort, from page 1 (#5844)", async () => {
       mockAdminListUsersPage.mockResolvedValue({ items: [], total: 0 });
-      setupMocks();
+      setupMocks({ usersTotal: 57 });
       render(<UsersPage />);
 
+      // Move to page 2 first so the reset back to page 1 is observable
+      fireEvent.click(screen.getByTestId("next-page"));
+      expect(screen.getByTestId("pagination-page")).toHaveTextContent("2");
       fireEvent.click(screen.getByTestId("sort-email-desc"));
 
       const usersQuery = capturedQueryConfigs
@@ -1373,6 +1406,65 @@ describe("UsersPage", () => {
         sortBy: "email",
         sortOrder: "desc",
       });
+    });
+
+    it("sends the auth_provider key for the Auth Source column (#5844)", async () => {
+      mockAdminListUsersPage.mockResolvedValue({ items: [], total: 0 });
+      setupMocks();
+      render(<UsersPage />);
+
+      fireEvent.click(screen.getByTestId("sort-auth-asc"));
+
+      const usersQuery = capturedQueryConfigs
+        .filter((c) => c.queryKey[0] === "admin-users")
+        .at(-1);
+      await usersQuery.queryFn();
+      expect(mockAdminListUsersPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: "auth_provider", sortOrder: "asc" })
+      );
+    });
+
+    it.each(["1.13.3", "1.14.0-rc.1", "dev", null])(
+      "keeps the browser sort on backend %s, which cannot sort the list (#5844)",
+      async (version) => {
+        mockAdminListUsersPage.mockResolvedValue({ items: [], total: 0 });
+        setupMocks({ backendVersion: version });
+        render(<UsersPage />);
+
+        expect(screen.queryByTestId("sort-email-desc")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("data-table-sort")).not.toBeInTheDocument();
+        const usersQuery = capturedQueryConfigs
+          .filter((c) => c.queryKey[0] === "admin-users")
+          .at(-1);
+        await usersQuery.queryFn();
+        expect(mockAdminListUsersPage).toHaveBeenLastCalledWith({
+          page: 1,
+          perPage: 20,
+          isServiceAccount: false,
+        });
+      }
+    );
+
+    it("keeps the rows on screen while the next sort or page loads (#5844)", () => {
+      setupMocks({ usersPlaceholder: true });
+      render(<UsersPage />);
+
+      const usersQuery = capturedQueryConfigs.find(
+        (c) => c.queryKey[0] === "admin-users"
+      );
+      expect(usersQuery.placeholderData).toBe("keepPreviousData");
+      expect(screen.getByTestId("data-table")).toBeInTheDocument();
+      expect(screen.getByTestId("data-table-fetching")).toBeInTheDocument();
+    });
+
+    it("shows a failed list as an error with a retry, not as no users", () => {
+      setupMocks({ usersError: true });
+      render(<UsersPage />);
+
+      expect(screen.queryByText("No users yet")).not.toBeInTheDocument();
+      expect(screen.getByText("Couldn't load users")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(mockRefetchUsers).toHaveBeenCalled();
     });
 
     it("queryFn calls adminApi.listUsersPage with the current page", async () => {

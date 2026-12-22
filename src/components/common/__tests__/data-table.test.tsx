@@ -198,6 +198,13 @@ describe("DataTable", () => {
     );
   });
 
+  it("takes a server sort only as sort and onSortChange together (#5844)", () => {
+    // @ts-expect-error onSortChange alone would report every click as asc
+    void (<DataTable columns={columns} data={testData} onSortChange={() => {}} />);
+    // @ts-expect-error sort alone would leave the headers unable to sort
+    void (<DataTable columns={columns} data={testData} sort={{ column: null, dir: "asc" }} />);
+  });
+
   it("sorts ascending on first click of a sortable column", () => {
     render(<DataTable columns={columns} data={testData} />);
 

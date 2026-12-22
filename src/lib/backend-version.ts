@@ -104,3 +104,10 @@ export const BUILD_DELETE_MIN = "1.13.0";
  * `end_session_url` in the logout response. Earlier backends ignore both.
  */
 export const OIDC_RP_LOGOUT_MIN = "1.13.0";
+
+/**
+ * Backend release that sorts the user and group lists on `sort_by` and
+ * `sort_order` (artifact-keeper#7285, #5844). Earlier backends ignore both and
+ * always order by username or name, so the tables keep the browser sort there.
+ */
+export const LIST_SORT_MIN = "1.14.0";

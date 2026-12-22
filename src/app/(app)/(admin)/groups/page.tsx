@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, useCallback, useDeferredValue } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+} from "@tanstack/react-query";
 import {
   Plus,
   Pencil,
@@ -13,9 +18,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { groupsApi } from "@/lib/api/groups";
+import { groupsApi, type GroupSortKey } from "@/lib/api/groups";
 import { adminApi } from "@/lib/api/admin";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { backendAtLeast, LIST_SORT_MIN } from "@/lib/backend-version";
 import { invalidateGroup } from "@/lib/query-keys";
 import { useAuth } from "@/providers/auth-provider";
 import type { Group, GroupMember } from "@/types/groups";
@@ -48,12 +54,14 @@ import {
 } from "@/components/ui/tooltip";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
 import { PageHeader } from "@/components/common/page-header";
 import {
   DataTable,
   type DataTableColumn,
   type ServerSort,
+  type ServerSortProps,
 } from "@/components/common/data-table";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -74,6 +82,13 @@ const SSO_DISABLED_LABEL = "Editing not permitted (synced via SSO)";
 const SSO_READONLY_LABEL = "Read-only, editing not permitted (synced via SSO)";
 
 // -- page --
+
+/** Table column to `sort_by` on `GET /api/v1/groups` (#5844) */
+const GROUP_SORT_KEYS: Record<string, GroupSortKey> = {
+  name: "name",
+  member_count: "member_count",
+  created_at: "created_at",
+};
 
 export default function GroupsPage() {
   const { user: currentUser } = useAuth();
@@ -96,15 +111,36 @@ export default function GroupsPage() {
   const [sort, setSort] = useState<ServerSort>({ column: null, dir: "asc" });
 
   // -- queries --
-  const { data: groupsData, isLoading } = useQuery({
+  // Older backends ignore sort_by and order by name, so the table keeps its
+  // browser sort there
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => adminApi.getHealth(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const serverSort = backendAtLeast(health?.version, LIST_SORT_MIN);
+  const sortBy = serverSort && sort.column ? GROUP_SORT_KEYS[sort.column] : undefined;
+  const sortProps: ServerSortProps = serverSort ? { sort, onSortChange: setSort } : {};
+
+  const {
+    data: groupsData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+    isPlaceholderData,
+  } = useQuery({
     queryKey: ["admin-groups", sort],
     queryFn: () =>
       groupsApi.list({
         per_page: 1000,
-        sort_by: sort.column ?? undefined,
-        sort_order: sort.column ? sort.dir : undefined,
+        ...(sortBy ? { sort_by: sortBy, sort_order: sort.dir } : {}),
       }),
     enabled: !!currentUser?.is_admin,
+    // A new sort keeps the rows and headers on screen, so a focused sort
+    // button stays mounted while the sorted rows load
+    placeholderData: keepPreviousData,
   });
 
   const groups = groupsData?.items ?? [];
@@ -368,7 +404,23 @@ export default function GroupsPage() {
         }
       />
 
-      {!isLoading && groups.length === 0 ? (
+      {isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn&apos;t load groups</AlertTitle>
+          <AlertDescription>
+            <p>{toUserMessage(error, "The server could not be reached.")}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : !isLoading && groups.length === 0 ? (
         <EmptyState
           icon={Users2}
           title="No groups yet"
@@ -384,9 +436,9 @@ export default function GroupsPage() {
         <DataTable
           columns={columns}
           data={groups}
-          sort={sort}
-          onSortChange={setSort}
+          {...sortProps}
           loading={isLoading}
+          fetching={isPlaceholderData}
           emptyMessage="No groups found."
           rowKey={(g) => g.id}
         />

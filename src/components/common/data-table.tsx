@@ -32,7 +32,17 @@ export interface ServerSort {
   dir: SortDir;
 }
 
-interface DataTableProps<T> {
+/**
+ * Server-side sort (#5844): with both set, a header click calls `onSortChange`
+ * and the rows are shown in the order they came, since sorting one loaded page
+ * in the browser would not sort the whole list. Both or neither: either one
+ * alone leaves the headers unable to sort
+ */
+export type ServerSortProps =
+  | { sort: ServerSort; onSortChange: (sort: ServerSort) => void }
+  | { sort?: undefined; onSortChange?: undefined };
+
+type DataTableProps<T> = ServerSortProps & {
   columns: DataTableColumn<T>[];
   data: T[];
   /** Total items for server-side pagination */
@@ -48,14 +58,7 @@ interface DataTableProps<T> {
   emptyMessage?: string;
   onRowClick?: (row: T) => void;
   rowKey?: (row: T) => string;
-  /**
-   * Server-side sort (#5844): when set, a header click calls `onSortChange`
-   * and the rows are shown in the order they came, since sorting one loaded
-   * page in the browser would not sort the whole list
-   */
-  sort?: ServerSort;
-  onSortChange?: (sort: ServerSort) => void;
-}
+};
 
 export function DataTable<T>({
   columns,

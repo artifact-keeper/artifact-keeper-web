@@ -2,7 +2,12 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+} from "@tanstack/react-query";
 import {
   Plus,
   Pencil,
@@ -24,9 +29,10 @@ import {
   resetPassword as sdkResetPassword,
   deleteUser as sdkDeleteUser,
 } from "@artifact-keeper/sdk";
-import { adminApi } from "@/lib/api/admin";
+import { adminApi, type UserSortKey } from "@/lib/api/admin";
 import type { ApiKey } from "@/lib/api/profile";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { backendAtLeast, LIST_SORT_MIN } from "@/lib/backend-version";
 import { invalidateGroup } from "@/lib/query-keys";
 import { useAuth } from "@/providers/auth-provider";
 import type { User, CreateUserResponse } from "@/types";
@@ -56,6 +62,7 @@ import {
   DataTable,
   type DataTableColumn,
   type ServerSort,
+  type ServerSortProps,
 } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AuthSourceBadge, getAuthProviderLabel } from "@/components/common/auth-source-badge";
@@ -106,7 +113,7 @@ const EMPTY_CREATE: CreateUserForm = {
 // -- page --
 
 /** Table column to `sort_by` on `GET /api/v1/users` (#5844) */
-const USER_SORT_KEYS: Record<string, string> = {
+const USER_SORT_KEYS: Record<string, UserSortKey> = {
   username: "username",
   email: "email",
   display_name: "display_name",
@@ -152,17 +159,46 @@ export default function UsersPage() {
   // has to be server-side: this listing is paginated (#564), so dropping rows
   // from a page in the browser would leave `total` counting rows the page no
   // longer shows.
-  const { data: usersData, isLoading } = useQuery({
+  // Older backends ignore sort_by and order by username, so the table keeps
+  // its browser sort there (#5844)
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => adminApi.getHealth(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const serverSort = backendAtLeast(health?.version, LIST_SORT_MIN);
+  const sortBy = serverSort && sort.column ? USER_SORT_KEYS[sort.column] : undefined;
+  const sortProps: ServerSortProps = serverSort
+    ? {
+        sort,
+        onSortChange: (next) => {
+          setSort(next);
+          setPage(1);
+        },
+      }
+    : {};
+
+  const {
+    data: usersData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+    isPlaceholderData,
+  } = useQuery({
     queryKey: ["admin-users", page, pageSize, sort],
     queryFn: () =>
       adminApi.listUsersPage({
         page,
         perPage: pageSize,
         isServiceAccount: false,
-        sortBy: sort.column ? USER_SORT_KEYS[sort.column] : undefined,
-        sortOrder: sort.column ? sort.dir : undefined,
+        ...(sortBy ? { sortBy, sortOrder: sort.dir } : {}),
       }),
     enabled: !!currentUser?.is_admin,
+    // A new page or sort keeps the rows and headers on screen, so a focused
+    // sort button stays mounted while the next rows load
+    placeholderData: keepPreviousData,
   });
 
   const users = usersData?.items;
@@ -523,7 +559,23 @@ export default function UsersPage() {
         }
       />
 
-      {!isLoading && totalUsers === 0 ? (
+      {isError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn&apos;t load users</AlertTitle>
+          <AlertDescription>
+            <p>{toUserMessage(error, "The server could not be reached.")}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : !isLoading && totalUsers === 0 ? (
         <EmptyState
           icon={Users}
           title="No users yet"
@@ -548,12 +600,9 @@ export default function UsersPage() {
             setPage(1);
           }}
           pageSizeOptions={[20, 50, 100]}
-          sort={sort}
-          onSortChange={(next) => {
-            setSort(next);
-            setPage(1);
-          }}
+          {...sortProps}
           loading={isLoading}
+          fetching={isPlaceholderData}
           emptyMessage="No users found."
           rowKey={(u) => u.id}
         />
