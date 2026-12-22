@@ -18,6 +18,8 @@ import { mutationErrorToast } from "@/lib/error-utils";
 import { formatBytes } from "@/lib/utils";
 import { useRepositories } from "@/hooks/use-repositories";
 import { refreshReplicationDashboard } from "./_lib/refresh";
+import { peerHealth } from "./_lib/peer-health";
+import { PeerBackoffNote, PeerFailuresBadge } from "./_components/peer-failure-signals";
 import type { Repository } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -90,12 +92,13 @@ export default function ReplicationPage() {
   const [topologyPeerId, setTopologyPeerId] = useState<string>("__none__");
   const [repoModes, setRepoModes] = useState<Record<string, ReplicationModeOption>>({});
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ["peers"],
     queryFn: () => peersApi.list({ per_page: 100 }),
   });
 
   const peers = data?.items ?? [];
+  const peersReadAt = new Date(dataUpdatedAt);
   const onlineCount = peers.filter((p) => p.status === "online").length;
   const syncingCount = peers.filter((p) => p.status === "syncing").length;
   const totalCacheUsed = peers.reduce((a, p) => a + p.cache_used_bytes, 0);
@@ -462,18 +465,21 @@ export default function ReplicationPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {peers.map((peer) => {
                 const pct = cachePercent(peer);
+                const health = peerHealth(peer, peersReadAt);
                 return (
-                  <Card key={peer.id}>
+                  <Card key={peer.id} data-testid={`peer-card-${peer.id}`}>
                     <CardHeader className="pb-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <CardTitle className="text-sm">{peer.name}</CardTitle>
                         <StatusBadge
                           status={peer.status}
                           color={STATUS_COLORS[peer.status] ?? "default"}
                         />
                       </div>
+                      <PeerFailuresBadge health={health} />
                     </CardHeader>
                     <CardContent className="space-y-3">
+                      <PeerBackoffNote health={health} />
                       {peer.region && (
                         <p className="text-xs text-muted-foreground">
                           Region: {peer.region}
@@ -518,6 +524,14 @@ export default function ReplicationPage() {
                               : "Never"}
                           </p>
                         </div>
+                        {health.transferFailuresTotal !== null && (
+                          <div data-testid="peer-transfer-failures">
+                            <p className="font-medium text-foreground">
+                              Failed Transfers
+                            </p>
+                            <p>{health.transferFailuresTotal}</p>
+                          </div>
+                        )}
                       </div>
                     </CardContent>
                   </Card>
