@@ -466,4 +466,20 @@ describe("FileViewer", () => {
       "/api/v1/repositories/npm-local/download/package/lib/index.js"
     );
   });
+
+  it("links the download to the format route when one is given (#1330)", () => {
+    (treeApi.getContent as Mock).mockReturnValue(new Promise(() => {}));
+
+    renderFileViewer({
+      repositoryKey: "npm-remote",
+      filePath: "is-odd/-/is-odd-3.0.1.tgz",
+      fileName: "is-odd-3.0.1.tgz",
+      downloadPath: "/npm/npm-remote/is-odd/-/is-odd-3.0.1.tgz",
+    });
+
+    expect(screen.getByRole("link", { name: /download .+/i })).toHaveAttribute(
+      "href",
+      "/npm/npm-remote/is-odd/-/is-odd-3.0.1.tgz"
+    );
+  });
 });

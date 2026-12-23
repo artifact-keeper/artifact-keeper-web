@@ -42,6 +42,8 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { FileViewer } from "@/components/package/file-viewer";
+import { useFormatHandlers } from "@/hooks/use-format-handlers";
+import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TreeNode } from "@/types/tree";
 import { PackageDependencies } from "./package-dependencies";
@@ -69,6 +71,7 @@ export function PackagesTabContent(props: PackagesTabContentProps) {
 function CatalogPackagesTab({
   repositoryKey,
   repositoryFormat,
+  repositoryType,
 }: PackagesTabContentProps) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -126,6 +129,7 @@ function CatalogPackagesTab({
         versionsLoading={versionsLoading}
         repositoryKey={repositoryKey}
         repositoryFormat={repositoryFormat}
+        repositoryType={repositoryType}
         onBack={handleBack}
       />
     );
@@ -245,6 +249,7 @@ function PackageDetailView({
   versionsLoading,
   repositoryKey,
   repositoryFormat,
+  repositoryType,
   onBack,
 }: {
   pkg: Package;
@@ -252,9 +257,11 @@ function PackageDetailView({
   versionsLoading: boolean;
   repositoryKey: string;
   repositoryFormat: string;
+  repositoryType?: string;
   onBack: () => void;
 }) {
   const [selectedFile, setSelectedFile] = useState<TreeNode | null>(null);
+  const { data: formatHandlers } = useFormatHandlers();
   const installLocation = { host: currentRegistryHost(), repoKey: repositoryKey };
   const installCmd = getInstallCommand(
     pkg.name,
@@ -438,6 +445,11 @@ function PackageDetailView({
                 <FileViewer
                   repositoryKey={repositoryKey}
                   filePath={repositoryRelativeTreePath(repositoryKey, selectedFile.path)}
+                  downloadPath={formatRouteDownloadPathFor(
+                    { key: repositoryKey, format: repositoryFormat, repo_type: repositoryType },
+                    repositoryRelativeTreePath(repositoryKey, selectedFile.path),
+                    formatHandlers,
+                  )}
                   fileName={selectedFile.name}
                   fileSize={selectedFile.metadata?.artifact?.size_bytes}
                   onClose={() => setSelectedFile(null)}
