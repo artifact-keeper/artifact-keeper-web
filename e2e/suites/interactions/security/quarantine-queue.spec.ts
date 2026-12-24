@@ -33,7 +33,7 @@ test('releases the reviewed digest when a hosted tag moves during confirmation',
   }));
 
   await page.goto('/quarantine');
-  await page.getByRole('row', { name: /team\/service/ }).getByRole('button', { name: 'Release' }).click();
+  await page.getByRole('row', { name: /team\/service/ }).getByRole('button', { name: 'Release team/service@stable in images' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText(`sha256:${reviewed}`)).toBeVisible();
 

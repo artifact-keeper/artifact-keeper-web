@@ -42,6 +42,7 @@ import { repositoriesApi } from "@/lib/api/repositories";
 import { artifactsApi } from "@/lib/api/artifacts";
 import { securityApi } from "@/lib/api/security";
 import { quarantineApi } from "@/lib/api/quarantine";
+import { HOLD_SUMMARY_QUERY_KEY, QUARANTINE_HOLDS_QUERY_KEY } from "@/lib/api/holds";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { isPluginBackedRepo, repoFormatLabel } from "@/lib/repo-format";
@@ -679,6 +680,8 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
         queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
         queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
         queryClient.invalidateQueries({ queryKey: ["quarantine-status", artifactId] });
+        queryClient.invalidateQueries({ queryKey: QUARANTINE_HOLDS_QUERY_KEY });
+        queryClient.invalidateQueries({ queryKey: HOLD_SUMMARY_QUERY_KEY });
         closeQuarantineDialog();
         const verb = action === "release" ? "released" : "rejected";
         const message = `The tag moved to ${result.moved_to_digest} before the action landed. The image you reviewed${
@@ -693,6 +696,8 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
       queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
       queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
       queryClient.invalidateQueries({ queryKey: ["quarantine-status", artifactId] });
+      queryClient.invalidateQueries({ queryKey: QUARANTINE_HOLDS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: HOLD_SUMMARY_QUERY_KEY });
       // Apply the same transition the backend just wrote to the copy the open
       // dialog holds: both transitions clear `quarantine_until`, a release
       // moves the status to "released", a rejection to "rejected". The status

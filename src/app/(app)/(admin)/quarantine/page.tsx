@@ -4,19 +4,22 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldAlert, RefreshCw, AlertCircle } from "lucide-react";
 
 import {
   holdsApi,
   HOLD_KINDS,
   DEFAULT_HOLD_KINDS,
+  HOLD_SUMMARY_QUERY_KEY,
   QUARANTINE_HOLDS_QUERY_KEY,
   formatHoldRemaining,
   joinHoldKinds,
   quarantineHoldKey,
   type HoldKind,
+  type QuarantineHold,
 } from "@/lib/api/holds";
+import { QUARANTINE_BADGE_LABELS } from "@/lib/quarantine";
 import { toUserMessage } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 import { formatDate } from "@/lib/utils";
@@ -24,10 +27,13 @@ import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { DataTablePagination } from "@/components/common/data-table-pagination";
 import { HoldsNav } from "@/components/common/holds-nav";
 import { HoldDecisionDialog, type HoldAction } from "./hold-decision-dialog";
+
+const PAGE_SIZE = 100;
 
 const KIND_BADGE_CLASS: Record<HoldKind, string> = {
   active:
@@ -46,14 +52,30 @@ function useNowTick(intervalMs = 15_000): number {
   return now;
 }
 
+function holdActionLabel(hold: QuarantineHold, action: "Release" | "Reject"): string {
+  return `${action} ${hold.name}${hold.version ? `@${hold.version}` : ""} in ${hold.repositoryKey}`;
+}
+
+function holdSourceLabel(hold: QuarantineHold): string | null {
+  if (!hold.holdSource) return null;
+  if (hold.holdSource === "scan_policy") return QUARANTINE_BADGE_LABELS.policy_refused;
+  if (hold.holdSource === "upload") return "Upload";
+  if (hold.holdSource === "admin") return "Admin";
+  return hold.holdSource;
+}
+
 export default function QuarantineHoldsPage() {
   useDocumentTitle("Quarantine");
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const [kinds, setKinds] = useState<HoldKind[]>([...DEFAULT_HOLD_KINDS]);
+  const [repositoryKey, setRepositoryKey] = useState("");
+  const [page, setPage] = useState(1);
   const [action, setAction] = useState<HoldAction | null>(null);
 
   const kindsKey = [...kinds].sort().join(",");
+  const repositoryFilter = repositoryKey.trim();
   const {
     data: holdPage,
     isLoading,
@@ -63,21 +85,33 @@ export default function QuarantineHoldsPage() {
     isFetching,
     dataUpdatedAt,
   } = useQuery({
-    queryKey: [...QUARANTINE_HOLDS_QUERY_KEY, kindsKey],
-    queryFn: () => holdsApi.listQuarantine({ kinds, perPage: 100 }),
+    queryKey: [...QUARANTINE_HOLDS_QUERY_KEY, kindsKey, repositoryFilter, page],
+    queryFn: () => holdsApi.listQuarantine({
+      kinds,
+      page,
+      perPage: PAGE_SIZE,
+      ...(repositoryFilter ? { repositoryKey: repositoryFilter } : {}),
+    }),
     enabled: !!user?.is_admin && kinds.length > 0,
   });
 
   const rows = holdPage?.items ?? [];
+  const total = holdPage?.total ?? 0;
   const now = useNowTick();
   const elapsed = Math.max(0, Math.floor((now - (dataUpdatedAt || now)) / 1000));
 
   const toggleKind = (kind: HoldKind, checked: boolean) => {
+    setPage(1);
     setKinds((current) =>
       checked
         ? HOLD_KINDS.filter((k) => k === kind || current.includes(k))
         : current.filter((k) => k !== kind),
     );
+  };
+
+  const refreshQueue = () => {
+    queryClient.invalidateQueries({ queryKey: HOLD_SUMMARY_QUERY_KEY });
+    void refetch();
   };
 
   if (!user?.is_admin) {
@@ -119,12 +153,23 @@ export default function QuarantineHoldsPage() {
           ))}
         </fieldset>
 
+        <Input
+          value={repositoryKey}
+          onChange={(event) => {
+            setRepositoryKey(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Repository key"
+          aria-label="Filter by repository"
+          className="w-48"
+        />
+
         <Button
           variant="outline"
           size="sm"
           className="ml-auto"
           disabled={isFetching || kinds.length === 0}
-          onClick={() => refetch()}
+          onClick={refreshQueue}
         >
           <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
           Refresh
@@ -149,7 +194,7 @@ export default function QuarantineHoldsPage() {
           <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
           <p className="text-sm font-medium">Couldn&apos;t load the quarantine queue</p>
           <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
+          <Button variant="outline" size="sm" className="mt-4" onClick={refreshQueue} disabled={isFetching}>
             <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
             Retry
           </Button>
@@ -182,14 +227,18 @@ export default function QuarantineHoldsPage() {
             <tbody className="divide-y">
               {rows.map((hold) => {
                 const { artifactId } = hold;
+                const sourceLabel = holdSourceLabel(hold);
                 return (
                   <tr key={quarantineHoldKey(hold)}>
                     <td className="px-3 py-2">
-                      <Badge variant="outline">{hold.source}</Badge>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge variant="outline">{hold.source}</Badge>
+                        {sourceLabel && <Badge variant="outline">{sourceLabel}</Badge>}
+                      </div>
                     </td>
                     <td className="px-3 py-2 font-medium">
                       {hold.name}
-                      {hold.source === "proxy-cache" && hold.path && (
+                      {hold.path && (
                         <div className="mt-0.5 max-w-xs truncate font-mono text-xs text-muted-foreground" title={hold.path}>
                           {hold.path}
                         </div>
@@ -232,6 +281,7 @@ export default function QuarantineHoldsPage() {
                           <Button
                             variant="outline"
                             size="sm"
+                            aria-label={holdActionLabel(hold, "Release")}
                             onClick={() => setAction({ hold, artifactId, target: "release" })}
                           >
                             Release
@@ -239,6 +289,7 @@ export default function QuarantineHoldsPage() {
                           <Button
                             variant="outline"
                             size="sm"
+                            aria-label={holdActionLabel(hold, "Reject")}
                             onClick={() => setAction({ hold, artifactId, target: "reject" })}
                           >
                             Reject
@@ -254,7 +305,15 @@ export default function QuarantineHoldsPage() {
         </div>
       )}
 
-      <ListTruncationNotice shown={rows.length} total={holdPage?.total ?? 0} />
+      {kinds.length > 0 && !isLoading && !isError && total > 0 && (
+        <DataTablePagination
+          total={total}
+          page={page}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          itemLabel="holds"
+        />
+      )}
 
       {action && <HoldDecisionDialog action={action} onClose={() => setAction(null)} />}
     </div>

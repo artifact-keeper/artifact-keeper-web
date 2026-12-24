@@ -9,6 +9,7 @@ import { HOLD_SUMMARY_QUERY_KEY, QUARANTINE_HOLDS_QUERY_KEY, type QuarantineHold
 import { backendAtLeast } from "@/lib/backend-version";
 import { isOciManifestPath, ociExpectedDigest } from "@/lib/quarantine";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { ApiError } from "@/lib/api/fetch";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -55,30 +56,43 @@ export function HoldDecisionDialog({ action, onClose }: { action: HoldAction; on
   });
   const minimum = target === "release" ? "1.12.4" : "1.12.0";
   const supportsDigest = backendAtLeast(health.data?.version, minimum);
-  const ready = !needsLookup || (review && !review.error && (!digest || supportsDigest));
+  const healthUnknown = !!digest && health.isError && !health.data;
+  const ready = !needsLookup || (review && !review.error && (!digest || (!healthUnknown && supportsDigest)));
+  const packageLabel = `${hold.name}${hold.version ? `@${hold.version}` : ""}`;
+
+  const refreshHoldQueries = () => {
+    for (const queryKey of [
+      QUARANTINE_HOLDS_QUERY_KEY, HOLD_SUMMARY_QUERY_KEY,
+      ["artifacts", hold.repositoryKey], ["artifact-tree", hold.repositoryKey],
+      ["quarantine-status", artifactId],
+    ]) {
+      queryClient.invalidateQueries({ queryKey });
+    }
+  };
 
   const mutation = useMutation({
     mutationFn: () => target === "release"
       ? quarantineApi.release(artifactId, digest)
       : quarantineApi.reject(artifactId, reason.trim(), digest),
     onSuccess: (result) => {
-      for (const queryKey of [
-        QUARANTINE_HOLDS_QUERY_KEY, HOLD_SUMMARY_QUERY_KEY,
-        ["artifacts", hold.repositoryKey], ["artifact-tree", hold.repositoryKey],
-        ["quarantine-status", artifactId],
-      ]) {
-        queryClient.invalidateQueries({ queryKey });
-      }
+      refreshHoldQueries();
       const verb = target === "release" ? "released" : "rejected";
       if (result.moved_to_digest) {
         toast.warning(`The reviewed image (${result.held_digest ?? digest}) was ${verb}. The tag now points to ${result.moved_to_digest}, which was left unchanged.`);
       } else {
         const label = target === "release" ? "Released" : "Rejected";
-        toast.success(`${label} ${hold.name}${hold.version ? `@${hold.version}` : ""}`);
+        toast.success(`${label} ${packageLabel}`);
       }
       onClose();
     },
-    onError: mutationErrorToast(`Could not ${target} artifact`),
+    onError: (error) => {
+      mutationErrorToast(`Could not ${target} artifact`)(error);
+      if (isConflict(error)) {
+        queryClient.invalidateQueries({ queryKey: QUARANTINE_HOLDS_QUERY_KEY });
+        queryClient.invalidateQueries({ queryKey: HOLD_SUMMARY_QUERY_KEY });
+        onClose();
+      }
+    },
   });
 
   return (
@@ -87,17 +101,25 @@ export function HoldDecisionDialog({ action, onClose }: { action: HoldAction; on
         <DialogHeader>
           <DialogTitle>
             {target === "release" ? "Release " : "Reject "}
-            {hold.name}
-            {hold.version ? `@${hold.version}` : ""}
+            {packageLabel}
           </DialogTitle>
           <DialogDescription>
             {target === "release"
               ? hold.kind === "expired"
                 ? "This clears the expired quarantine label. Downloads already work because the window lapsed."
-                : "This lifts the hold. Clients can download the package immediately."
+                : hold.holdSource === "scan_policy"
+                  ? "This lifts the hold. The scan policy can still refuse the download."
+                  : "This lifts the hold. Clients can download the package immediately."
               : "Rejecting is permanent: the artifact stays blocked and cannot be released afterwards. The reason is stored on the artifact and recorded in the audit log."}
           </DialogDescription>
         </DialogHeader>
+
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">Repository</dt>
+          <dd className="font-mono text-xs">{hold.repositoryKey}</dd>
+          <dt className="text-muted-foreground">Path</dt>
+          <dd className="break-all font-mono text-xs">{hold.path || "—"}</dd>
+        </dl>
 
         {needsLookup && !review && <p role="status">Loading artifact for review…</p>}
         {digest && (
@@ -105,7 +127,15 @@ export function HoldDecisionDialog({ action, onClose }: { action: HoldAction; on
         )}
         {review?.error && <p role="alert">{review.error}</p>}
         {digest && health.isPending && <p role="status">Checking backend version…</p>}
-        {digest && !health.isPending && !supportsDigest && (
+        {healthUnknown && (
+          <div className="space-y-2">
+            <p role="alert">Could not check the backend version.</p>
+            <Button variant="outline" size="sm" onClick={() => health.refetch()} disabled={health.isFetching}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {digest && !health.isPending && !healthUnknown && !supportsDigest && (
           <p role="alert">
             This action requires backend {minimum} or later to apply it to the reviewed image.
           </p>
@@ -115,8 +145,7 @@ export function HoldDecisionDialog({ action, onClose }: { action: HoldAction; on
           <Alert variant="destructive">
             <AlertTriangle className="size-4" />
             <AlertDescription>
-              Confirm you mean to permanently refuse {hold.name}
-              {hold.version ? `@${hold.version}` : ""}.
+              Confirm you mean to permanently refuse {packageLabel} in {hold.repositoryKey}.
             </AlertDescription>
           </Alert>
         )}
@@ -149,4 +178,9 @@ export function HoldDecisionDialog({ action, onClose }: { action: HoldAction; on
       </DialogContent>
     </Dialog>
   );
+}
+
+function isConflict(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status === 409;
+  return !!error && typeof error === "object" && "status" in error && (error as { status: unknown }).status === 409;
 }

@@ -22,7 +22,10 @@ const api = vi.hoisted(() => ({
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
-vi.mock("@/lib/api/fetch", () => ({ apiFetch: api.post }));
+vi.mock("@/lib/api/fetch", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api/fetch")>(),
+  apiFetch: api.post,
+}));
 vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: { getById: api.getById } }));
 vi.mock("@/lib/api/admin", () => ({ adminApi: { getHealth: api.getHealth } }));
 vi.mock("@/lib/api/holds", async (importOriginal) => ({
@@ -46,6 +49,7 @@ vi.mock("next/link", () => ({
 }));
 
 import QuarantineHoldsPage from "./page";
+import { HOLD_SUMMARY_QUERY_KEY } from "@/lib/api/holds";
 
 const ACTIVE = {
   source: "hosted",
@@ -108,6 +112,7 @@ describe("QuarantineHoldsPage", () => {
     renderQueue();
     expect(api.listQuarantine).toHaveBeenCalledWith({
       kinds: ["active", "rejected"],
+      page: 1,
       perPage: 100,
     });
     expect(await screen.findByText(/No active or rejected packages/i)).toBeInTheDocument();
@@ -119,8 +124,9 @@ describe("QuarantineHoldsPage", () => {
     expect(await screen.findByText("leftpad")).toBeInTheDocument();
     expect(screen.getByText("1h remaining")).toBeInTheDocument();
     expect(screen.getByText(/upload hold/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Release" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(screen.getByText("leftpad-1.0.0.tgz")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Release leftpad@1.0.0 in npm-local" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject leftpad@1.0.0 in npm-local" })).toBeInTheDocument();
   });
 
   it("lists proxy-cache rows without release or reject", async () => {
@@ -159,9 +165,11 @@ describe("QuarantineHoldsPage", () => {
     const user = userEvent.setup();
     api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
     renderQueue();
-    await user.click(await screen.findByRole("button", { name: "Release" }));
+    await user.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/lifts the hold/i);
+    expect(dialog).toHaveTextContent("npm-local");
+    expect(dialog).toHaveTextContent("leftpad-1.0.0.tgz");
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(api.post).toHaveBeenCalledWith("/api/v1/quarantine/a1/release", {
       method: "POST", body: "{}",
@@ -174,9 +182,11 @@ describe("QuarantineHoldsPage", () => {
     const user = userEvent.setup();
     api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
     renderQueue();
-    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    await user.click(await screen.findByRole("button", { name: "Reject leftpad@1.0.0 in npm-local" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/permanent/i);
+    expect(dialog).toHaveTextContent("npm-local");
+    expect(dialog).toHaveTextContent("leftpad-1.0.0.tgz");
     await user.type(screen.getByLabelText("Rejection reason"), "  typosquat  ");
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(api.post).toHaveBeenCalledWith("/api/v1/quarantine/a1/reject", {
@@ -210,7 +220,7 @@ describe("QuarantineHoldsPage", () => {
     api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
     api.post.mockResolvedValue({ held_digest: `sha256:${reviewed}`, moved_to_digest: `sha256:${replacement}` });
     const client = renderQueue();
-    await user.click(await screen.findByRole("button", { name: label }));
+    await user.click(await screen.findByRole("button", { name: `${label} leftpad@1.0.0 in npm-local` }));
     expect(await screen.findByText(`sha256:${reviewed}`)).toBeVisible();
 
     // A subsequent read would now return the replacement image.
@@ -237,7 +247,7 @@ describe("QuarantineHoldsPage", () => {
     api.getHealth.mockResolvedValue({ version });
     api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
     renderQueue();
-    await userEvent.click(await screen.findByRole("button", { name: label }));
+    await userEvent.click(await screen.findByRole("button", { name: `${label} leftpad@1.0.0 in npm-local` }));
     expect(await screen.findByText(new RegExp("requires backend " + minimum))).toBeVisible();
     expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
     expect(api.post).not.toHaveBeenCalled();
@@ -248,12 +258,120 @@ describe("QuarantineHoldsPage", () => {
     api.getById.mockReturnValue(detail.promise);
     api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
     renderQueue();
-    await userEvent.click(await screen.findByRole("button", { name: "Release" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
     const confirm = screen.getByRole("button", { name: "Confirm" });
     expect(confirm).toBeDisabled();
     detail.resolve({ path: IMAGE.path });
     expect(await screen.findByText(/image digest is unavailable/i)).toBeVisible();
     expect(confirm).toBeDisabled();
     expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps Confirm disabled when the artifact lookup fails", async () => {
+    api.getById.mockRejectedValue(new Error("gone"));
+    api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
+    renderQueue();
+    await userEvent.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps Confirm disabled when the artifact path differs from the queue row", async () => {
+    api.getById.mockResolvedValue({ path: "v2/team/app/manifests/other", checksum_sha256: reviewed });
+    api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
+    renderQueue();
+    await userEvent.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
+    expect(await screen.findByText(/path changed or is unavailable/i)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps Confirm disabled and offers a retry when the backend version cannot be checked", async () => {
+    const user = userEvent.setup();
+    api.getHealth.mockRejectedValueOnce(new Error("offline"));
+    api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
+    renderQueue();
+    await user.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
+    expect(await screen.findByText(/could not check the backend version/i)).toBeVisible();
+    expect(screen.queryByText(/requires backend/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled());
+  });
+
+  it("invalidates the holds summary after a decision", async () => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
+    const client = renderQueue();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    await user.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: HOLD_SUMMARY_QUERY_KEY }),
+    );
+  });
+
+  it("refreshes the holds summary with the queue", async () => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
+    const client = renderQueue();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    await screen.findByText("leftpad");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: HOLD_SUMMARY_QUERY_KEY });
+  });
+
+  it("closes the dialog and refreshes the queue after a 409", async () => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 1 });
+    api.post.mockRejectedValue(Object.assign(new Error("already decided"), { status: 409 }));
+    const client = renderQueue();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    await user.click(await screen.findByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["quarantine-holds"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: HOLD_SUMMARY_QUERY_KEY });
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it("pages past the first 100 holds and filters by repository", async () => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockResolvedValue({ items: [ACTIVE], total: 150 });
+    renderQueue();
+    await screen.findByText("leftpad");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() =>
+      expect(api.listQuarantine).toHaveBeenCalledWith({
+        kinds: ["active", "rejected"],
+        page: 2,
+        perPage: 100,
+      }),
+    );
+    await user.type(screen.getByLabelText("Filter by repository"), "npm-local");
+    await waitFor(() =>
+      expect(api.listQuarantine).toHaveBeenCalledWith({
+        kinds: ["active", "rejected"],
+        repositoryKey: "npm-local",
+        page: 1,
+        perPage: 100,
+      }),
+    );
+  });
+
+  it("shows a scan-policy hold and qualifies the release wording", async () => {
+    const user = userEvent.setup();
+    api.listQuarantine.mockResolvedValue({
+      items: [{ ...ACTIVE, holdSource: "scan_policy" }],
+      total: 1,
+    });
+    renderQueue();
+    expect(await screen.findByText("Policy refused")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Release leftpad@1.0.0 in npm-local" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/scan policy can still refuse/i);
+    expect(dialog).not.toHaveTextContent(/download the package immediately/i);
   });
 });

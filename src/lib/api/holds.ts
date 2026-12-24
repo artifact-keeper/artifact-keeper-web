@@ -39,6 +39,8 @@ export interface QuarantineHold {
   quarantineReason: string | null;
   createdAt: string;
   isBlocked: boolean;
+  /** `upload`, `admin`, or `scan_policy` when the backend reports it. */
+  holdSource?: string;
 }
 
 export interface QuarantineHoldPage {
@@ -68,6 +70,7 @@ interface QuarantineHoldDto {
   quarantine_reason: string | null;
   created_at: string;
   is_blocked: boolean;
+  hold_source?: string | null;
 }
 
 interface PaginatedDto<T> {
@@ -101,6 +104,7 @@ function adaptHold(dto: QuarantineHoldDto): QuarantineHold {
     quarantineReason: dto.quarantine_reason,
     createdAt: dto.created_at,
     isBlocked: dto.is_blocked,
+    ...(dto.hold_source ? { holdSource: dto.hold_source } : {}),
   };
 }
 

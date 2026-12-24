@@ -55,6 +55,7 @@ describe("holdsApi.listQuarantine", () => {
           quarantine_reason: "upload hold",
           created_at: "2026-09-16T00:00:00Z",
           is_blocked: true,
+          hold_source: "upload",
         },
       ],
       pagination: { total: 1 },
@@ -77,7 +78,44 @@ describe("holdsApi.listQuarantine", () => {
       kind: "active",
       remainingSeconds: 3600,
       isBlocked: true,
+      holdSource: "upload",
     });
+  });
+
+  it("sends page and repository_key and leaves holdSource unset when omitted", async () => {
+    mockApiFetch.mockResolvedValue({
+      items: [
+        {
+          source: "hosted",
+          artifact_id: "a1",
+          name: "leftpad",
+          version: "1.0.0",
+          path: "leftpad-1.0.0.tgz",
+          repository_key: "npm-local",
+          repository_format: "npm",
+          quarantine_status: "quarantined",
+          kind: "active",
+          quarantine_until: null,
+          remaining_seconds: null,
+          quarantine_reason: null,
+          created_at: "2026-09-16T00:00:00Z",
+          is_blocked: true,
+        },
+      ],
+      pagination: { total: 1 },
+    });
+
+    const page = await holdsApi.listQuarantine({
+      kinds: ["active"],
+      repositoryKey: "npm-local",
+      page: 2,
+      perPage: 100,
+    });
+
+    expect(mockApiFetch).toHaveBeenCalledWith(
+      "/api/v1/admin/holds/quarantine?kind=active&repository_key=npm-local&page=2&per_page=100",
+    );
+    expect(page.items[0].holdSource).toBeUndefined();
   });
 
   it("falls unknown kinds back to active", async () => {
