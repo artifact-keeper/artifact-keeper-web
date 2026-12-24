@@ -432,6 +432,8 @@ describe("artifact detail dialog — release and reject", () => {
     expect(mockInvalidate).toHaveBeenCalledWith({
       queryKey: ["quarantine-status", "a1"],
     });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["quarantine-holds"] });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["holds-summary"] });
   });
 
   it("drops the banner and re-enables the download once released", async () => {
@@ -589,6 +591,8 @@ describe("artifact detail dialog — expected_digest on OCI manifest rows", () =
     expect(msg).toMatch(/was released; the new image was not changed/);
     expect(mockToastSuccess).not.toHaveBeenCalled();
     expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["quarantine-status", "a1"] });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["quarantine-holds"] });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["holds-summary"] });
     // The row now names the new image, still held: the banner stays.
     expect(screen.getByText("This artifact is quarantined")).toBeInTheDocument();
   });

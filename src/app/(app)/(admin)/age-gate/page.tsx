@@ -28,6 +28,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { HOLD_SUMMARY_QUERY_KEY } from "@/lib/api/holds";
+import { HoldsNav } from "@/components/common/holds-nav";
 import {
   Select,
   SelectTrigger,
@@ -165,6 +167,7 @@ export default function AgeGatePage() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["age-gate-reviews"] });
+    queryClient.invalidateQueries({ queryKey: HOLD_SUMMARY_QUERY_KEY });
   };
 
   const closeDialog = () => {
@@ -220,6 +223,8 @@ export default function AgeGatePage() {
           </p>
         </div>
       </div>
+
+      <HoldsNav />
 
       <div className="flex flex-wrap items-center gap-4">
         <fieldset className="flex flex-wrap items-center gap-4">
