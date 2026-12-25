@@ -82,12 +82,14 @@ function TreeNodeRow({
   node,
   repositoryKey,
   depth,
+  renderFileActions,
   onFileSelect,
   selectedPath,
 }: {
   node: TreeNode;
   repositoryKey: string;
   depth: number;
+  renderFileActions?: (node: TreeNode) => React.ReactNode;
   onFileSelect?: (node: TreeNode) => void;
   selectedPath?: string | null;
 }) {
@@ -119,6 +121,16 @@ function TreeNodeRow({
   const paddingLeft = depth * 16 + 8;
 
   if (!isFolder) {
+    if (renderFileActions && !onFileSelect) {
+      return (
+        <div className="flex items-center gap-2 pr-2 py-1 text-sm hover:bg-muted/50" style={{ paddingLeft }}>
+          {getFileIcon(node)}
+          <bdi className="flex-1 break-all">{node.name}</bdi>
+          {artifactMeta && <span className="text-xs text-muted-foreground">{formatBytes(artifactMeta.size_bytes)}</span>}
+          {renderFileActions(node)}
+        </div>
+      );
+    }
     const isSelected = selectedPath === node.path;
     return (
       <button
@@ -200,6 +212,7 @@ function TreeNodeRow({
               node={child}
               repositoryKey={repositoryKey}
               depth={depth + 1}
+              renderFileActions={renderFileActions}
               onFileSelect={onFileSelect}
               selectedPath={selectedPath}
             />
@@ -214,11 +227,13 @@ function TreeNodeRow({
 export function FileTree({
   repositoryKey,
   rootPath,
+  renderFileActions,
   onFileSelect,
   selectedPath,
 }: {
   repositoryKey: string;
   rootPath?: string;
+  renderFileActions?: (node: TreeNode) => React.ReactNode;
   onFileSelect?: (node: TreeNode) => void;
   selectedPath?: string | null;
 }) {
@@ -264,6 +279,7 @@ export function FileTree({
           node={node}
           repositoryKey={repositoryKey}
           depth={0}
+          renderFileActions={renderFileActions}
           onFileSelect={onFileSelect}
           selectedPath={selectedPath}
         />
@@ -284,12 +300,14 @@ export function PackageFileTree({
   repositoryKey,
   format,
   packageName,
+  renderFileActions,
   onFileSelect,
   selectedPath,
 }: {
   repositoryKey: string;
   format: string | undefined;
   packageName: string;
+  renderFileActions?: (node: TreeNode) => React.ReactNode;
   onFileSelect?: (node: TreeNode) => void;
   selectedPath?: string | null;
 }) {
@@ -313,6 +331,7 @@ export function PackageFileTree({
     <FileTree
       repositoryKey={repositoryKey}
       rootPath={rootPath}
+      renderFileActions={renderFileActions}
       onFileSelect={onFileSelect}
       selectedPath={selectedPath}
     />
