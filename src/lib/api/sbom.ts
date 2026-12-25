@@ -35,6 +35,7 @@ import type {
   SbomResponse,
   SbomContentResponse,
   SbomComponent,
+  SbomComponentPage,
   CveHistoryEntry,
   CveTimelineEntry,
   CveTrends,
@@ -50,7 +51,7 @@ import type {
   UpsertLicensePolicyRequest,
   CheckLicenseComplianceRequest,
 } from '@/types/sbom';
-import { assertData, narrowEnum } from '@/lib/api/fetch';
+import { apiFetch, assertData, narrowEnum } from '@/lib/api/fetch';
 import { unwrap } from '@/lib/sdk-utils';
 
 const POLICY_ACTIONS = new Set<PolicyAction>(['allow', 'warn', 'block']);
@@ -108,6 +109,55 @@ function adaptComponent(sdk: SdkComponentResponse): SbomComponent {
     supplier: sdk.supplier ?? null,
     author: sdk.author ?? null,
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+// Accepts the paged body, or the bare array returned by backends that predate
+// `page` / `per_page` (those ignore the params and send every component, so
+// the requested page is cut out here).
+function parseComponentPage(
+  body: unknown,
+  page: number,
+  perPage: number,
+): SbomComponentPage {
+  if (Array.isArray(body)) {
+    const all = body as SdkComponentResponse[];
+    const start = (page - 1) * perPage;
+    return {
+      items: all.slice(start, start + perPage).map(adaptComponent),
+      pagination: {
+        page,
+        per_page: perPage,
+        total: all.length,
+        total_pages: Math.max(1, Math.ceil(all.length / perPage)),
+      },
+    };
+  }
+  if (isRecord(body) && Array.isArray(body.items)) {
+    const items = (body.items as SdkComponentResponse[]).map(adaptComponent);
+    const p = isRecord(body.pagination) ? body.pagination : body;
+    const total = finiteNumber(p.total) ?? items.length;
+    const resolvedPerPage = finiteNumber(p.per_page) ?? perPage;
+    return {
+      items,
+      pagination: {
+        page: finiteNumber(p.page) ?? page,
+        per_page: resolvedPerPage,
+        total,
+        total_pages:
+          finiteNumber(p.total_pages) ??
+          Math.max(1, Math.ceil(total / resolvedPerPage)),
+      },
+    };
+  }
+  throw new Error('Unexpected response shape for sbomApi.getComponentsPage');
 }
 
 function adaptCveHistory(sdk: SdkCveHistoryEntry): CveHistoryEntry {
@@ -304,6 +354,19 @@ export const sbomApi = {
   getComponents: async (sbomId: string): Promise<SbomComponent[]> => {
     const data = await unwrap(sdkGetSbomComponents({ path: { id: sbomId } }));
     return assertData(data, 'sbomApi.getComponents').map(adaptComponent);
+  },
+
+  // Hand-built request: the generated SDK has no `page` / `per_page` for this
+  // endpoint yet (artifact-keeper#7501). Move back to
+  // `sdkGetSbomComponents` once the SDK is regenerated and released.
+  getComponentsPage: async (
+    sbomId: string,
+    { page, perPage }: { page: number; perPage: number },
+  ): Promise<SbomComponentPage> => {
+    const body = await apiFetch<unknown>(
+      `/api/v1/sbom/${encodeURIComponent(sbomId)}/components?page=${page}&per_page=${perPage}`,
+    );
+    return parseComponentPage(body, page, perPage);
   },
 
   convert: async (

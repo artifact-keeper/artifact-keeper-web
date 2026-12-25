@@ -14,6 +14,7 @@ const mockUseQuery = vi.hoisted(() => vi.fn());
 const mockMutate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
+  keepPreviousData: (prev: unknown) => prev,
   useMutation: () => ({ mutate: mockMutate, isPending: false }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
