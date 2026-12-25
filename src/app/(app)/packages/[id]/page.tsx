@@ -43,6 +43,7 @@ import {
   formatDate,
   isSafeUrl,
 } from "@/lib/utils";
+import { MavenDownloads, MavenFileActions, useLocalMaven } from "@/components/package/maven-downloads";
 import { PackageFileTree } from "@/components/package/file-tree";
 import type { PackageVersion } from "@/types/packages";
 import { isMcpFormat } from "@/lib/mcp/format";
@@ -151,6 +152,8 @@ function PackageDetailContent() {
   });
 
   useDocumentTitle(pkg?.name ? safeText(pkg.name, { max: NAME_MAX_LENGTH }) : "Package Details");
+
+  const localMaven = useLocalMaven(pkg?.repository_key, pkg?.format);
 
   // Fetch versions
   const { data: versions, isLoading: versionsLoading } = useQuery({
@@ -267,7 +270,7 @@ function PackageDetailContent() {
       </Button>
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <SafeText as="h1" className="text-2xl font-semibold truncate" max={NAME_MAX_LENGTH} value={pkg.name} />
@@ -282,6 +285,9 @@ function PackageDetailContent() {
             <SafeText as="p" className="text-sm text-muted-foreground mt-2" value={pkg.description} />
           )}
         </div>
+        {localMaven && pkg.version && (
+          <MavenDownloads repo={pkg.repository_key} name={pkg.name} version={pkg.version} />
+        )}
         {homepageUrl && isSafeUrl(homepageUrl) ? (
           <Button variant="outline" size="sm" asChild>
             <a
@@ -393,6 +399,7 @@ function PackageDetailContent() {
                   <TableHead>Published</TableHead>
                   <TableHead>Install Command</TableHead>
                   <TableHead className="w-10" />
+                  {localMaven && <TableHead>Files</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -427,6 +434,11 @@ function PackageDetailContent() {
                       <TableCell>
                         <VersionCopyButton command={versionInstallCmd} />
                       </TableCell>
+                      {localMaven && (
+                        <TableCell>
+                          <MavenDownloads repo={pkg.repository_key} name={pkg.name} version={v.version} />
+                        </TableCell>
+                      )}
                     </TableRow>
                   );
                 })}
@@ -442,6 +454,9 @@ function PackageDetailContent() {
               repositoryKey={pkg.repository_key}
               format={pkg.format}
               packageName={pkg.name}
+              renderFileActions={localMaven ? (node) => (
+                <MavenFileActions repo={pkg.repository_key} node={node} />
+              ) : undefined}
             />
           </div>
         </TabsContent>
