@@ -436,3 +436,27 @@ describe("ProxySbomPanel — query wiring", () => {
     expect(lastKey.at(-1)).toBe("spdx");
   });
 });
+
+describe("ProxySbomPanel — pagination", () => {
+  it("renders only the first page of a larger inventory and pages on Next", async () => {
+    const components = Array.from({ length: 25 }, (_, i) => ({
+      name: `pkg-${String(i + 1).padStart(2, "0")}`,
+      version: "1.0.0",
+    }));
+    stubQuery({ data: { bomFormat: "CycloneDX", components } });
+
+    renderPanel();
+
+    expect(screen.getByText("pkg-01")).toBeInTheDocument();
+    expect(screen.getByText("pkg-20")).toBeInTheDocument();
+    expect(screen.queryByText("pkg-21")).toBeNull();
+    expect(screen.getByText("1-20 of 25")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+
+    expect(screen.getByText("pkg-21")).toBeInTheDocument();
+    expect(screen.getByText("pkg-25")).toBeInTheDocument();
+    expect(screen.queryByText("pkg-01")).toBeNull();
+    expect(screen.getByText("21-25 of 25")).toBeInTheDocument();
+  });
+});

@@ -1,3 +1,5 @@
+import type { PaginatedResponse } from './index';
+
 // SBOM format types
 export type SbomFormat = 'cyclonedx' | 'spdx';
 
@@ -47,6 +49,9 @@ export interface SbomComponent {
   supplier: string | null;
   author: string | null;
 }
+
+// One page of an SBOM's components
+export type SbomComponentPage = PaginatedResponse<SbomComponent>;
 
 // CVE history entry for tracking vulnerability timeline
 export interface CveHistoryEntry {
