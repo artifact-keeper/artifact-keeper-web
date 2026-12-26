@@ -24,6 +24,12 @@ vi.mock('@/hooks/use-repositories', () => ({
   useRepositories: () => reposState,
 }));
 
+// Generic Remote query forwarding (#1287) reads the backend version from /health.
+const queryForwarding = vi.hoisted(() => ({ supported: true }));
+vi.mock('@/hooks/use-generic-query-forwarding-supported', () => ({
+  useGenericQueryForwardingSupported: () => queryForwarding.supported,
+}));
+
 const depthSupport = vi.hoisted(() => ({
   data: { supported: true, min: 0, max: 1023, default: 0 } as RpmRepodataCapabilities | undefined,
   isLoading: false,
@@ -119,6 +125,7 @@ beforeEach(() => {
   depthSupport.isLoading = false;
   formatHandlersState.data = undefined;
   reposState.data = undefined;
+  queryForwarding.supported = true;
 });
 
 const defaultProps = {
@@ -2777,5 +2784,101 @@ describe('RepoDialogs - Upstream Mode (Create, #1094)', () => {
 
     expect(onCreateSubmit).toHaveBeenCalledTimes(1);
     expect(onCreateSubmit.mock.calls[0][0]).not.toHaveProperty('upstream_mode');
+  });
+});
+
+describe('RepoDialogs - Forwarded query parameters (Create, #1287)', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  async function fillRemote(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, format = 'generic') {
+    await user.type(within(dialog).getByPlaceholderText('my-repo'), 'go-dl');
+    await user.type(within(dialog).getByPlaceholderText('My Repository'), 'Go downloads');
+    fireEvent.change(within(dialog).getAllByTestId('mock-select')[0], { target: { value: format } });
+    fireEvent.change(within(dialog).getAllByTestId('mock-select')[1], { target: { value: 'remote' } });
+    const urlInput = within(dialog).getByLabelText(/upstream url/i);
+    await user.clear(urlInput);
+    await user.type(urlInput, 'https://go.dev');
+  }
+
+  const field = (dialog: HTMLElement) => within(dialog).queryByLabelText('Forwarded query parameters');
+
+  it('offers the list only for a Generic Remote', async () => {
+    const user = userEvent.setup();
+    render(<RepoDialogs {...defaultProps} />);
+    const dialog = screen.getByRole('dialog');
+    expect(field(dialog)).toBeNull();
+    await fillRemote(user, dialog, 'npm');
+    expect(field(dialog)).toBeNull();
+    fireEvent.change(within(dialog).getAllByTestId('mock-select')[0], { target: { value: 'generic' } });
+    expect(field(dialog)).not.toBeNull();
+    fireEvent.change(within(dialog).getAllByTestId('mock-select')[1], { target: { value: 'local' } });
+    expect(field(dialog)).toBeNull();
+  });
+
+  it('hides the list on a backend without it', async () => {
+    queryForwarding.supported = false;
+    const user = userEvent.setup();
+    render(<RepoDialogs {...defaultProps} />);
+    const dialog = screen.getByRole('dialog');
+    await fillRemote(user, dialog);
+    expect(field(dialog)).toBeNull();
+  });
+
+  it('submits the names given for a Generic Remote', async () => {
+    const onCreateSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
+    const dialog = screen.getByRole('dialog');
+    await fillRemote(user, dialog);
+    await user.type(field(dialog)!, 'mode{Enter}');
+    await user.type(field(dialog)!, 'token{Enter}');
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/never forwarded/);
+    await user.clear(field(dialog)!);
+
+    await user.click(within(dialog).getByRole('button', { name: /^create$/i }));
+
+    expect(onCreateSubmit).toHaveBeenCalledTimes(1);
+    expect(onCreateSubmit.mock.calls[0][0]).toMatchObject({
+      format: 'generic',
+      repo_type: 'remote',
+      generic_forwarded_query_params: ['mode'],
+    });
+  });
+
+  it('holds Create while a typed name is not added', async () => {
+    const onCreateSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
+    const dialog = screen.getByRole('dialog');
+    await fillRemote(user, dialog);
+    await user.type(field(dialog)!, 'mode');
+    expect(within(dialog).getByText(/'mode' is not in the list yet/)).toBeTruthy();
+    const create = within(dialog).getByRole('button', { name: /^create$/i }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.submit(create.closest('form')!);
+    expect(onCreateSubmit).not.toHaveBeenCalled();
+
+    await user.type(field(dialog)!, '{Enter}');
+    expect(create.disabled).toBe(false);
+    await user.click(create);
+    expect(onCreateSubmit.mock.calls[0][0]).toMatchObject({ generic_forwarded_query_params: ['mode'] });
+  });
+
+  it('sends no list when none is given or the type changes away', async () => {
+    const onCreateSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
+    const dialog = screen.getByRole('dialog');
+    await fillRemote(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: /^create$/i }));
+    expect(onCreateSubmit.mock.calls[0][0]).not.toHaveProperty('generic_forwarded_query_params');
+
+    await user.type(field(dialog)!, 'mode{Enter}');
+    fireEvent.change(within(dialog).getAllByTestId('mock-select')[0], { target: { value: 'npm' } });
+    await user.click(within(dialog).getByRole('button', { name: /^create$/i }));
+    expect(onCreateSubmit.mock.calls[1][0]).not.toHaveProperty('generic_forwarded_query_params');
   });
 });

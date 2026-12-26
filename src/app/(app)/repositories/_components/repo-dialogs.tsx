@@ -14,9 +14,11 @@ import {
 } from "../_lib/constants";
 import { DEFAULT_UPSTREAM_URLS } from "../_lib/default-upstream-urls";
 import type { UpstreamMode } from "@/lib/upstream-mode";
+import { isGenericRemote } from "@/lib/generic-query-params";
 import { useRpmRepodataCapabilities } from "@/hooks/use-rpm-repodata-capabilities";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { useRepositories } from "@/hooks/use-repositories";
+import { useGenericQueryForwardingSupported } from "@/hooks/use-generic-query-forwarding-supported";
 import {
   backendSupportsMcp,
   hasMcpConfig,
@@ -88,6 +90,7 @@ import {
   EMPTY_AWS_UPSTREAM_AUTH,
   type AwsUpstreamAuthValue,
 } from "./upstream-auth-fields";
+import { ForwardedQueryParamsField } from "./generic-query-params-settings";
 
 type QuotaUnit = "MB" | "GB";
 
@@ -215,6 +218,12 @@ export function RepoDialogs({
   // atomically (artifact-keeper#5406), so a cache-only Remote never contacts
   // its upstream, not even once.
   const [createUpstreamMode, setCreateUpstreamMode] = useState<UpstreamMode>("online");
+  // Query parameters a Generic Remote forwards (#1287, artifact-keeper#6563).
+  const [createQueryParams, setCreateQueryParams] = useState<string[]>([]);
+  const [queryParamTyping, setQueryParamTyping] = useState(false);
+  const queryForwardingSupported = useGenericQueryForwardingSupported();
+  const offerQueryParams =
+    queryForwardingSupported && isGenericRemote(createForm.format, createForm.repo_type);
 
   // 1.6.0 format-specific config state for the create dialog (#602).
   const [rpmConfig, setRpmConfig] = useState<RpmConfigValue>(EMPTY_RPM_CONFIG);
@@ -383,6 +392,8 @@ export function RepoDialogs({
     setUpstreamUsername("");
     setUpstreamPassword("");
     setCreateUpstreamMode("online");
+    setCreateQueryParams([]);
+    setQueryParamTyping(false);
     setRpmConfig(EMPTY_RPM_CONFIG);
     setRepodataDepth("0");
     setDebianConfig(EMPTY_DEBIAN_CONFIG);
@@ -436,6 +447,8 @@ export function RepoDialogs({
             onSubmit={(e) => {
               e.preventDefault();
               if (depthError) return;
+              // A typed name not added yet would be dropped without a word.
+              if (offerQueryParams && queryParamTyping) return;
               // #591: a selected WASM plugin layout is submitted as
               // `format: "generic"` plus the plugin's `format_key` — the
               // backend binds plugin-backed repos that way (migration 065).
@@ -471,6 +484,9 @@ export function RepoDialogs({
               // backend then sees the request it always did.
               if (createForm.repo_type === "remote" && createUpstreamMode === "cache_only") {
                 submitData.upstream_mode = "cache_only";
+              }
+              if (offerQueryParams && createQueryParams.length > 0) {
+                submitData.generic_forwarded_query_params = createQueryParams;
               }
               // 1.6.0 format-specific config (#602): attach only the group that
               // matches the selected format so other formats send nothing.
@@ -735,6 +751,15 @@ export function RepoDialogs({
               </div>
             )}
 
+            {offerQueryParams && (
+              <ForwardedQueryParamsField
+                idPrefix="create"
+                values={createQueryParams}
+                onChange={setCreateQueryParams}
+                onPendingChange={setQueryParamTyping}
+              />
+            )}
+
             {/* Virtual repository: member selection */}
             {createForm.repo_type === "virtual" && (
               <div className="space-y-2">
@@ -893,7 +918,10 @@ export function RepoDialogs({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={createPending || keyTaken || !!depthError}>
+              <Button
+                type="submit"
+                disabled={createPending || keyTaken || !!depthError || (offerQueryParams && queryParamTyping)}
+              >
                 {createPending ? "Creating..." : "Create"}
               </Button>
             </DialogFooter>
