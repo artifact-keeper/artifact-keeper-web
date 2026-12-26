@@ -49,6 +49,7 @@ import { storageBackendLabel } from "@/lib/storage-backend";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { isPluginBackedRepo, repoFormatLabel } from "@/lib/repo-format";
 import { SigningSettings } from "./signing-settings";
+import { UpstreamLimitsSettings } from "./upstream-limits-settings";
 import type {
   Repository,
   DebianRepoConfig,
@@ -1595,6 +1596,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
           {/* Upstream mode (#1094): online or cache-only, next to the TTL it
               is used with. Renders nothing on a backend without it. */}
           <UpstreamModeSettings
+            repository={repository}
+            canEdit={isRepoAdmin || repository.mcp_caller_is_repo_admin === true}
+          />
+
+          {/* Upstream byte limits (#1285), the other upstream control. Renders
+              nothing on a backend without them. */}
+          <UpstreamLimitsSettings
             repository={repository}
             canEdit={isRepoAdmin || repository.mcp_caller_is_repo_admin === true}
           />

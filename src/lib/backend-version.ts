@@ -104,3 +104,9 @@ export const BUILD_DELETE_MIN = "1.13.0";
  * `end_session_url` in the logout response. Earlier backends ignore both.
  */
 export const OIDC_RP_LOGOUT_MIN = "1.13.0";
+
+/**
+ * Backend release with per-Remote upstream byte limits
+ * (`/api/v1/repositories/{key}/upstream-limits`, artifact-keeper#6400).
+ */
+export const UPSTREAM_LIMITS_MIN = "1.13.0";
