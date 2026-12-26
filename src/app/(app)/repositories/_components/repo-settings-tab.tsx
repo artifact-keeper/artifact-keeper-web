@@ -73,6 +73,7 @@ import { RoutingRulesSettings } from "./routing-rules-settings";
 import { CondaAllowlistSettings } from "./conda-allowlist-settings";
 import { supportsCondaAllowlist } from "@/lib/api/conda-allowlist";
 import { CleanupPolicySettings } from "./cleanup-policy-settings";
+import { ComposerUpstreamSearchSettings } from "./composer-upstream-search-settings";
 import {
   RpmTrustedKeyField,
   RpmRepodataDepthField,
@@ -1258,6 +1259,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
           <Separator />
         </>
       )}
+
+      {/* -- Composer upstream search (#1288, Composer Remote only). Renders
+          nothing elsewhere and on a backend without it. -- */}
+      <ComposerUpstreamSearchSettings
+        repository={repository}
+        canEdit={isRepoAdmin || repository.mcp_caller_is_repo_admin === true}
+      />
 
       {/* -- MCP Registry Section (artifact-keeper#5253; admin-only editing) -- */}
       {hasMcpConfig(repository.format) && (

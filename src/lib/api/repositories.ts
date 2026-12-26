@@ -411,6 +411,12 @@ function adaptRepository(sdk: RepositoryResponse): Repository {
     npm_allowed_scopes: sdk.npm_allowed_scopes ?? undefined,
     npm_allowed_name_patterns: sdk.npm_allowed_name_patterns ?? undefined,
     npm_allow_unscoped: sdk.npm_allow_unscoped ?? undefined,
+    // `composer_upstream_search` (artifact-keeper#6332): not on the SDK type.
+    composer_upstream_search: (() => {
+      const v = (sdk as RepositoryResponse & { composer_upstream_search?: unknown })
+        .composer_upstream_search;
+      return typeof v === 'boolean' ? v : undefined;
+    })(),
     // Package age policy (#265). Not on the SDK-generated type yet, so
     // access via `as any` — the backend returns the fields when set.
     quarantine_enabled: (sdk as Record<string, unknown>).quarantine_enabled as boolean | undefined,
@@ -670,6 +676,19 @@ export const repositoriesApi = {
         method: 'PATCH',
         body: JSON.stringify({ release_repository_key: releaseRepositoryKey }),
       }
+    );
+    return adaptRepository(sdk);
+  },
+
+  /**
+   * Turn `search.json` forwarding on or off for a Composer Remote
+   * (artifact-keeper#6332). Needs repository administration; any other
+   * repository answers 400. Not on the SDK request type, hence `apiFetch`.
+   */
+  setComposerUpstreamSearch: async (repoKey: string, enabled: boolean): Promise<Repository> => {
+    const sdk = await apiFetch<RepositoryResponse>(
+      `/api/v1/repositories/${encodeURIComponent(repoKey)}`,
+      { method: 'PATCH', body: JSON.stringify({ composer_upstream_search: enabled }) },
     );
     return adaptRepository(sdk);
   },
