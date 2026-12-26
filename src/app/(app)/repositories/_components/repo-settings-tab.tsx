@@ -60,6 +60,7 @@ import { hasMcpConfig } from "@/lib/mcp/format";
 import { useFeatureFlags } from "@/providers/system-config-provider";
 import { VisibilitySelect, resolveVisibility } from "./visibility-select";
 import { quotaToBytes, bytesToQuota } from "./repo-dialogs";
+import { GenericQueryParamsSettings } from "./generic-query-params-settings";
 import {
   hasRpmTrustedKeyConfig,
   hasDebianConfig,
@@ -1142,6 +1143,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
           <Separator />
         </>
       )}
+
+      {/* -- Query Forwarding (#1287, Generic Remote only). Renders nothing
+          elsewhere and on a backend without it. -- */}
+      <GenericQueryParamsSettings
+        repository={repository}
+        canEdit={isRepoAdmin || repository.mcp_caller_is_repo_admin === true}
+      />
 
       {hasRepodataDepth && (
         <>
