@@ -477,8 +477,17 @@ export interface DockerTag {
   total_size_bytes: number;
   /** Layer count — currently always 0 (backend does not persist it yet). */
   layer_count: number;
-  /** True when the manifest is an image index / manifest list (multi-arch). */
+  /**
+   * True when the manifest is an image index / manifest list. A single-arch
+   * BuildKit image with attestations is an index too, see `platform_count`.
+   */
   is_index: boolean;
+  /**
+   * Distinct image platforms the tag serves, attestation manifests left out
+   * (backend 1.14.0). `null` when the backend does not know (an index it
+   * recorded before then), absent on older backends.
+   */
+  platform_count?: number | null;
   /** Timestamp of the most recent push of this tag. */
   last_pushed_at: string;
   /**

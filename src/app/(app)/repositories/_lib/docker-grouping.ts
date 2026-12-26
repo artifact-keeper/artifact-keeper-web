@@ -11,7 +11,26 @@
  * digest helper remains here.
  */
 
+import { OCI_PLATFORM_COUNT_MIN, backendAtLeast } from "@/lib/backend-version";
+import type { DockerTag } from "@/types";
+
 const DIGEST_PREFIX = "sha256:";
+
+/**
+ * Whether a tag serves two or more image platforms. Uses the backend's
+ * `platform_count` where it has one, an older backend (or an index it has no
+ * platforms for) only says the tag is an index.
+ */
+export function isMultiArch(
+  tag: Pick<DockerTag, "is_index" | "platform_count">,
+  backendVersion: string | null | undefined,
+): boolean {
+  const counted = backendAtLeast(backendVersion, OCI_PLATFORM_COUNT_MIN);
+  if (counted && typeof tag.platform_count === "number") {
+    return tag.platform_count >= 2;
+  }
+  return tag.is_index;
+}
 
 /** Truncate a `sha256:abcdef…` digest to a short user-friendly form. */
 export function truncateDigest(digest: string | undefined | null, head = 12): string {

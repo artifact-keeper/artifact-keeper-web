@@ -104,3 +104,12 @@ export const BUILD_DELETE_MIN = "1.13.0";
  * `end_session_url` in the logout response. Earlier backends ignore both.
  */
 export const OIDC_RP_LOGOUT_MIN = "1.13.0";
+
+/**
+ * Backend release whose Docker tag listing reports `platform_count`, the
+ * image platforms an index serves with attestation manifests left out
+ * (artifact-keeper#7519). Earlier backends only say whether the
+ * manifest is an index, so a single-arch BuildKit image with attestations
+ * reads as multi-arch there.
+ */
+export const OCI_PLATFORM_COUNT_MIN = "1.14.0";

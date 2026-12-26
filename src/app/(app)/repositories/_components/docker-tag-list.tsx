@@ -15,7 +15,7 @@ import { DataTablePagination } from "@/components/common/data-table-pagination";
 import { formatBytes } from "@/lib/utils";
 import type { DockerTag } from "@/types";
 
-import { truncateDigest } from "../_lib/docker-grouping";
+import { isMultiArch, truncateDigest } from "../_lib/docker-grouping";
 
 interface DockerTagListProps {
   /** Server-grouped tag rollups (`?group_by=docker_tag`, backend ak#1336). */
@@ -37,6 +37,8 @@ interface DockerTagListProps {
   onScan?: (tag: DockerTag) => void;
   scanPending?: boolean;
   emptyMessage?: string;
+  /** The backend's `/health` version, it decides how the multi-arch badge is read */
+  backendVersion?: string | null;
 }
 
 /**
@@ -81,6 +83,7 @@ export function DockerTagList({
   onTagClick,
   onScan,
   scanPending = false,
+  backendVersion,
   // M7: actionable default — tells users how to add a tag, not just that there isn't one.
   emptyMessage = "No image tags found. Push an image (`docker push <registry>/<image>:<tag>`) to see it here, or switch to Flat view to inspect raw blobs.",
 }: DockerTagListProps) {
@@ -189,7 +192,7 @@ export function DockerTagList({
                         >
                           {t.tag}
                         </span>
-                        {t.is_index && (
+                        {isMultiArch(t, backendVersion) && (
                           <Badge variant="outline" className="shrink-0 font-normal">
                             multi-arch
                           </Badge>

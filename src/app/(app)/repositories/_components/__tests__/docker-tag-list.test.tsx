@@ -167,6 +167,57 @@ describe("DockerTagList", () => {
     expect(screen.getByText("multi-arch")).toBeInTheDocument();
   });
 
+  // #1339: a single-arch BuildKit push is an index of one platform plus its
+  // attestation manifest, the backend's platform_count leaves the attestation out
+  describe("with the backend's platform count", () => {
+    it("does NOT mark a single-arch index with an attestation as multi-arch", () => {
+      render(
+        <DockerTagList
+          backendVersion="1.14.0"
+          tags={[tag({ id: "att", tag: "v1", is_index: true, platform_count: 1 })]}
+        />,
+      );
+      expect(screen.queryByText("multi-arch")).not.toBeInTheDocument();
+    });
+
+    it("marks two platforms with their attestations as multi-arch", () => {
+      render(
+        <DockerTagList
+          backendVersion="1.14.1"
+          tags={[tag({ id: "two", tag: "v2", is_index: true, platform_count: 2 })]}
+        />,
+      );
+      expect(screen.getByText("multi-arch")).toBeInTheDocument();
+    });
+
+    it("falls back to is_index when the backend does not know the count", () => {
+      render(
+        <DockerTagList
+          backendVersion="1.14.0"
+          tags={[
+            tag({ id: "old", tag: "old", is_index: true, platform_count: null }),
+            tag({ id: "img", tag: "img", platform_count: 1 }),
+          ]}
+        />,
+      );
+      expect(screen.getAllByText("multi-arch")).toHaveLength(1);
+    });
+
+    it.each([
+      ["an older backend", "1.13.4"],
+      ["a release candidate", "1.14.0-rc.1"],
+      ["an unknown version", undefined],
+    ])("keeps the is_index badge on %s", (_, version) => {
+      render(
+        <DockerTagList
+          backendVersion={version}
+          tags={[tag({ id: "idx", tag: "v1", is_index: true, platform_count: 1 })]}
+        />,
+      );
+      expect(screen.getByText("multi-arch")).toBeInTheDocument();
+    });
+  });
+
   it("does NOT render the multi-arch badge for single-platform tags", () => {
     render(<DockerTagList tags={[TAG_14]} />);
     expect(screen.queryByText("multi-arch")).not.toBeInTheDocument();
