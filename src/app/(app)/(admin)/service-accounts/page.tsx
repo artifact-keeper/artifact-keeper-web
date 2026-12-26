@@ -899,6 +899,7 @@ export default function ServiceAccountsPage() {
               showRepoSelector
               repoSelector={tokenRepoSelector}
               onRepoSelectorChange={setTokenRepoSelector}
+              repoSelectorPreview={serviceAccountsApi.previewRepoSelector}
               notice={
                 tokenAccount && (
                   <TokenAccessNotice

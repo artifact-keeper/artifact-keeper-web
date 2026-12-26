@@ -18,7 +18,10 @@ import {
 } from "@/components/ui/select";
 import { SCOPES, EXPIRY_OPTIONS } from "@/lib/constants/token";
 import type { RepoSelector } from "@/lib/api/service-accounts";
-import { RepoSelectorForm } from "@/components/common/repo-selector-form";
+import {
+  RepoSelectorForm,
+  type RepoSelectorPreview,
+} from "@/components/common/repo-selector-form";
 import {
   ARTIFACT_READ_SCOPE,
   EMPTY_SCOPES_HINT,
@@ -47,6 +50,8 @@ interface TokenCreateFormProps {
   showRepoSelector?: boolean;
   repoSelector?: RepoSelector;
   onRepoSelectorChange?: (selector: RepoSelector) => void;
+  /** The selector preview the caller may use, none hides the Preview button */
+  repoSelectorPreview?: RepoSelectorPreview;
   /** Extra content shown below the scopes, above the actions. */
   notice?: ReactNode;
 }
@@ -69,6 +74,7 @@ export function TokenCreateForm({
   showRepoSelector = false,
   repoSelector,
   onRepoSelectorChange,
+  repoSelectorPreview,
   notice,
 }: TokenCreateFormProps) {
   const toggleScope = (scope: string) => {
@@ -182,6 +188,7 @@ export function TokenCreateForm({
             <RepoSelectorForm
               value={repoSelector}
               onChange={onRepoSelectorChange}
+              preview={repoSelectorPreview}
             />
           </div>
         )}

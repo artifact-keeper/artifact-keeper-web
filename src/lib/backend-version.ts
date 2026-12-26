@@ -62,6 +62,15 @@ export function backendAtLeast(
 export const PERSONAL_TOKEN_REPO_SELECTOR_MIN = "1.11.0";
 
 /**
+ * Backend release with the personal token selector preview
+ * (`POST /api/v1/auth/tokens/repo-selector/preview`, artifact-keeper#7530).
+ * Earlier backends only have the admin-only service-account preview, so the
+ * Create Access Token dialog shows Preview Matched Repos on them to admins
+ * only (#1333)
+ */
+export const PERSONAL_TOKEN_PREVIEW_MIN = "1.14.0";
+
+/**
  * Backend release that accepts the package age policy on Remote (proxy)
  * repositories: proxied content carries a releasable, release-date-aware
  * hold from artifact-keeper#4264 (#3912). Earlier backends answer 400.

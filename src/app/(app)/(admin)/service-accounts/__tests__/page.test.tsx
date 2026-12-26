@@ -145,8 +145,16 @@ vi.mock("@/components/common/data-table", () => ({
   ),
 }));
 vi.mock("@/components/common/token-create-form", () => ({
-  TokenCreateForm: ({ onSubmit, scopes, notice }: any) => (
+  TokenCreateForm: ({ onSubmit, scopes, notice, repoSelectorPreview }: any) => (
     <div>
+      {repoSelectorPreview && (
+        <button
+          data-testid="form-preview-btn"
+          onClick={() => repoSelectorPreview({ match_formats: ["npm"] })}
+        >
+          Preview
+        </button>
+      )}
       <button data-testid="form-submit-btn" data-scopes={scopes.join(",")} onClick={onSubmit}>
         Create
       </button>
@@ -243,6 +251,19 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe("ServiceAccountsPage, token selector preview (#1333)", () => {
+  it("previews through the service-account endpoint", async () => {
+    const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
+    render(<ServiceAccountsPage />);
+    openTokenDialog();
+    fireEvent.click(screen.getByRole("button", { name: /Create Token/ }));
+    fireEvent.click(screen.getByTestId("form-preview-btn"));
+    expect(serviceAccountsApi.previewRepoSelector).toHaveBeenCalledWith({
+      match_formats: ["npm"],
+    });
+  });
+});
 
 describe("ServiceAccountsPage — token reveal (#854)", () => {
   it("hands the reveal the expiry the instance policy applied", () => {

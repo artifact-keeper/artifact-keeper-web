@@ -16,8 +16,10 @@ import type {
   CreateAccessTokenResponse,
 } from "@/lib/api/profile";
 import type { RepoSelector } from "@/lib/api/service-accounts";
+import { serviceAccountsApi } from "@/lib/api/service-accounts";
 import {
   backendAtLeast,
+  PERSONAL_TOKEN_PREVIEW_MIN,
   PERSONAL_TOKEN_REPO_SELECTOR_MIN,
 } from "@/lib/backend-version";
 import { useAuth } from "@/providers/auth-provider";
@@ -196,6 +198,12 @@ export default function AccessTokensPage() {
     health?.version,
     PERSONAL_TOKEN_REPO_SELECTOR_MIN
   );
+  // Below this release only the admin-only service-account preview exists,
+  // and for an admin its answer is the admin's own readable set (#1333)
+  const personalPreview = backendAtLeast(
+    health?.version,
+    PERSONAL_TOKEN_PREVIEW_MIN
+  );
 
   const createTokenMutation = useMutation({
     mutationFn: (data: CreateAccessTokenRequest) =>
@@ -357,6 +365,13 @@ export default function AccessTokensPage() {
               onCancel={() => setCreateOpen(false)}
               submitLabel="Create Token"
               showRepoSelector={personalRepoSelector}
+              repoSelectorPreview={
+                personalPreview
+                  ? profileApi.previewAccessTokenRepoSelector
+                  : user?.is_admin
+                    ? serviceAccountsApi.previewRepoSelector
+                    : undefined
+              }
               repoSelector={tokenRepoSelector}
               onRepoSelectorChange={setTokenRepoSelector}
               notice={

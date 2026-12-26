@@ -15,8 +15,11 @@ import type {
   UpdateUserRequest as SdkUpdateUserRequest,
 } from '@artifact-keeper/sdk';
 import type { User } from '@/types';
-import type { RepoSelector } from '@/lib/api/service-accounts';
-import { assertData } from '@/lib/api/fetch';
+import type {
+  RepoSelector,
+  PreviewRepoSelectorResponse,
+} from '@/lib/api/service-accounts';
+import { apiFetch, assertData } from '@/lib/api/fetch';
 import { readTokenExpiryInfo, type TokenExpiryInfo } from '@/lib/api/token-policy';
 import { unwrap } from '@/lib/sdk-utils';
 
@@ -265,6 +268,24 @@ export const profileApi = {
 
   deleteAccessToken: async (tokenId: string): Promise<void> => {
     await unwrap(sdkRevokeApiToken({ path: { token_id: tokenId } }));
+  },
+
+  /**
+   * The repositories a personal token's `repo_selector` matches, limited to
+   * the ones the caller can read. Only on a backend at or above
+   * `PERSONAL_TOKEN_PREVIEW_MIN` (artifact-keeper#7530). The service-account
+   * preview is admin only (web #1333)
+   */
+  previewAccessTokenRepoSelector: async (
+    selector: RepoSelector
+  ): Promise<PreviewRepoSelectorResponse> => {
+    return apiFetch<PreviewRepoSelectorResponse>(
+      '/api/v1/auth/tokens/repo-selector/preview',
+      {
+        method: 'POST',
+        body: JSON.stringify({ repo_selector: selector }),
+      }
+    );
   },
 };
 
