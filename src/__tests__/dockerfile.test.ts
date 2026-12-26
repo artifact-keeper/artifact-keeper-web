@@ -86,3 +86,10 @@ describe("Dockerfile minimal runtime (#1108)", () => {
     expect(runtime).not.toMatch(/^RUN /m);
   });
 });
+
+describe("Dockerfile keep-alive preload (#1338)", () => {
+  it("copies the preload into the runtime image and loads it before server.js", () => {
+    expect(dockerfile).toContain("/app/src/server/keep-alive.mjs ./keep-alive.mjs");
+    expect(dockerfile).toMatch(/^CMD \["node", "--import", "\.\/keep-alive\.mjs", "server\.js"\]$/m);
+  });
+});

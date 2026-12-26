@@ -67,6 +67,12 @@ container picked it up.
 For custom image builds, `--build-arg AK_ENFORCE_HTTPS=true` still works — it
 only sets the image's **default** value, which a runtime `-e` flag overrides.
 
+### Idle connections behind a proxy (`KEEP_ALIVE_TIMEOUT`)
+
+The container keeps an idle keep-alive connection open for 75 seconds, longer than ingress-nginx keeps idle upstream connections (60 s). A proxy that reuses a connection the server has just closed answers a `POST` with `502`, so the server's idle time has to be the longer one. Set `KEEP_ALIVE_TIMEOUT` (milliseconds) on the container to change it, for example above a load balancer's idle timeout.
+
+When the container stops, idle connections close at once, a connection that finishes its request afterwards gets 5 seconds, and a request that still arrives on one is answered with `Connection: close`, also when the middleware forwards it to the backend. The 75 seconds therefore do not hold up a stop.
+
 ### CSRF protection
 
 The UI authenticates with httpOnly session cookies (`credentials: "include"`),
