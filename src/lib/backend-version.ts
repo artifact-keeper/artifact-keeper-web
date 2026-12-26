@@ -82,6 +82,13 @@ export const SCAN_POLICY_LOCK_MIN = "1.12.0";
 export const RECORD_ONLY_MIN = "1.11.0";
 
 /**
+ * Backend release with `composer_upstream_search` on Composer Remotes
+ * (artifact-keeper#6332): forward `search.json` to the upstream. Earlier
+ * backends drop the field and answer 200, so the switch is hidden on them.
+ */
+export const COMPOSER_UPSTREAM_SEARCH_MIN = "1.13.0";
+
+/**
  * Backend release with the package exception queue: `/api/v1/exceptions/reviews`,
  * `/api/v1/exceptions/requests`, `/api/v1/admin/security-reviewers` and the
  * `exception_request_url` setting (artifact-keeper#5782, artifact-keeper#5783).

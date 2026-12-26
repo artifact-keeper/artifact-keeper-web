@@ -143,6 +143,12 @@ export interface Repository extends McpRepositorySettings {
   npm_allowed_name_patterns?: string[];
   npm_allow_unscoped?: boolean;
   /**
+   * Composer Remotes only (artifact-keeper#6332): whether `search.json` is
+   * forwarded to the upstream. Present on a Composer Remote from backend
+   * 1.13.0, absent everywhere else.
+   */
+  composer_upstream_search?: boolean;
+  /**
    * Package age policy (quarantine-on-release, #265).
    * When enabled, artifacts pulled through a remote repository are held in
    * quarantine for `quarantine_duration_minutes` after their upstream release.
