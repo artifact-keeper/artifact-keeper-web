@@ -100,6 +100,7 @@ import { CacheOnlyBadge } from "./upstream-mode-badge";
 import { useUpstreamMode } from "@/hooks/use-upstream-mode";
 import { ScanOnProxyNote } from "./scan-on-proxy-note";
 import { ArtifactOriginSection } from "./artifact-origin-section";
+import { ArtifactLastModified } from "./artifact-last-modified";
 import { artifactDetailKey } from "@/lib/query-keys";
 import { PackagesTabContent } from "./packages-tab-content";
 import {
@@ -2081,6 +2082,11 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                   <DetailRow
                     label="Created"
                     value={new Date(selectedArtifact.created_at).toLocaleString()}
+                  />
+                  <ArtifactLastModified
+                    artifact={selectedArtifact}
+                    format={repoFormat}
+                    versioningEnabled={repository.versioning_enabled}
                   />
                   {repository.repo_type === "remote" &&
                     selectedArtifact.cache_cached_at && (

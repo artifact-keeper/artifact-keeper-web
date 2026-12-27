@@ -356,6 +356,13 @@ export interface Artifact {
   quarantine_status?: string | null;
   quarantine_until?: string | null;
   created_at: string;
+  /**
+   * When an upload last replaced this artifact's bytes in place, for example
+   * other content uploaded after a delete, which keeps the id, `created_at`
+   * and download count (artifact-keeper#7540). `null` while the bytes are the
+   * ones first stored, absent on backends that predate the field.
+   */
+  content_updated_at?: string | null;
   metadata?: Record<string, unknown>;
   /**
    * When the proxy cache entry for this artifact was last written. Only
