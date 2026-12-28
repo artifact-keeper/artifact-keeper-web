@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 import { readFileSync } from "fs";
 import { execSync } from "child_process";
 
@@ -65,4 +66,8 @@ const nextConfig: NextConfig = {
   // https://github.com/artifact-keeper/artifact-keeper-web/issues/56
 };
 
-export default nextConfig;
+// Locale and messages are resolved per request (cookie, no URL prefix); see
+// src/i18n/request.ts.
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+
+export default withNextIntl(nextConfig);

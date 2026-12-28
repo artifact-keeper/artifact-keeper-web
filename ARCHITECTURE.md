@@ -199,6 +199,31 @@ when you touch visual code.
   - Sidebar open/collapsed state is owned by shadcn's `SidebarProvider`.
 - Everything else is ordinary component `useState` for form fields and local UI.
 
+## Internationalization
+
+Runtime i18n uses `next-intl`. The locale comes from the `NEXT_LOCALE` cookie on
+each request (`src/i18n/request.ts`), never from the URL; a missing or
+unsupported value means English. Only English ships today, and most pages are
+not extracted yet. `(admin)/format-handlers` is the reference for extracting one.
+
+- **Catalogs** live in `src/i18n/locales/<locale>/` and mirror `src/`:
+  `src/app/(app)/(admin)/format-handlers/page.tsx` reads
+  `app/(app)/(admin)/format-handlers/page.json`, and that path without `.json`
+  is the namespace passed to `useTranslations`. Each catalog is one flat object
+  of `key: ICU message`; keys must not contain `.`.
+- **Messages are whole sentences** with ICU arguments and plurals, not
+  concatenated fragments. A literal brace is `'{'`, not the JSX `{"{"}`.
+- **Loading is per route.** Register the file in `src/i18n/load-messages.ts`
+  (`server-only`) and wrap the route's `layout.tsx` in `RouteMessages` with the
+  namespaces it renders. Namespaces every route needs go in `CORE_NAMESPACES`.
+- **Extraction keeps the English output byte-identical**, including accessible
+  names, so existing unit and E2E specs pass unedited. Change copy separately.
+- **`npm run check:i18n`** (Lint job) parses every message with the ICU parser
+  the app uses, compares files, keys and placeholders across locales, and checks
+  the loader table and the namespaces used in source.
+- **Tests** get a global `next-intl` mock (`src/i18n/vitest-setup.ts`) backed by
+  the English catalogs and next-intl's own formatter. Do not stub it per test.
+
 ## Invariants a maintainer must not break
 
 - The SDK is generated, not authored here. Never hand-edit `@artifact-keeper/sdk`

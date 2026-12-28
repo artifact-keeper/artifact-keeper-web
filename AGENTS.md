@@ -35,6 +35,14 @@ bd sync               # Sync with git
 - Do NOT write the entry from the diff alone — state the symptom and the cause, not the files touched
 - A genuinely user-invisible change (internal refactor, test-only, CI) MAY skip the entry, but you MUST say so explicitly in the PR description rather than silently omitting it
 
+## Internationalization
+
+On a page that already uses `next-intl`, put user-facing text in its catalog
+under `src/i18n/locales/`, not in JSX, and run `npm run check:i18n`. When
+extracting a page, keep the English output and accessible names byte-identical
+and do not edit existing test expectations. The conventions are in the
+"Internationalization" section of `ARCHITECTURE.md`.
+
 ## Landing the Plane (Session Completion)
 
 **When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
