@@ -3,6 +3,8 @@ import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/providers";
 import { Toaster } from "@/components/ui/sonner";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 
@@ -31,13 +33,17 @@ export default async function RootLayout({
   // opts every route into dynamic rendering, which nonce-based CSP requires:
   // Next.js stamps the nonce onto framework scripts during SSR only.
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+  const locale = await getLocale();
+  const messages = await getMessages();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <Providers nonce={nonce}>{children}</Providers>
-        <Toaster />
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <Providers nonce={nonce}>{children}</Providers>
+          <Toaster />
+        </NextIntlClientProvider>
       </body>
     </html>
   );
