@@ -198,7 +198,7 @@ describe("AgeGatePage", () => {
   it("shows the empty queue by default (pending)", () => {
     render(<AgeGatePage />);
     expect(screen.getByText(/No pending releases/i)).toBeInTheDocument();
-    expect(api.listReviews).toHaveBeenCalledWith({ statuses: ["pending"], perPage: 100 });
+    expect(api.listReviews).toHaveBeenCalledWith({ statuses: ["pending"], page: 1, perPage: 100 });
   });
 
   it("shows an error state with retry", () => {
@@ -233,7 +233,7 @@ describe("AgeGatePage", () => {
     const user = userEvent.setup();
     render(<AgeGatePage />);
     await user.click(screen.getByLabelText("Show approved"));
-    expect(api.listReviews).toHaveBeenLastCalledWith({ statuses: ["pending", "approved"], perPage: 100 });
+    expect(api.listReviews).toHaveBeenLastCalledWith({ statuses: ["pending", "approved"], page: 1, perPage: 100 });
   });
 
   it("makes no request and says so when every status is unticked", async () => {
@@ -460,17 +460,24 @@ describe("AgeGatePage", () => {
     });
   });
 
-  describe("truncation notice", () => {
-    it("warns when the server reports more reviews than the page fetched", () => {
+  describe("pagination", () => {
+    it("lets the reviewer reach reviews beyond the first 100", async () => {
+      const user = userEvent.setup();
       reviewsData = { data: { items: [REVIEW], total: 240 }, isLoading: false };
       render(<AgeGatePage />);
-      expect(screen.getByText(/Showing first 1 of 240/)).toBeInTheDocument();
+      expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+
+      expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+      expect(api.listReviews).toHaveBeenLastCalledWith({ statuses: ["pending"], page: 2, perPage: 100 });
     });
 
-    it("stays hidden when every matching review is on the page", () => {
+    it("does not show pagination when all matching reviews fit on the page", () => {
       reviewsData = { data: { items: [REVIEW], total: 1 }, isLoading: false };
       render(<AgeGatePage />);
-      expect(screen.queryByText(/Showing first/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId("data-table-pagination")).not.toBeInTheDocument();
     });
   });
 });
