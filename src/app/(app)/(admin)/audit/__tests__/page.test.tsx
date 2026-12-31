@@ -468,6 +468,26 @@ describe("AuditLogPage", () => {
     expect(screen.getByText(expectedPreview)).toBeInTheDocument();
   });
 
+  it("shows a license refusal and keeps the original event on hover", () => {
+    const details = { path: "pkg.tgz", license_reason: "a package declares a prohibited license" };
+    queryState({
+      audit: {
+        data: {
+          items: [{ ...EVENT, action: "PROXY_SCAN_BLOCKED", details }],
+          total: 1,
+          page: 1,
+          per_page: 50,
+        },
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+      },
+    });
+    render(<AuditLogPage />);
+    expect(screen.getByText("pkg.tgz blocked by license policy because a package declares a prohibited license"))
+      .toHaveAttribute("title", JSON.stringify(details, null, 2));
+  });
+
   it("renders an allowlist change with the previous and current entry counts", () => {
     const details = {
       repository: "conda-virtual",

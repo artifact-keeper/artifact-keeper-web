@@ -86,6 +86,12 @@ function truncateId(id: string): string {
  */
 function describeAuditDetails(item: Pick<AuditLogItem, "action" | "details">): string | null {
   if (item.action === ALLOWLIST_AUDIT_ACTION) return describeAllowlistAudit(item.details);
+  const details = item.details;
+  if (item.action === "PROXY_SCAN_BLOCKED" && details && typeof details === "object"
+      && "license_reason" in details && typeof details.license_reason === "string") {
+    const file = "path" in details && typeof details.path === "string" ? details.path : "Download";
+    return `${file} blocked by license policy because ${details.license_reason}`;
+  }
   return null;
 }
 
