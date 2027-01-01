@@ -146,7 +146,7 @@ describe("AnalyticsPage local/remote accounting", () => {
   it("names the start of the growth period (artifact-keeper#7703)", async () => {
     await renderPage();
     const card = screen.getByText("Growth").closest("[data-slot=card]")!;
-    expect(card.textContent).toContain("Since Apr 1, 2026");
+    expect(card.textContent).toContain("Since 2026-04-01");
   });
 
   it("counts proxy storage once in the stat card and its breakdown", async () => {

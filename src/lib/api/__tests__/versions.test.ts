@@ -63,7 +63,8 @@ describe("versionsApi", () => {
       path: "a",
       items: [{ ...ENTRY, uploaded_by: "u1", uploaded_by_username: "alice" }],
     });
-    const res = await versionsApi.list("configs", "a");
+    const mod = await import("../versions");
+    const res = await mod.versionsApi.list("configs", "a");
     expect(res.items[0].uploaded_by_username).toBe("alice");
   });
 
