@@ -113,11 +113,22 @@ describe("formatDate", () => {
     expect(result).toContain("2023");
   });
 
-  it("handles date-only strings", () => {
-    const result = formatDate("2025-12-25");
-    expect(result).toContain("Dec");
-    expect(result).toContain("2025");
+  it("keeps date-only strings on the stated calendar day", () => {
+    expect(formatDate("2025-12-25")).toBe("Dec 25, 2025");
+    expect(formatDate("2026-12-30")).toBe("Dec 30, 2026");
   });
+
+  it.each(["2026-12-30T00:30:00Z", "2026-12-30T23:30:00-05:00"])(
+    "formats timestamps in the local timezone (%s)",
+    (timestamp) => {
+      const localDate = new Date(timestamp).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+      expect(formatDate(timestamp)).toBe(localDate);
+    },
+  );
 });
 
 describe("formatNumber", () => {
