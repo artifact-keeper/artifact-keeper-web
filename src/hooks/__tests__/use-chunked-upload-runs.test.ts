@@ -18,6 +18,9 @@ vi.mock("@/lib/sha256-stream", () => ({
   sha256Blob: async (file: File) => `sha-${file.name}`,
 }));
 
+vi.mock("sonner", () => ({ toast: { warning: vi.fn() } }));
+
+import { toast } from "sonner";
 import * as uploads from "@/lib/api/uploads";
 import { useChunkedUpload } from "../use-chunked-upload";
 
@@ -215,5 +218,36 @@ describe("useChunkedUpload runs", () => {
     await start(makeFile("a"));
     act(() => result.current.reset());
     expect(result.current.status).toBe("uploading");
+  });
+
+  it("stops on unmount and keeps the session for a resume (#1397)", async () => {
+    const chunk = deferred<uploads.ChunkResult>();
+    api.uploadChunk.mockReturnValueOnce(chunk.promise);
+    const { unmount, start } = setup();
+    await start(makeFile("a"));
+
+    unmount();
+    expect(api.uploadChunk.mock.calls[0][5]?.aborted).toBe(true);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    chunk.reject(new Error("aborted"));
+    await wait(10_000);
+    expect(api.uploadChunk).toHaveBeenCalledTimes(1);
+    expect(api.completeUploadSession).not.toHaveBeenCalled();
+    expect(api.cancelUploadSession).not.toHaveBeenCalled();
+    expect(localStorage.getItem(STORAGE_KEY)).toContain("sess-1");
+  });
+
+  it("finishes an upload that is already being finalized on unmount (#1397)", async () => {
+    const complete = deferred<uploads.CompleteResult>();
+    api.completeUploadSession.mockReturnValueOnce(complete.promise);
+    const { unmount, onComplete, start } = setup();
+    await start(makeFile("a"));
+
+    unmount();
+    expect(toast.warning).not.toHaveBeenCalled();
+    complete.resolve({} as uploads.CompleteResult);
+    await wait();
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 });

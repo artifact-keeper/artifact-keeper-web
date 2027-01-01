@@ -35,6 +35,7 @@ vi.mock("react", () => ({
     refSlots.push(ref);
     return ref;
   }),
+  useEffect: vi.fn(),
   useCallback: vi.fn((fn: (...args: unknown[]) => unknown) => {
     callbackSlots.push(fn);
     return fn;

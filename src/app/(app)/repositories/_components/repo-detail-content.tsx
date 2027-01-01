@@ -1224,6 +1224,16 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
     );
   }
 
+  const activeTab =
+    repoTab ??
+    (canCurateMcp && searchParams.get("tab") === "curation"
+      ? "curation"
+      : resolveInitialRepoTab(
+          searchParams.get("tab"),
+          searchParams.get("view"),
+          repoFormat,
+        ));
+
   return (
     <div className="space-y-6">
       {/* Header - conditional on standalone */}
@@ -1387,16 +1397,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
           is loaded before this renders (guards above), so the format is known
           when the uncontrolled Tabs mounts. */}
       <Tabs
-        value={
-          repoTab ??
-          (canCurateMcp && searchParams.get("tab") === "curation"
-            ? "curation"
-            : resolveInitialRepoTab(
-                searchParams.get("tab"),
-                searchParams.get("view"),
-                repoFormat,
-              ))
-        }
+        value={activeTab}
         onValueChange={setRepoTab}
       >
         {/* Wraps instead of running past a narrow detail pane (split view). */}
@@ -1668,7 +1669,13 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
 
         {/* --- Upload Tab --- */}
         {isAuthenticated && (
-          <TabsContent value="upload" className="mt-4">
+          // Kept mounted so that a running upload survives a look at another tab.
+          <TabsContent
+            value="upload"
+            className="mt-4"
+            forceMount
+            hidden={activeTab !== "upload"}
+          >
             <div className="max-w-lg">
               <h3 className="text-sm font-medium mb-4">
                 Upload an artifact to {repository.key}

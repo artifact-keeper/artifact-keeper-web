@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { toast } from "sonner";
 import {
   createUploadSession,
   uploadChunk,
@@ -289,7 +290,9 @@ export function useChunkedUpload(
       await waitWhilePaused();
       if (signal.aborted) return;
 
-      // All chunks uploaded, finalize
+      // All chunks uploaded, finalize. From here on leaving the page no longer
+      // stops the run, the server publishes the file on its own.
+      runRef.current = null;
       setStatus("finalizing");
       const result = await completeUploadSession(sessionId);
       clearSession(repositoryKey, effectivePath);
@@ -442,6 +445,7 @@ export function useChunkedUpload(
           setError(uploadError);
         }
 
+        runRef.current = null;
         setStatus("error");
         onError?.(uploadError);
         throw uploadError;
@@ -456,6 +460,21 @@ export function useChunkedUpload(
       uploadChunks,
       onError,
     ]
+  );
+
+  // Leaving the page removes the controls of the upload, so stop it as well: a
+  // hidden run could not be cancelled, and resuming would start a second one
+  // next to it (#1397). The saved session stays for the resume.
+  useEffect(
+    () => () => {
+      if (!runRef.current) return;
+      runRef.current.abort();
+      runRef.current = null;
+      toast.warning(
+        "The upload was stopped because you left the page. Choose the same file again to continue it."
+      );
+    },
+    []
   );
 
   const pause = useCallback(() => {
