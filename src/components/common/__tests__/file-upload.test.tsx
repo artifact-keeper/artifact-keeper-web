@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { useState } from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   render,
@@ -77,6 +78,7 @@ function makeHookState(
     pause: vi.fn(),
     resume: vi.fn(),
     cancel: vi.fn(),
+    reset: vi.fn(),
     progress: {
       bytesUploaded: 0,
       totalBytes: 0,
@@ -667,6 +669,41 @@ describe("FileUpload chunked mode", () => {
       "href",
       "https://example.com/limits"
     );
+  });
+
+  it.each([
+    ["the file is removed", () => fireEvent.click(screen.getByTestId("icon-X").closest("button")!)],
+    ["Cancel is clicked", () => fireEvent.click(screen.getByText("Cancel"))],
+    ["another file is chosen", () => selectFile(SMALL, "small.bin")],
+    [
+      "the path is changed",
+      () =>
+        fireEvent.change(screen.getByPlaceholderText("e.g. libs/mylib-1.0.jar"), {
+          target: { value: "other.bin" },
+        }),
+    ],
+  ])("clears a chunked error when %s (#1399)", async (_label, action) => {
+    mockedUseChunkedUpload.mockImplementation(() => {
+      const [status, setStatus] = useState<UseChunkedUploadReturn["status"]>("idle");
+      return makeHookState({
+        status,
+        error: new Error("is immutable"),
+        upload: async () => {
+          setStatus("error");
+          throw new Error("is immutable");
+        },
+        reset: () => setStatus("idle"),
+      });
+    });
+    render(
+      <FileUpload onUpload={vi.fn()} repositoryKey="repo-1" chunkedThreshold={2000} showPathInput />
+    );
+    selectFile(4000);
+    fireEvent.click(screen.getByText("Upload"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("is immutable");
+
+    action();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   // ---- ChunkedProgressDisplay status variants ----

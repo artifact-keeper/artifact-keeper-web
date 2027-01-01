@@ -201,4 +201,19 @@ describe("useChunkedUpload runs", () => {
     expect(api.createUploadSession).toHaveBeenCalledTimes(1);
     expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
   });
+
+  it("reset clears a failed upload and leaves a running one alone (#1399)", async () => {
+    api.createUploadSession.mockRejectedValueOnce(new Error("refused"));
+    const { result, start } = setup();
+    await start(makeFile("a"));
+    expect(result.current.status).toBe("error");
+    act(() => result.current.reset());
+    expect(result.current.status).toBe("idle");
+    expect(result.current.error).toBeNull();
+
+    api.uploadChunk.mockReturnValue(new Promise(() => {}));
+    await start(makeFile("a"));
+    act(() => result.current.reset());
+    expect(result.current.status).toBe("uploading");
+  });
 });

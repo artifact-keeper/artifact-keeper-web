@@ -50,6 +50,8 @@ export interface UseChunkedUploadReturn {
   pause: () => void;
   resume: () => void;
   cancel: () => void;
+  /** Forget a failed upload. Does nothing in any other state. */
+  reset: () => void;
   progress: UploadProgress;
   status: UploadStatus;
   error: Error | null;
@@ -494,11 +496,17 @@ export function useChunkedUpload(
     }
   }, [repositoryKey]);
 
+  const reset = useCallback(() => {
+    setStatus((current) => (current === "error" ? "idle" : current));
+    setError(null);
+  }, []);
+
   return {
     upload,
     pause,
     resume,
     cancel,
+    reset,
     progress,
     status,
     error,
