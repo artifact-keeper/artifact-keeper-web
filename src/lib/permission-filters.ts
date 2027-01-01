@@ -22,7 +22,7 @@ export const EMPTY_PERMISSION_FILTERS: PermissionFilters = {
 };
 
 export const PRINCIPAL_TYPES: readonly PermissionPrincipalType[] = ["user", "group", "service_account"];
-export const TARGET_TYPES: readonly PermissionTargetType[] = ["repository", "group", "artifact"];
+export const TARGET_TYPES: readonly PermissionTargetType[] = ["repository", "group", "artifact", "project"];
 export const ACTIONS: readonly PermissionAction[] = ["read", "write", "delete", "admin"];
 
 // Query-string keys. Namespaced so they cannot collide with the MCP grants

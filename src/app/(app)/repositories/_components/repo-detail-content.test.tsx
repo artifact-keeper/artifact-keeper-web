@@ -227,6 +227,9 @@ vi.mock("./notifications-tab-content", () => ({ NotificationsTabContent: () => <
 vi.mock("./virtual-members-panel", () => ({ VirtualMembersPanel: () => <div data-stub="members" /> }));
 vi.mock("./packages-tab-content", () => ({ PackagesTabContent: () => <div data-stub="packages" /> }));
 vi.mock("./repo-settings-tab", () => ({ RepoSettingsTab: () => <div data-stub="settings" /> }));
+vi.mock("@/components/setup/ci-token-dialog", () => ({
+  CiTokenCard: () => <div data-stub="ci-token-card" />,
+}));
 vi.mock("./conda-allowlist-summary", () => ({
   CondaAllowlistSummary: ({ onOpen }: { onOpen: () => void }) => (
     <button type="button" onClick={onOpen}>
@@ -489,6 +492,12 @@ describe("RepoDetailContent Setup tab (#560)", () => {
         (el.textContent ?? "").includes("repositories/demo/"),
     );
     expect(repoScopedSnippets.length).toBeGreaterThan(0);
+  });
+
+  it("offers an instance admin the CI token flow on the Setup tab (artifact-keeper#6944)", async () => {
+    render(<RepoDetailContent repoKey="demo" />);
+    await userEvent.click(screen.getByRole("tab", { name: /setup/i }));
+    expect(document.querySelector('[data-stub="ci-token-card"]')).not.toBeNull();
   });
 });
 

@@ -16,6 +16,7 @@
  */
 
 import { toast } from "sonner";
+import { bodyCode, overloadRetryAfter } from "@/lib/api/overload";
 
 /** Return the value if it is a non-empty string, otherwise undefined. */
 function nonEmptyString(value: unknown): string | undefined {
@@ -161,6 +162,54 @@ const ACKNOWLEDGEMENT_REPOSITORY_NEEDED: readonly [RegExp, string] = [
     'repository you mean, using its artifact or the scan list, and try again.',
 ];
 
+/** "Try again in N seconds." from a Retry-After, or a vaguer line without one. */
+function tryAgainIn(seconds: number | undefined): string {
+  if (seconds === undefined || seconds <= 0) return 'Try again in a moment.';
+  return `Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`;
+}
+
+/** The backend `code` of an SDK error object or an `ApiError` JSON body. */
+function errorCode(error: Record<string, unknown>): string | undefined {
+  const code = nonEmptyString(error.code);
+  if (code) return code;
+  return typeof error.body === 'string' ? bodyCode(error.body) : undefined;
+}
+
+/**
+ * Copy for a request the backend shed or could not serve for now (#1281):
+ * `503` from the 1.13.0 admission gate (`POOL_EXHAUSTED`), the database or
+ * storage being unreachable, or a bare `503` / `429` with no code (a proxy
+ * page, the rate limiter's plain-text body). GET and HEAD were already
+ * retried by the fetch layer, so this is what a mutation, or a query whose
+ * retries ran out, shows. `retryAfter` is the `Retry-After` header in
+ * seconds, put on the error by `ApiError` or `withOverloadInfo`.
+ *
+ * Other `503` codes (`SERVICE_UNAVAILABLE`, which also means "feature not
+ * configured", and the scanner's) keep the backend message, which names the
+ * cause; a `429` with a code is a quota refusal and keeps its own.
+ */
+function overloadHint(error: Record<string, unknown>, status: number): string | undefined {
+  if (status !== 503 && status !== 429) return undefined;
+  const code = errorCode(error);
+  const wait = tryAgainIn(overloadRetryAfter(error));
+  if (status === 429) {
+    return code === undefined ? `Too many requests. ${wait}` : undefined;
+  }
+  switch (code) {
+    case 'POOL_EXHAUSTED':
+    case 'DATABASE_DEADLOCK':
+      return `The server is busy. ${wait}`;
+    case 'DATABASE_UNAVAILABLE':
+      return `The server's database is temporarily unavailable. ${wait}`;
+    case 'STORAGE_UNAVAILABLE':
+      return `Storage is temporarily unavailable. ${wait}`;
+    case undefined:
+      return `The service is temporarily unavailable. ${wait}`;
+    default:
+      return undefined;
+  }
+}
+
 /**
  * Friendly replacement copy for an error whose status (or conflict wording)
  * the UI knows how to explain. Returns undefined for everything else, which
@@ -179,6 +228,9 @@ export function apiErrorHint(error: unknown): string | undefined {
 
   const known = STATUS_MESSAGES[status];
   if (known) return known;
+
+  const overload = overloadHint(error as Record<string, unknown>, status);
+  if (overload) return overload;
 
   if (status === 409) {
     const detail = extractDetail(error) ?? '';

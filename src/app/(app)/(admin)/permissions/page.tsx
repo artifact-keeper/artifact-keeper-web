@@ -158,6 +158,29 @@ export default function PermissionsPage() {
     globalThis.window.history.replaceState(null, "", url);
   }, []);
 
+  // `?service_account=<id>` comes from a service account's "Manage access"
+  // (artifact-keeper#6944): the list shows that account's rules only, and a
+  // new rule starts with it as the principal.
+  const [scopedAccountId, setScopedAccountId] = useState<string | null>(() =>
+    globalThis.window === undefined
+      ? null
+      : new URLSearchParams(globalThis.window.location.search).get("service_account"),
+  );
+  const clearScopedAccount = useCallback(() => {
+    setScopedAccountId(null);
+    setPage(1);
+    const url = new URL(globalThis.window.location.href);
+    url.searchParams.delete("service_account");
+    globalThis.window.history.replaceState(null, "", url);
+  }, []);
+  const newForm = useCallback(
+    (): PermissionForm =>
+      scopedAccountId
+        ? { ...EMPTY_FORM, principal_type: "service_account", principal_id: scopedAccountId }
+        : EMPTY_FORM,
+    [scopedAccountId],
+  );
+
   const [form, setForm] = useState<PermissionForm>(EMPTY_FORM);
   const [principalPickerOpen, setPrincipalPickerOpen] = useState(false);
   const [principalSearch, setPrincipalSearch] = useState("");
@@ -175,12 +198,16 @@ export default function PermissionsPage() {
     isLoading: permissionsLoading,
     isPlaceholderData: permissionsPageLoading,
   } = useQuery({
-    queryKey: ["admin-permissions", page, pageSize, filters.principalType, filters.targetType],
+    queryKey: ["admin-permissions", page, pageSize, filters.principalType, filters.targetType, scopedAccountId],
     queryFn: () =>
       permissionsApi.list({
         page,
         per_page: pageSize,
-        principal_type: filters.principalType || undefined,
+        // By id only: a service account granted before backend #2499 has
+        // rules typed `user` that are still enforced, and they belong here.
+        ...(scopedAccountId
+          ? { principal_id: scopedAccountId }
+          : { principal_type: filters.principalType || undefined }),
         target_type: filters.targetType || undefined,
       }),
     enabled: !!currentUser?.is_admin,
@@ -414,9 +441,19 @@ export default function PermissionsPage() {
           <Badge variant="outline" className="text-xs">
             {PRINCIPAL_TYPE_LABELS[p.principal_type]}
           </Badge>
-          <span className="text-sm font-medium">
-            {getPrincipalLabel(p)}
-          </span>
+          {p.principal_type === "service_account" ? (
+            // Back to the account, which shows its access next to its tokens.
+            <Link
+              href={`/service-accounts?account=${encodeURIComponent(p.principal_id)}`}
+              className="text-sm font-medium underline-offset-2 hover:underline"
+            >
+              {getPrincipalLabel(p)}
+            </Link>
+          ) : (
+            <span className="text-sm font-medium">
+              {getPrincipalLabel(p)}
+            </span>
+          )}
         </div>
       ),
     },
@@ -743,7 +780,7 @@ export default function PermissionsPage() {
         actions={
           <Button
             onClick={() => {
-              setForm(EMPTY_FORM);
+              setForm(newForm());
               setCreateOpen(true);
             }}
           >
@@ -752,6 +789,24 @@ export default function PermissionsPage() {
           </Button>
         }
       />
+
+      {scopedAccountId && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
+          <span>
+            Showing rules for service account{" "}
+            <Link
+              href={`/service-accounts?account=${encodeURIComponent(scopedAccountId)}`}
+              className="font-medium underline underline-offset-2"
+            >
+              {serviceAccountNames.get(scopedAccountId) ?? scopedAccountId}
+            </Link>
+            .
+          </span>
+          <Button variant="ghost" size="sm" onClick={clearScopedAccount}>
+            Show all rules
+          </Button>
+        </div>
+      )}
 
       {(permissionsTotal > 0 || filtersActive) && (
         <PermissionFilterBar
@@ -762,7 +817,7 @@ export default function PermissionsPage() {
         />
       )}
 
-      {!permissionsLoading && permissionsTotal === 0 && !filtersActive ? (
+      {!permissionsLoading && permissionsTotal === 0 && !filtersActive && !scopedAccountId ? (
         <EmptyState
           icon={Shield}
           title="No permissions configured"
@@ -770,7 +825,7 @@ export default function PermissionsPage() {
           action={
             <Button
               onClick={() => {
-                setForm(EMPTY_FORM);
+                setForm(newForm());
                 setCreateOpen(true);
               }}
             >
@@ -803,7 +858,13 @@ export default function PermissionsPage() {
             loading={permissionsLoading}
             // the previous page stays up as placeholder data until the next arrives (#1188)
             fetching={permissionsPageLoading}
-            emptyMessage={filtersActive ? "No permissions match these filters." : "No permissions found."}
+            emptyMessage={
+              filtersActive
+                ? "No permissions match these filters."
+                : scopedAccountId
+                  ? "This service account has no rules, so its tokens are refused everywhere. Create a permission to grant it access."
+                  : "No permissions found."
+            }
             rowKey={(p) => p.id}
           />
         </div>

@@ -212,6 +212,7 @@ import { useInstanceQuota } from "@/hooks/use-instance-quota";
 import { effectiveMaxUpload, QuotaRefusalError } from "@/lib/quota";
 import { quotaKeys } from "@/lib/api/quota";
 import { RepoSetupGuide } from "@/components/setup/repo-setup-guide";
+import { CiTokenCard } from "@/components/setup/ci-token-dialog";
 import { repodataRootExample, validateRepodataUploadPath } from "@/lib/rpm-repodata";
 
 interface RepoDetailContentProps {
@@ -1655,6 +1656,10 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
               Configure your tools to publish to and install from{" "}
               <span className="font-medium text-foreground">{repository.key}</span>.
             </p>
+            {/* artifact-keeper#6944: account, grant and restricted token in
+                one flow. Instance admins only until the repository-admin
+                policy is decided there. */}
+            {user?.is_admin && <CiTokenCard repository={repository} />}
             <RepoSetupGuide repo={repository} />
           </div>
         </TabsContent>

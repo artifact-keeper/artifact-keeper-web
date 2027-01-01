@@ -173,10 +173,7 @@ export async function openTokenDialogForAccount(
   page: Page,
   accountName: RegExp
 ): Promise<Locator> {
-  const tokenBtn = page
-    .getByRole('row', { name: accountName })
-    .getByRole('button')
-    .first();
+  const tokenBtn = getRowActionButtons(page, accountName).first();
   await tokenBtn.click();
   await page.waitForTimeout(1000);
   const dialog = page.getByRole('dialog');
@@ -216,7 +213,9 @@ export async function revokeRowItem(
 
 /** Get action buttons for a table row matching the given name. */
 export function getRowActionButtons(page: Page, rowName: RegExp): Locator {
-  return page.getByRole('row', { name: rowName }).getByRole('button');
+  // The actions column is the last cell. Other cells can hold buttons too
+  // (the Access column's "Add access"), which would shift nth() indices.
+  return page.getByRole('row', { name: rowName }).getByRole('cell').last().getByRole('button');
 }
 
 /** Click "Create Token" inside a dialog and wait for the form to appear. */
