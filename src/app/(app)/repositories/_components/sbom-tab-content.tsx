@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import {
   FileText,
   Download,
@@ -68,6 +68,7 @@ export function SbomTabContent({
   const [selectedFormat, setSelectedFormat] = useState<SbomFormat>("cyclonedx");
   const [jsonExpanded, setJsonExpanded] = useState(false);
   const [componentsPage, setComponentsPage] = useState(1);
+  const [componentsPageSize, setComponentsPageSize] = useState(10);
 
   // Fetch existing SBOMs for artifact
   const { data: sboms, isLoading: sbomsLoading } = useQuery({
@@ -80,6 +81,13 @@ export function SbomTabContent({
     s.format.toLowerCase() === selectedFormat.toLowerCase()
   );
 
+  // Back to page 1 whenever a different SBOM is shown.
+  const [pagedSbomId, setPagedSbomId] = useState(currentSbom?.id);
+  if (pagedSbomId !== currentSbom?.id) {
+    setPagedSbomId(currentSbom?.id);
+    setComponentsPage(1);
+  }
+
   // Fetch full SBOM with content when we have one
   const { data: sbomContent, isLoading: contentLoading } = useQuery({
     queryKey: ["sbom-content", currentSbom?.id],
@@ -87,12 +95,36 @@ export function SbomTabContent({
     enabled: !!currentSbom?.id,
   });
 
-  // Fetch components
-  const { data: components, isLoading: componentsLoading } = useQuery({
-    queryKey: ["sbom-components", currentSbom?.id],
-    queryFn: () => sbomApi.getComponents(currentSbom!.id),
+  // Fetch one page of components
+  const {
+    data: componentsData,
+    isLoading: componentsLoading,
+    isPlaceholderData: componentsStale,
+  } = useQuery({
+    queryKey: [
+      "sbom-components",
+      currentSbom?.id,
+      componentsPage,
+      componentsPageSize,
+    ],
+    queryFn: () =>
+      sbomApi.getComponentsPage(currentSbom!.id, {
+        page: componentsPage,
+        perPage: componentsPageSize,
+      }),
     enabled: !!currentSbom?.id,
+    placeholderData: keepPreviousData,
   });
+  const components = componentsData?.items;
+  const componentsTotal = componentsData?.pagination.total ?? 0;
+  // The total can shrink (e.g. after Regenerate); fall back to the last page.
+  if (
+    componentsData &&
+    !componentsStale &&
+    componentsPage > Math.max(1, componentsData.pagination.total_pages)
+  ) {
+    setComponentsPage(Math.max(1, componentsData.pagination.total_pages));
+  }
 
   // Fetch CVE history
   const { data: cveHistory, isLoading: cveLoading } = useQuery({
@@ -110,6 +142,7 @@ export function SbomTabContent({
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sboms", artifact.id] });
+      queryClient.invalidateQueries({ queryKey: ["sbom-components"] });
       toast.success("SBOM generated successfully");
     },
     onError: mutationErrorToast("Failed to generate SBOM"),
@@ -238,7 +271,10 @@ export function SbomTabContent({
         <div className="flex items-center gap-2">
           <Select
             value={selectedFormat}
-            onValueChange={(v) => setSelectedFormat(v as SbomFormat)}
+            onValueChange={(v) => {
+              setSelectedFormat(v as SbomFormat);
+              setComponentsPage(1);
+            }}
           >
             <SelectTrigger className="w-[140px]">
               <SelectValue />
@@ -310,19 +346,24 @@ export function SbomTabContent({
           )}
 
           {/* Components table */}
-          {(components?.length ?? 0) > 0 && (
+          {componentsTotal > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
-                Components ({components?.length ?? 0})
+                Components ({componentsTotal})
               </p>
               <DataTable
                 columns={componentColumns}
                 data={components ?? []}
                 page={componentsPage}
-                pageSize={10}
-                total={components?.length}
+                pageSize={componentsPageSize}
+                total={componentsTotal}
                 onPageChange={setComponentsPage}
+                onPageSizeChange={(size) => {
+                  setComponentsPageSize(size);
+                  setComponentsPage(1);
+                }}
                 loading={componentsLoading}
+                fetching={componentsStale}
                 emptyMessage="No components found"
                 rowKey={(c) => c.id}
               />
