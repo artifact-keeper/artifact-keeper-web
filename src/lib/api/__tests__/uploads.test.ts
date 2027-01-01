@@ -382,6 +382,21 @@ describe("uploads API client", () => {
     });
   });
 
+  it.each([
+    // Exact shape of the upload endpoints' errors (upload.rs map_upload_err).
+    [{ error: "invalid chunk: artifact_path must be relative" }, "invalid chunk: artifact_path must be relative"],
+    [{}, "the server gave no reason"],
+  ])("names the backend's reason for %j (#1398)", async (body, reason) => {
+    for (const mock of [mockCreateSession, mockGetSessionStatus, mockComplete, mockCancel]) {
+      mock.mockResolvedValue(sdkErr(body, 400));
+    }
+    const params = { repository_key: "r", artifact_path: "/a", total_size: 1, checksum_sha256: "c" };
+    await expect(createUploadSession(params)).rejects.toThrow(`Failed to create upload session: ${reason}`);
+    await expect(getUploadSession("s")).rejects.toThrow(`Failed to get upload session: ${reason}`);
+    await expect(completeUploadSession("s")).rejects.toThrow(`Failed to finalize upload: ${reason}`);
+    await expect(cancelUploadSession("s")).rejects.toThrow(`Failed to cancel upload: ${reason}`);
+  });
+
   // ---- quota and size refusals ----
 
   describe("quota refusals", () => {

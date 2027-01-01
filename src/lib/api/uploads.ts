@@ -51,13 +51,9 @@ export class ChecksumMismatchError extends Error {
 // --- Helpers ---
 
 function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (error && typeof error === 'object' && 'message' in (error as Record<string, unknown>)) {
-    return String((error as Record<string, unknown>).message);
-  }
-  return String(error);
+  const fallback =
+    error && typeof error === 'object' ? 'the server gave no reason' : String(error);
+  return bodyText(error) ?? fallback;
 }
 
 /**
