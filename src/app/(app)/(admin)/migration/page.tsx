@@ -496,7 +496,7 @@ export default function MigrationPage() {
 
   // Pre-migration assessment for assessment-type jobs.
   const { data: assessment } = useQuery<AssessmentResult>({
-    queryKey: ["migration", "assessment", detailJob?.id],
+    queryKey: ["migration", "assessment", detailJob?.id, detailJob?.status],
     queryFn: () => migrationApi.getAssessment(detailJob!.id),
     enabled: !!detailJob && detailJob.job_type === "assessment",
   });

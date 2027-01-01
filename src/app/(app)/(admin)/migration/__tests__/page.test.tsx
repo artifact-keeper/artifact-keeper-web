@@ -1868,6 +1868,41 @@ describe("MigrationPage — feature parity (#520)", () => {
     );
     expect(migrationApi.runAssessment).toHaveBeenCalledWith("job-asmt-0001");
   });
+
+  it("requests a fresh assessment when a job moves from pending through assessing to ready", async () => {
+    const Page = (await import("../page")).default;
+    const job = makeJob({ id: "job-delayed-assessment", status: "pending", job_type: "assessment" });
+    const assessment = makeAssessment({
+      job_id: job.id,
+      identity_phases: {
+        users: { status: "unassessed", source_count: null },
+        groups: { status: "disabled", source_count: null },
+        permissions: { status: "disabled", source_count: null },
+      },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+      assessment: { data: assessment },
+    });
+    const view = render(<Page />);
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dela...")));
+    expect(screen.getByText("Unassessed")).toBeInTheDocument();
+
+    job.status = "assessing";
+    view.rerender(<Page />);
+    expect(screen.queryByText("0 on source")).not.toBeInTheDocument();
+
+    job.status = "ready";
+    assessment.identity_phases!.users = { status: "completed", source_count: 0 };
+    view.rerender(<Page />);
+    expect(screen.getByText("0 on source")).toBeInTheDocument();
+    const requestedStates = mockUseQuery.mock.calls.flatMap(([opts]) => {
+      const [, type, id, status] = opts.queryKey;
+      return type === "assessment" && id === job.id ? [status] : [];
+    });
+    expect(requestedStates).toEqual(expect.arrayContaining(["pending", "assessing", "ready"]));
+  });
 });
 
 // ---------------------------------------------------------------------------
