@@ -1100,7 +1100,7 @@ describe("MigrationPage — migrations tab and status mutations", () => {
         data: {
           items: [
             makeJob({ id: "j1", status: "ready" }),
-            makeJob({ id: "j2", status: "running" }),
+            makeJob({ id: "j2", status: "running", config: { include_users: true } }),
             makeJob({ id: "j3", status: "pending" }),
             makeJob({ id: "j4", status: "completed" }),
           ],
@@ -1111,10 +1111,34 @@ describe("MigrationPage — migrations tab and status mutations", () => {
     });
     await renderPage();
     await switchToJobsTab();
+    expect(screen.queryByText(/^Start All includes/)).not.toBeInTheDocument();
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: /Start All \(2\)/ }))
     );
     expect(capturedMutations.startAll.mutate).toHaveBeenCalledWith(["j1", "j3"]);
+  });
+
+  it("warns before Start All for affected transfers and dry runs only", async () => {
+    configureQueries({
+      migrations: {
+        data: {
+          items: [
+            makeJob({ id: "ready", status: "ready", config: { include_users: true, include_groups: true } }),
+            makeJob({ id: "preview", status: "pending", config: { dry_run: true, include_permissions: true } }),
+            makeJob({ id: "plain", status: "pending" }),
+            makeJob({ id: "paused", status: "paused", config: { include_users: true } }),
+          ],
+          pagination: {},
+        },
+      },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    const start = screen.getByRole("button", { name: /Start All \(3\)/ });
+    expect(screen.getByText(/^Start All includes 2 jobs/)).toBeVisible();
+    expect(start).toHaveAccessibleDescription(/unsupported identity imports.*dry runs finish as Completed with Errors/);
+    await act(async () => fireEvent.click(start));
+    expect(capturedMutations.startAll.mutate).toHaveBeenCalledWith(["ready", "preview", "plain"]);
   });
 
   it("alerts once when every job from Start All has finished", async () => {

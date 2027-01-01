@@ -163,10 +163,12 @@ function isStartable(job: MigrationJob): boolean {
   return job.status === "pending" || job.status === "ready";
 }
 
+function requestsIdentityImport(config: MigrationConfig): boolean {
+  return !!(config.include_users || config.include_groups || config.include_permissions);
+}
+
 function identityTransferWarning(config: MigrationConfig): string | undefined {
-  if (!config.include_users && !config.include_groups && !config.include_permissions) {
-    return undefined;
-  }
+  if (!requestsIdentityImport(config)) return undefined;
   return config.dry_run
     ? "The selected identity imports are unsupported. Starting or resuming this dry run skips those phases. A successful artifact preview finishes as Completed with Errors."
     : "The selected identity imports are unsupported. Starting or resuming this job transfers repository content. A successful content transfer finishes as Completed with Errors.";
@@ -672,6 +674,7 @@ export default function MigrationPage() {
   });
 
   const startableJobs = migrations.filter(isStartable);
+  const identityJobCount = startableJobs.filter((job) => requestsIdentityImport(job.config)).length;
   const startAllMutation = useMutation({
     mutationFn: async (ids: string[]) => {
       const results = await Promise.allSettled(
@@ -1279,6 +1282,7 @@ export default function MigrationPage() {
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
+                aria-describedby={identityJobCount > 0 ? "start-all-identity-warning" : undefined}
                 onClick={() =>
                   startAllMutation.mutate(startableJobs.map((j) => j.id))
                 }
@@ -1298,6 +1302,13 @@ export default function MigrationPage() {
               </Button>
             </div>
           </div>
+          {identityJobCount > 0 && (
+            <p id="start-all-identity-warning" role="status" className="text-sm text-amber-700 dark:text-amber-400">
+              Start All includes {identityJobCount} {identityJobCount === 1 ? "job" : "jobs"} with
+              unsupported identity imports. These jobs skip users, groups, and permissions.
+              Successful transfers and dry runs finish as Completed with Errors.
+            </p>
+          )}
 
           {migrations.length === 0 && !migrationsLoading ? (
             <EmptyState
