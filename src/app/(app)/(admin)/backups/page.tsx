@@ -88,6 +88,12 @@ interface BackupsResponse {
   total: number;
 }
 
+interface RestoreResult {
+  errors?: string[];
+  /** Missing on backends that predate artifact-keeper#5654. */
+  status?: string;
+}
+
 // -- helpers --
 
 function formatDuration(start: string, end?: string): string {
@@ -138,6 +144,8 @@ export default function BackupsPage() {
   const [selectedBackup, setSelectedBackup] = useState<Backup | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [backupType, setBackupType] = useState<string>("full");
+  // null unless the last restore was only partial
+  const [restoreErrors, setRestoreErrors] = useState<string[] | null>(null);
 
   // -- queries --
   const { data, isLoading, isFetching } = useQuery({
@@ -186,13 +194,21 @@ export default function BackupsPage() {
 
   const executeMutation = useMutation({
     mutationFn: async (id: string) => {
-      await unwrap(executeBackup({ path: { id } }));
+      const data = await unwrap(executeBackup({ path: { id } }));
+      return data as any as Backup;
     },
-    onSuccess: () => {
-      toast.success("Backup started");
+    // The call answers when the run is over, and a failed run is a 200 too (#1357).
+    onSuccess: (backup) => {
+      if (backup.status === "completed") {
+        toast.success("Backup completed");
+      } else {
+        toast.error(
+          `Backup ${backup.status}${backup.error_message ? `: ${backup.error_message}` : ""}`
+        );
+      }
       queryClient.invalidateQueries({ queryKey: ["backups"] });
     },
-    onError: mutationErrorToast("Failed to start backup"),
+    onError: mutationErrorToast("Failed to run backup"),
   });
 
   const cancelMutation = useMutation({
@@ -208,18 +224,25 @@ export default function BackupsPage() {
 
   const restoreMutation = useMutation({
     mutationFn: async (id: string) => {
-      await unwrap(restoreBackup({
+      const data = await unwrap(restoreBackup({
         path: { id },
         body: {} as any,
       }));
+      return data as any as RestoreResult;
     },
-    onSuccess: () => {
-      toast.success("Restore started");
+    onSuccess: ({ status = "completed", errors = [] }) => {
+      if (status === "completed" && errors.length === 0) {
+        setRestoreErrors(null);
+        toast.success("Restore completed");
+      } else {
+        setRestoreErrors(errors);
+        toast.warning("Restore only partly completed");
+      }
       queryClient.invalidateQueries({ queryKey: ["backups"] });
       setRestoreOpen(false);
       setSelectedBackup(null);
     },
-    onError: mutationErrorToast("Failed to start restore"),
+    onError: mutationErrorToast("Failed to restore backup"),
   });
 
   const deleteMutation = useMutation({
@@ -463,6 +486,25 @@ export default function BackupsPage() {
           <AlertDescription>
             {inProgressBackups} backup(s) currently running. This page auto-refreshes
             every 10 seconds.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Partial restore: stays until dismissed or the next complete restore */}
+      {restoreErrors && (
+        <Alert variant="destructive">
+          <XCircle className="size-4" />
+          <AlertTitle>Restore only partly completed</AlertTitle>
+          <AlertDescription>
+            <p>Some data was not restored:</p>
+            <ul className="max-h-60 list-disc overflow-y-auto pl-5">
+              {restoreErrors.map((error, i) => (
+                <li key={i} className="break-words">{error}</li>
+              ))}
+            </ul>
+            <Button variant="outline" size="sm" onClick={() => setRestoreErrors(null)}>
+              Dismiss
+            </Button>
           </AlertDescription>
         </Alert>
       )}
