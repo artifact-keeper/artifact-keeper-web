@@ -162,6 +162,15 @@ function isStartable(job: MigrationJob): boolean {
   return job.status === "pending" || job.status === "ready";
 }
 
+function identityTransferWarning(config: MigrationConfig): string | undefined {
+  if (!config.include_users && !config.include_groups && !config.include_permissions) {
+    return undefined;
+  }
+  return config.dry_run
+    ? "The selected identity imports are unsupported. Starting or resuming this dry run skips those phases. A successful artifact preview finishes as Completed with Errors."
+    : "The selected identity imports are unsupported. Starting or resuming this job transfers repository content. A successful content transfer finishes as Completed with Errors.";
+}
+
 // A completed job is 100% by definition; the item-count ratio the backend
 // returns can lag (e.g. a job with nothing to transfer reports 0). Other
 // statuses keep their real, rounded progress.
@@ -969,7 +978,12 @@ export default function MigrationPage() {
                   <Play className="size-3.5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Start</TooltipContent>
+              <TooltipContent>
+                <p>Start</p>
+                {identityTransferWarning(j.config) && (
+                  <p className="max-w-xs">{identityTransferWarning(j.config)}</p>
+                )}
+              </TooltipContent>
             </Tooltip>
           )}
           {j.status === "running" && (
@@ -997,7 +1011,12 @@ export default function MigrationPage() {
                   <RotateCcw className="size-3.5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Resume</TooltipContent>
+              <TooltipContent>
+                <p>Resume</p>
+                {identityTransferWarning(j.config) && (
+                  <p className="max-w-xs">{identityTransferWarning(j.config)}</p>
+                )}
+              </TooltipContent>
             </Tooltip>
           )}
           {(j.status === "running" || j.status === "paused") && (
@@ -1635,6 +1654,11 @@ export default function MigrationPage() {
               <p className="text-xs text-muted-foreground">
                 Users, groups, and permissions are available for assessment only.
               </p>
+              {migForm.job_type !== "assessment" && identityTransferWarning(migConfig) && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {identityTransferWarning(migConfig)}
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <BoolField
                   id="mig-include-users"
