@@ -225,21 +225,29 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * untouched — so a policy with no exclusions posts exactly the config it
  * posted before this feature (the backend treats an absent block and empty
  * arrays identically), and an `exclude` block typed by hand into the raw
- * config survives. When the editor does hold entries it is authoritative: it
- * covers both lists, so it replaces any `exclude` already in the config
- * rather than merging into it. A non-object config is passed through for the
- * backend to refuse with its own message.
+ * config survives. When the editor does hold entries it is authoritative for
+ * the two lists it covers: they replace `versions` and `version_patterns` in
+ * any `exclude` already in the config. Every other key of that block, such as
+ * `labels` (artifact-keeper#7223), is kept, or saving a version would drop the
+ * labels and the next run would delete what they protect. A non-object config
+ * is passed through for the backend to refuse with its own message.
  */
 export function withExclusions(
   config: Record<string, unknown>,
   exclusions: PolicyExclusions
 ): Record<string, unknown> {
-  const exclude: Record<string, string[]> = {};
+  if (exclusions.versions.length === 0 && exclusions.version_patterns.length === 0) {
+    return config;
+  }
+  if (!isPlainObject(config)) return config;
+  const existing = config[EXCLUDE_CONFIG_KEY];
+  const exclude: Record<string, unknown> = isPlainObject(existing) ? { ...existing } : {};
+  delete exclude.versions;
+  delete exclude.version_patterns;
   if (exclusions.versions.length > 0) exclude.versions = exclusions.versions;
   if (exclusions.version_patterns.length > 0) {
     exclude.version_patterns = exclusions.version_patterns;
   }
-  if (Object.keys(exclude).length === 0 || !isPlainObject(config)) return config;
   return { ...config, [EXCLUDE_CONFIG_KEY]: exclude };
 }
 
