@@ -122,4 +122,49 @@ describe("useChunkedUpload runs", () => {
     expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
     expect(result.current.status).toBe("complete");
   });
+
+  /** A session saved by an earlier, interrupted upload of the file "a". */
+  function saveSession(extra: object = { checksum: "sha-a" }) {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ sessionId: "sess-saved", savedAt: Date.now(), ...extra })
+    );
+  }
+
+  /** The saved session as the server reports it, with one of two chunks. */
+  const savedStatus = {
+    session_id: "sess-saved",
+    status: "in_progress",
+    total_size: 2 * CHUNK,
+    bytes_received: CHUNK,
+    chunks_completed: 1,
+    chunks_total: 2,
+  } as uploads.UploadSession;
+
+  it("keeps the saved session while the server is unreachable (#1502)", async () => {
+    saveSession();
+    api.getUploadSession.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const { result, start } = setup();
+
+    await start(makeFile("a"));
+    expect(result.current.status).toBe("error");
+    expect(api.createUploadSession).not.toHaveBeenCalled();
+
+    api.getUploadSession.mockResolvedValueOnce(savedStatus);
+    await start(makeFile("a"));
+    expect(api.createUploadSession).not.toHaveBeenCalled();
+    expect(api.uploadChunk).toHaveBeenCalledTimes(1);
+    expect(api.completeUploadSession).toHaveBeenCalledWith("sess-saved");
+  });
+
+  it("starts over when the server says that the saved session is gone", async () => {
+    saveSession();
+    api.getUploadSession.mockRejectedValueOnce(
+      new uploads.UploadSessionExpiredError("sess-saved")
+    );
+    const { start } = setup();
+
+    await start(makeFile("a"));
+    expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
+  });
 });

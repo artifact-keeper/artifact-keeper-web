@@ -10,7 +10,7 @@ import {
   UploadSessionExpiredError,
   ChecksumMismatchError,
 } from "@/lib/api/uploads";
-import type { CompleteResult } from "@/lib/api/uploads";
+import type { CompleteResult, UploadSession } from "@/lib/api/uploads";
 import { sha256Blob } from "@/lib/sha256-stream";
 import { QuotaRefusalError } from "@/lib/quota";
 
@@ -341,50 +341,47 @@ export function useChunkedUpload(
         let initialBytesUploaded = 0;
 
         const saved = loadSession(repositoryKey, effectivePath);
+        let existing: UploadSession | null = null;
         if (saved) {
           sessionIdRef.current = saved.sessionId;
           try {
-            const existing = await getUploadSession(saved.sessionId);
-            if (signal.aborted) return;
-            if (
-              existing.status === "in_progress" &&
-              existing.total_size === file.size
-            ) {
-              sessionId = saved.sessionId;
-              totalChunks = existing.chunks_total;
-              startFromChunk = existing.chunks_completed;
-              initialBytesUploaded = existing.bytes_received;
-            } else {
-              // Session is stale or mismatched, create new
-              clearSession(repositoryKey, effectivePath);
-              const created = await createNewSession();
-              sessionId = created.sessionId;
-              actualChunkSize = created.chunkSize;
-              totalChunks = created.totalChunks;
-            }
+            existing = await getUploadSession(saved.sessionId);
           } catch (err) {
-            if (signal.aborted) return;
-            // Expired or unreachable session, start fresh
-            clearSession(repositoryKey, effectivePath);
-            if (err instanceof UploadSessionExpiredError) {
-              // Expected for old sessions, just create new
-            }
-            const created = await createNewSession();
-            sessionId = created.sessionId;
-            actualChunkSize = created.chunkSize;
-            totalChunks = created.totalChunks;
+            // Start over only when the server says that the session is gone. If
+            // it cannot be reached, keep the session for the next try (#1502).
+            if (!(err instanceof UploadSessionExpiredError)) throw err;
           }
-        } else {
-          const created = await createNewSession();
-          sessionId = created.sessionId;
-          actualChunkSize = created.chunkSize;
-          totalChunks = created.totalChunks;
+          if (signal.aborted) return;
         }
 
-        // Cancelled while the session was being created.
-        if (signal.aborted) {
-          await cancelUploadSession(sessionId);
-          return;
+        if (
+          saved &&
+          existing?.status === "in_progress" &&
+          existing.total_size === file.size
+        ) {
+          sessionId = saved.sessionId;
+          totalChunks = existing.chunks_total;
+          startFromChunk = existing.chunks_completed;
+          initialBytesUploaded = existing.bytes_received;
+        } else {
+          // No session, or a stale or mismatched one: create new
+          clearSession(repositoryKey, effectivePath);
+          const created = await createUploadSession({
+            repository_key: repositoryKey,
+            artifact_path: effectivePath,
+            total_size: file.size,
+            checksum_sha256: checksum,
+            chunk_size: requestedChunkSize,
+            content_type: file.type || "application/octet-stream",
+          });
+          sessionId = created.session_id;
+          actualChunkSize = created.chunk_size;
+          totalChunks = created.chunk_count;
+          // Cancelled while the session was being created.
+          if (signal.aborted) {
+            await cancelUploadSession(sessionId);
+            return;
+          }
         }
 
         sessionIdRef.current = sessionId;
@@ -413,23 +410,6 @@ export function useChunkedUpload(
           initialBytesUploaded,
           signal
         );
-
-        // Helper to create a new session and return normalized values
-        async function createNewSession() {
-          const session = await createUploadSession({
-            repository_key: repositoryKey,
-            artifact_path: effectivePath,
-            total_size: file.size,
-            checksum_sha256: checksum,
-            chunk_size: requestedChunkSize,
-            content_type: file.type || "application/octet-stream",
-          });
-          return {
-            sessionId: session.session_id,
-            chunkSize: session.chunk_size,
-            totalChunks: session.chunk_count,
-          };
-        }
       } catch (err) {
         if (signal.aborted) return;
         const uploadError =

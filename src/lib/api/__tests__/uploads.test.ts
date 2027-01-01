@@ -264,9 +264,9 @@ describe("uploads API client", () => {
       expect(result).toEqual(session);
     });
 
-    it("throws UploadSessionExpiredError on 410 status", async () => {
+    it.each([404, 410])("throws UploadSessionExpiredError on %i status", async (status) => {
       mockGetSessionStatus.mockResolvedValue(
-        sdkErr({ code: "EXPIRED", message: "expired" }, 410)
+        sdkErr({ error: "session not found" }, status)
       );
 
       await expect(getUploadSession("old-sess")).rejects.toThrow(
@@ -276,11 +276,11 @@ describe("uploads API client", () => {
 
     it("throws generic error for other failure statuses", async () => {
       mockGetSessionStatus.mockResolvedValue(
-        sdkErr({ code: "NOT_FOUND", message: "not found" }, 404)
+        sdkErr({ code: "INTERNAL", message: "internal" }, 500)
       );
 
-      await expect(getUploadSession("missing-sess")).rejects.toThrow(
-        "Failed to get upload session: not found"
+      await expect(getUploadSession("sess-001")).rejects.toThrow(
+        "Failed to get upload session: internal"
       );
     });
   });

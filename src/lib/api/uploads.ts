@@ -139,7 +139,8 @@ export async function getUploadSession(
     path: { session_id: sessionId },
   });
   if (error) {
-    if (response?.status === 410) {
+    // 404: the server has already removed the session.
+    if (response?.status === 410 || response?.status === 404) {
       throw new UploadSessionExpiredError(sessionId);
     }
     throw new Error(
