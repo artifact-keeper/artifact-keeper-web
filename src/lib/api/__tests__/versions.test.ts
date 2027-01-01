@@ -57,6 +57,16 @@ describe("versionsApi", () => {
     expect(res.items[0].uploaded_by).toBeNull();
   });
 
+  it("plumbs uploaded_by_username through (artifact-keeper#7717)", async () => {
+    mockApiFetch.mockResolvedValue({
+      repository_key: "configs",
+      path: "a",
+      items: [{ ...ENTRY, uploaded_by: "u1", uploaded_by_username: "alice" }],
+    });
+    const res = await versionsApi.list("configs", "a");
+    expect(res.items[0].uploaded_by_username).toBe("alice");
+  });
+
   it("plumbs uploaded_by through when the backend provides it", async () => {
     mockApiFetch.mockResolvedValue({
       ...LIST,
