@@ -56,6 +56,20 @@ interface SbomTabContentProps {
   repositoryFormat?: string | null;
 }
 
+// A wheel and an sdist can share name and version. Keep their file names
+// distinct, and retain a short digest when the same path has been replaced.
+export function sbomFilename(artifact: Artifact, format: SbomFormat): string {
+  const basename = artifact.path.split(/[\\/]/).pop() || artifact.name;
+  const version = artifact.version && !basename.includes(artifact.version)
+    ? `-${artifact.version}` : "";
+  const digest = artifact.checksum_sha256?.slice(0, 12);
+  const label = `${basename}${version}`
+    .replace(/[^a-zA-Z0-9._+-]+/g, "_")
+    .replace(/^[.]+/, "")
+    .slice(-170) || "artifact";
+  return `${label}${digest ? `-${digest}` : ""}-sbom-${format}.json`;
+}
+
 export function SbomTabContent({
   artifact,
   repositoryFormat,
@@ -125,7 +139,7 @@ export function SbomTabContent({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${artifact.name}-sbom-${selectedFormat}.json`;
+    link.download = sbomFilename(artifact, selectedFormat);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
