@@ -317,8 +317,11 @@ export const artifactsApi = {
    * path against the configured API base URL, falling back to the current
    * window origin, so the copied value is a complete, working URL.
    */
-  getAbsoluteDownloadUrl: (repoKey: string, artifactPath: string): string => {
-    const path = `/api/v1/repositories/${repoKey}/download/${artifactPath}`;
+  getAbsoluteDownloadUrl: (repoKey: string, artifactPath: string): string =>
+    artifactsApi.getAbsoluteUrl(`/api/v1/repositories/${repoKey}/download/${artifactPath}`),
+
+  /** `path` resolved the same way, for a format route download (#1330) */
+  getAbsoluteUrl: (path: string): string => {
     const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
     const origin =
       apiBase ||
@@ -336,11 +339,19 @@ export const artifactsApi = {
     // compares it against request.uri().path() by byte equality. It must be the
     // absolute path the subsequent download request will carry, which is the
     // same value getDownloadUrl produces.
+    return artifactsApi.createDownloadTicketForPath(
+      `/api/v1/repositories/${repoKey}/download/${artifactPath}`,
+    );
+  },
+
+  /**
+   * A download ticket bound to `resourcePath`, the absolute path of the GET
+   * that will carry it: the generic download route or a format route
+   * (`/npm/{key}/...`), which accept a ticket the same way (#1330).
+   */
+  createDownloadTicketForPath: async (resourcePath: string): Promise<string> => {
     const data = await unwrap(createDownloadTicket({
-      body: {
-        purpose: 'download',
-        resource_path: `/api/v1/repositories/${repoKey}/download/${artifactPath}`,
-      },
+      body: { purpose: 'download', resource_path: resourcePath },
     }));
     return assertData(data, 'artifactsApi.createDownloadTicket').ticket;
   },

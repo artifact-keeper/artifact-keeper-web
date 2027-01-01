@@ -44,6 +44,8 @@ import {
 import { searchApi, type SearchResult } from "@/lib/api/search";
 import { artifactsApi } from "@/lib/api/artifacts";
 import { useRepositories } from "@/hooks/use-repositories";
+import { useFormatHandlers } from "@/hooks/use-format-handlers";
+import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
 import { buildMavenSearchQuery } from "@/lib/maven";
 import { formatVersionLabel } from "@/lib/package-display";
 import { QuarantineBadge } from "@/components/common/quarantine-badge";
@@ -197,6 +199,7 @@ export function SearchContent() {
   const { data: reposData } = useRepositories({ per_page: 100 });
 
   const repositories = reposData?.items ?? [];
+  const { data: formatHandlers } = useFormatHandlers();
 
   // Build search params based on active tab. `relevance` is the OpenSearch
   // default ranking and is expressed by omitting sort_by, so the backend does
@@ -353,12 +356,18 @@ export function SearchContent() {
     []
   );
 
-  const handleDownload = useCallback((result: SearchResult) => {
-    if (result.path && result.repository_key) {
-      const url = artifactsApi.getDownloadUrl(result.repository_key, result.path);
-      window.open(url, "_blank");
-    }
-  }, []);
+  const handleDownload = useCallback(
+    (result: SearchResult) => {
+      if (result.path && result.repository_key) {
+        const repository = reposData?.items?.find((r) => r.key === result.repository_key);
+        const url =
+          formatRouteDownloadPathFor(repository, result.path, formatHandlers) ??
+          artifactsApi.getDownloadUrl(result.repository_key, result.path);
+        window.open(url, "_blank");
+      }
+    },
+    [reposData, formatHandlers]
+  );
 
   // Property filter helpers
   const addPropertyFilter = useCallback(() => {

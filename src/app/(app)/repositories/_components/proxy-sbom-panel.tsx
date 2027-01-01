@@ -312,7 +312,10 @@ export function ProxySbomPanel({
 
           <DataTable
             columns={componentColumns()}
-            data={inventory.components}
+            data={inventory.components.slice(
+              (page - 1) * PAGE_SIZE,
+              page * PAGE_SIZE,
+            )}
             page={page}
             pageSize={PAGE_SIZE}
             total={inventory.components.length}
