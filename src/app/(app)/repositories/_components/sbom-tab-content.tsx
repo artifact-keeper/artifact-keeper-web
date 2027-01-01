@@ -56,6 +56,21 @@ interface SbomTabContentProps {
   repositoryFormat?: string | null;
 }
 
+// A wheel and an sdist can share name and version. Keep their file names
+// distinct. The live artifact's digest may be newer than the stored report.
+// Use the digest of the downloaded document to distinguish saved revisions.
+export function sbomFilename(artifact: Artifact, format: SbomFormat, contentHash?: string): string {
+  const basename = artifact.path.split(/[\\/]/).pop() || artifact.name;
+  const version = artifact.version && !basename.includes(artifact.version)
+    ? `-${artifact.version}` : "";
+  const digest = contentHash?.match(/^(?:sha256:)?([a-f0-9]{12})[a-f0-9]{52}$/i)?.[1];
+  const label = `${basename}${version}`
+    .replace(/[^a-zA-Z0-9._+-]+/g, "_")
+    .replace(/^[.]+/, "")
+    .slice(-170) || "artifact";
+  return `${label}${digest ? `-${digest}` : ""}-sbom-${format}.json`;
+}
+
 export function SbomTabContent({
   artifact,
   repositoryFormat,
@@ -125,7 +140,7 @@ export function SbomTabContent({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${artifact.name}-sbom-${selectedFormat}.json`;
+    link.download = sbomFilename(artifact, selectedFormat, sbomContent.content_hash);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
