@@ -51,6 +51,7 @@ Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
 
 ### Fixed
 
+- **The Builds list says when its module count is incomplete** (artifact-keeper#7706) - a build with 140 artifacts in 70 modules was listed with 27 modules, because the list request returns at most 50 artifacts per build and the page counted the modules of those. It now shows "27+" when artifacts are missing. The exact number is in the build detail. For builds of other users the backend does not report the full artifact count, so a cut list cannot be recognised there.
 - **A failed SSO sign-in names the identity provider as the cause** (artifact-keeper#7668) - from backend 1.13.9 a sign-in that the provider refuses for an uncommon reason ends on the login error page with the code `login_failed`, for which the page had only the general text "Authentication failed". It now says that the identity provider reported an error.
 - **The Growth card says since when** (artifact-keeper#7703) - the percentage on the Analytics page did not name its period, so a new installation could not tell that less than 30 days were compared. The card now shows the start date from the backend, which from 1.13.9 is the oldest snapshot if none is 30 days old.
 - **The Versions tab names the uploader** (artifact-keeper#7717) - "Uploaded by" showed a user ID for every revision, because the backend sent only the ID. Backend 1.13.9 also sends the user name, which is now shown. The ID is still shown on older backends and for deleted users.
