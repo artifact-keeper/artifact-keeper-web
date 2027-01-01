@@ -23,6 +23,7 @@ describe("PackageDependencies", () => {
         metadata={{
           requires_dist: [
             "lib>=1",
+            "epoch>=1!2.0,<2!0 ; os_name == 'posix'",
             "other >= 1, < 3",
             "Test_Pkg[foo,bar] (>=1,<2) ; python_version < '3.12'",
             "helper; extra == 'dev'",
@@ -34,12 +35,13 @@ describe("PackageDependencies", () => {
 
     expect(rows()).toEqual([
       ["lib", ">=1", "runtime"],
+      ["epoch", ">=1!2.0,<2!0", "conditional os_name == 'posix'"],
       ["other", ">= 1, < 3", "runtime"],
       ["Test_Pkg[foo,bar]", ">=1,<2", "conditional python_version < '3.12'"],
       ["helper", "*", "conditional extra == 'dev'"],
       ["plain", "*", "runtime"],
     ]);
-    expect(screen.getByText("5 dependencies across 2 scopes")).toBeInTheDocument();
+    expect(screen.getByText("6 dependencies across 2 scopes")).toBeInTheDocument();
   });
 
   it("shows a direct reference as plain text and preserves semicolons in its URL", () => {

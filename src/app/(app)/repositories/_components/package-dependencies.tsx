@@ -48,7 +48,7 @@ function pypiRequirement(value: unknown): Dependency[] {
       version = version.slice(1, -1).trim();
     }
     const parts = version.replace(/,$/, "").split(",");
-    if (!parts.every((part) => /^(?:===?|!=|~=|[<>]=?)\s*[^\s,();=<>!~]+$/.test(part.trim()))) {
+    if (!parts.every((part) => /^(?:===?|!=|~=|[<>]=?)\s*(?:\d+!)?[^\s,();=<>!~]+$/.test(part.trim()))) {
       return [];
     }
   }
