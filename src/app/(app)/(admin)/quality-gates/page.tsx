@@ -152,7 +152,7 @@ function formToCreateRequest(form: GateFormState): CreateQualityGateRequest {
 function formToUpdateRequest(form: GateFormState): UpdateQualityGateRequest {
   return {
     name: form.name,
-    description: form.description || undefined,
+    description: form.description || null,
     min_health_score: strToNum(form.min_health_score, null),
     min_security_score: strToNum(form.min_security_score, null),
     min_quality_score: strToNum(form.min_quality_score, null),
@@ -165,6 +165,34 @@ function formToUpdateRequest(form: GateFormState): UpdateQualityGateRequest {
     enforce_on_download: form.enforce_on_download,
     action: form.action,
   };
+}
+
+/** Why the limits cannot be saved, or null. The backend has the same ranges. */
+function gateLimitError(form: GateFormState): string | null {
+  const scores = [
+    ["Health Score", form.min_health_score],
+    ["Security Score", form.min_security_score],
+    ["Quality Score", form.min_quality_score],
+    ["Metadata Score", form.min_metadata_score],
+  ];
+  for (const [label, value] of scores) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0 || n > 100) {
+      return `${label} must be a whole number from 0 to 100`;
+    }
+  }
+  const issues = [
+    ["Critical", form.max_critical_issues],
+    ["High", form.max_high_issues],
+    ["Medium", form.max_medium_issues],
+  ];
+  for (const [label, value] of issues) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0) {
+      return `Maximum ${label} issues must be a whole number, 0 or more`;
+    }
+  }
+  return null;
 }
 
 // -- Grade badge --
@@ -544,11 +572,21 @@ export default function QualityGatesPage() {
   }
 
   function handleCreate() {
+    const limitError = gateLimitError(createForm);
+    if (limitError) {
+      toast.error(limitError);
+      return;
+    }
     createMutation.mutate(formToCreateRequest(createForm));
   }
 
   function handleUpdate() {
     if (!editTarget) return;
+    const limitError = gateLimitError(editForm);
+    if (limitError) {
+      toast.error(limitError);
+      return;
+    }
     updateMutation.mutate({
       id: editTarget.id,
       req: formToUpdateRequest(editForm),
