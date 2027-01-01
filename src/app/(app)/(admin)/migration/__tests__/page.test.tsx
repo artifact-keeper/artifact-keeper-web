@@ -1997,6 +1997,21 @@ describe("MigrationPage — feature parity (#520)", () => {
     expect(requestedStates).toEqual(expect.arrayContaining(["pending", "assessing", "ready"]));
   });
 
+  it("does not suggest a disabled assessment after a direct transfer", async () => {
+    const job = makeJob({
+      id: "job-direct-transfer",
+      status: "completed",
+      job_type: "assessment",
+      config: {},
+    });
+    configureQueries({ migrations: { data: { items: [job], pagination: {} } } });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dire...")));
+    expect(screen.getByText("No assessment was saved for this job.")).toBeInTheDocument();
+    expect(screen.queryByText(/Run an assessment to estimate scope/)).not.toBeInTheDocument();
+  });
+
   it("keeps a verified empty assessment visible after the migration completes", async () => {
     const job = makeJob({
       id: "job-empty-assessment",

@@ -2003,7 +2003,9 @@ export default function MigrationPage() {
                           ? "Assessment results are unavailable."
                           : hasSavedAssessment
                             ? "Loading assessment results…"
-                            : "No assessment yet. Run an assessment to estimate scope."}
+                            : detailJob.status === "pending"
+                              ? "No assessment yet. Run an assessment to estimate scope."
+                              : "No assessment was saved for this job."}
                     </p>
                   )}
                 </div>
