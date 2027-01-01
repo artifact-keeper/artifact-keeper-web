@@ -12,19 +12,15 @@ import type {
   ApiTokenResponse,
   CreateApiTokenRequest as SdkCreateApiTokenRequest,
   CreateApiTokenResponse as SdkCreateApiTokenResponse,
-  UpdateUserRequest as SdkUpdateUserRequest,
 } from '@artifact-keeper/sdk';
 import type { User } from '@/types';
 import type { RepoSelector } from '@/lib/api/service-accounts';
-import { assertData } from '@/lib/api/fetch';
+import { ApiError, apiFetch, assertData } from '@/lib/api/fetch';
 import { readTokenExpiryInfo, type TokenExpiryInfo } from '@/lib/api/token-policy';
 import { unwrap } from '@/lib/sdk-utils';
 
 export interface UpdateProfileRequest {
-  display_name?: string;
-  email?: string;
-  current_password?: string;
-  new_password?: string;
+  display_name: string;
 }
 
 export interface ApiKey {
@@ -169,26 +165,30 @@ export const profileApi = {
     return adaptUser(assertData(data, 'profileApi.get'));
   },
 
-  update: async (reqData: UpdateProfileRequest): Promise<User> => {
-    // getCurrentUser to get the user id, then updateUser
+  /** How the signed-in account signs in; `GET /auth/me` does not say. */
+  getAuthProvider: async (): Promise<string> => {
+    const data = await apiFetch<AdminUserResponse>('/api/v1/users/me');
+    return assertData(data, 'profileApi.getAuthProvider').auth_provider;
+  },
+
+  update: async ({ display_name }: UpdateProfileRequest): Promise<User> => {
+    // Backend 1.13.9 (artifact-keeper#7666); any other field is a 400 there.
+    try {
+      const data = await apiFetch<AdminUserResponse>('/api/v1/users/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ display_name }),
+      });
+      return adaptUser(assertData(data, 'profileApi.update'));
+    } catch (err) {
+      if (!(err instanceof ApiError) || ![404, 405].includes(err.status)) throw err;
+    }
+    // Older backends only have the route for administrators.
     const { data: me, error: meError } = await sdkGetCurrentUser();
     if (meError) throw meError;
     const meData = assertData(me, 'profileApi.update.me');
-    // SDK UpdateUserRequest doesn't model password change fields; the backend
-    // still accepts them when present, so widen the body type for this one
-    // call until the SDK exposes a profile-specific endpoint.
-    const body = {
-      display_name: reqData.display_name,
-      email: reqData.email,
-      current_password: reqData.current_password,
-      new_password: reqData.new_password,
-    } satisfies SdkUpdateUserRequest & {
-      current_password?: string;
-      new_password?: string;
-    };
     const data = await unwrap(sdkUpdateUser({
       path: { id: meData.id },
-      body,
+      body: { display_name },
     }));
     return adaptUser(assertData(data, 'profileApi.update'));
   },

@@ -23,6 +23,7 @@ const {
   mockProfileUpdate,
   mockTotpSetup,
   mockTotpEnable,
+  authProvider,
   authUser,
 } = vi.hoisted(() => ({
   mockToastSuccess: vi.fn(),
@@ -33,6 +34,7 @@ const {
   mockProfileUpdate: vi.fn(),
   mockTotpSetup: vi.fn(),
   mockTotpEnable: vi.fn(),
+  authProvider: { current: "local" as string | undefined },
   authUser: {
     id: "u1",
     username: "testuser",
@@ -158,6 +160,7 @@ mockUseMutation.mockImplementation((opts: any) => {
 
 vi.mock("@tanstack/react-query", () => ({
   useMutation: (opts: any) => mockUseMutation(opts),
+  useQuery: () => ({ data: authProvider.current }),
 }));
 
 // ---------------------------------------------------------------------------
@@ -179,6 +182,7 @@ describe("ProfilePage", () => {
     mockRefreshUser.mockReset();
     mockProfileUpdate.mockReset();
     authUser.totp_enabled = false;
+    authProvider.current = "local";
   });
 
   afterEach(() => {
@@ -381,6 +385,36 @@ describe("ProfilePage", () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(PASSWORD_REUSE_MESSAGE);
     });
+  });
+
+  it("saves only the display name and shows the email read-only (artifact-keeper#7666)", async () => {
+    mockProfileUpdate.mockResolvedValue({});
+
+    render(<ProfilePage />);
+    expect(screen.getByLabelText("Email")).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Display Name"), {
+      target: { value: "New Name" },
+    });
+    fireEvent.click(screen.getByText("Save Changes"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith("Profile updated successfully");
+    });
+    expect(mockProfileUpdate).toHaveBeenCalledWith({ display_name: "New Name" });
+  });
+
+  it("locks the display name of an identity provider account (artifact-keeper#7666)", () => {
+    authProvider.current = "oidc";
+    render(<ProfilePage />);
+    expect(screen.getByLabelText("Display Name")).toBeDisabled();
+    expect(screen.queryByText("Save Changes")).not.toBeInTheDocument();
+  });
+
+  it("keeps the display name editable while the account type is unknown", () => {
+    authProvider.current = undefined;
+    render(<ProfilePage />);
+    expect(screen.getByLabelText("Display Name")).toBeEnabled();
+    expect(screen.getByText("Save Changes")).toBeInTheDocument();
   });
 
   it("keeps the backup codes on screen after 2FA is enabled, until they are acknowledged (#1358)", async () => {
