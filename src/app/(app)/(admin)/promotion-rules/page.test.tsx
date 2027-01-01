@@ -50,7 +50,14 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 const mockToastSuccess = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => mockToastSuccess(...a), error: vi.fn() } }));
+const mockToastWarning = vi.fn();
+vi.mock("sonner", () => ({
+  toast: {
+    success: (...a: unknown[]) => mockToastSuccess(...a),
+    warning: (...a: unknown[]) => mockToastWarning(...a),
+    error: vi.fn(),
+  },
+}));
 
 const api = { list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), evaluate: vi.fn() };
 vi.mock("@/lib/api/promotion-rules", () => ({
@@ -319,7 +326,14 @@ describe("PromotionRulesPage", () => {
     expect(api.update.mock.calls[1][1]).toMatchObject({ max_cve_severity: null, min_health_score: null, min_staging_hours: null, max_artifact_age_days: null });
     del.mutationFn("r1");
     expect(api.remove).toHaveBeenCalledWith("r1");
-    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 1, failed: 0, total: 1 });
+    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 1, failed: 0, total: 1, warnings: [] });
     expect(mockToastSuccess).toHaveBeenCalled();
+    expect(mockToastWarning).not.toHaveBeenCalled();
+    // artifact-keeper#7692
+    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 2, failed: 0, total: 2, warnings: [{ message: "No license is known", artifacts: 2 }] });
+    expect(mockToastWarning).toHaveBeenCalledWith(
+      '"promote-stable": 2/2 pass, 0 fail',
+      { description: "2 artifacts: No license is known" },
+    );
   });
 });

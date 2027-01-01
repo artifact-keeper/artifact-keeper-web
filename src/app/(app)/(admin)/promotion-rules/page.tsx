@@ -176,7 +176,16 @@ export default function PromotionRulesPage() {
   const evaluateMutation = useMutation({
     mutationFn: (id: string) => promotionRulesApi.evaluate(id),
     onSuccess: (res) => {
-      toast.success(`"${res.rule_name}": ${res.passed}/${res.total} pass, ${res.failed} fail`);
+      const summary = `"${res.rule_name}": ${res.passed}/${res.total} pass, ${res.failed} fail`;
+      if (res.warnings.length === 0) {
+        toast.success(summary);
+        return;
+      }
+      toast.warning(summary, {
+        description: res.warnings
+          .map((w) => `${w.artifacts} artifact${w.artifacts === 1 ? "" : "s"}: ${w.message}`)
+          .join("; "),
+      });
     },
     onError: mutationErrorToast("Evaluation failed"),
   });

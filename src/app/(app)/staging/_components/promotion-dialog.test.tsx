@@ -282,7 +282,7 @@ describe("PromotionDialog gate results (conda walkthrough)", () => {
           ],
           gate_results: [
             { rule: "cve-severity-threshold", passed: false, reason: "Found 7 high; Found 1 critical" },
-            { rule: "license-compliance", passed: true, reason: "MIT allowed" },
+            { rule: "license-compliance", passed: true, reason: "no license is known" },
           ],
         },
       ],
@@ -293,7 +293,8 @@ describe("PromotionDialog gate results (conda walkthrough)", () => {
     expect(await screen.findByText(/Found 7 high; Found 1 critical/)).toBeInTheDocument();
     expect(screen.getByText("critical")).toBeInTheDocument();
     expect(screen.queryByTestId("promotion-violations")).toBeNull();
-    expect(screen.getByText("License allowed")).toBeInTheDocument();
+    // a passed rule does not mean that the license is allowed (artifact-keeper#7692)
+    expect(screen.getByText("License")).toBeInTheDocument();
   });
 });
 

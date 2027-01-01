@@ -18,7 +18,7 @@ const GATE_LABELS: Record<string, string> = {
   "default-cve-policy": "Vulnerability scan (default policy)",
   "block-unscanned": "Scanned before promotion",
   "max-severity": "Vulnerability severity",
-  "license-compliance": "License allowed",
+  "license-compliance": "License",
   "max-artifact-age": "Artifact age",
   "min-staging-time": "Minimum time in staging",
   "policy-predicate": "Scan policy predicate",
