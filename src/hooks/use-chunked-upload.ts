@@ -69,11 +69,16 @@ function sessionStorageKey(repoKey: string, path: string): string {
   return `upload-session-${repoKey}-${path}`;
 }
 
-function saveSession(repoKey: string, path: string, sessionId: string): void {
+function saveSession(
+  repoKey: string,
+  path: string,
+  sessionId: string,
+  checksum: string
+): void {
   try {
     localStorage.setItem(
       sessionStorageKey(repoKey, path),
-      JSON.stringify({ sessionId, savedAt: Date.now() })
+      JSON.stringify({ sessionId, checksum, savedAt: Date.now() })
     );
   } catch {
     // localStorage might be full or unavailable
@@ -83,7 +88,7 @@ function saveSession(repoKey: string, path: string, sessionId: string): void {
 function loadSession(
   repoKey: string,
   path: string
-): { sessionId: string; savedAt: number } | null {
+): { sessionId: string; checksum?: string; savedAt: number } | null {
   try {
     const raw = localStorage.getItem(sessionStorageKey(repoKey, path));
     if (!raw) return null;
@@ -342,7 +347,9 @@ export function useChunkedUpload(
 
         const saved = loadSession(repositoryKey, effectivePath);
         let existing: UploadSession | null = null;
-        if (saved) {
+        // Resume only the same content (#1414). The session status has no
+        // checksum, so compare with the one saved when the session was created.
+        if (saved?.checksum === checksum) {
           sessionIdRef.current = saved.sessionId;
           try {
             existing = await getUploadSession(saved.sessionId);
@@ -385,7 +392,7 @@ export function useChunkedUpload(
         }
 
         sessionIdRef.current = sessionId;
-        saveSession(repositoryKey, effectivePath, sessionId);
+        saveSession(repositoryKey, effectivePath, sessionId, checksum);
 
         updateProgress({
           bytesUploaded: initialBytesUploaded,

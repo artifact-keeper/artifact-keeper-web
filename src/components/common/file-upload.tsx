@@ -394,8 +394,8 @@ export function FileUpload({
         <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
           <RotateCcw className="size-4 text-amber-500 shrink-0" />
           <span className="text-muted-foreground">
-            A previous upload session was found for this file. Uploading will
-            resume from where it left off.
+            A previous upload session was found for this path. Uploading the
+            same file will resume from where it left off.
           </span>
         </div>
       )}

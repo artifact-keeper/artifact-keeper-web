@@ -167,4 +167,38 @@ describe("useChunkedUpload runs", () => {
     await start(makeFile("a"));
     expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
   });
+
+  it.each([
+    ["another file of the same size", { checksum: "sha-a" }],
+    ["a session saved without a checksum", {}],
+  ])("does not resume %s (#1414)", async (_label, extra) => {
+    saveSession(extra);
+    api.getUploadSession.mockResolvedValue({
+      ...savedStatus,
+      bytes_received: 2 * CHUNK,
+      chunks_completed: 2,
+    });
+    const { start } = setup();
+
+    await start(makeFile("b"));
+    expect(api.createUploadSession).toHaveBeenCalledWith(
+      expect.objectContaining({ checksum_sha256: "sha-b" })
+    );
+    expect(api.uploadChunk).toHaveBeenCalledTimes(2);
+    expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
+  });
+
+  it("resumes its own interrupted upload of the same file (#1414)", async () => {
+    api.uploadChunk.mockRejectedValue(new Error("Failed to fetch"));
+    const { start } = setup();
+    await start(makeFile("a"));
+    await wait(10_000);
+
+    api.uploadChunk.mockResolvedValue({} as uploads.ChunkResult);
+    api.getUploadSession.mockResolvedValue(savedStatus);
+    await start(makeFile("a"));
+    expect(api.getUploadSession).toHaveBeenCalledWith("sess-1");
+    expect(api.createUploadSession).toHaveBeenCalledTimes(1);
+    expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
+  });
 });
