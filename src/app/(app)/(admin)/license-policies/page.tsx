@@ -138,6 +138,7 @@ export default function LicensePoliciesPage() {
   const toggleMutation = useMutation({
     mutationFn: async (policy: LicensePolicy) => {
       return sbomApi.upsertPolicy({
+        repository_id: policy.repository_id,
         name: policy.name,
         description: policy.description ?? undefined,
         allowed_licenses: policy.allowed_licenses,
@@ -191,7 +192,10 @@ export default function LicensePoliciesPage() {
     (e: React.FormEvent) => {
       e.preventDefault();
       const request: UpsertLicensePolicyRequest = {
-        name: form.name.trim(),
+        // The backend upserts on repository and name, so an edit has to send
+        // both as stored or it creates a second policy (#1354).
+        repository_id: selectedPolicy?.repository_id,
+        name: selectedPolicy?.name ?? form.name.trim(),
         description: form.description.trim() || undefined,
         allowed_licenses: form.allowed_licenses
           .split(",")
@@ -207,7 +211,7 @@ export default function LicensePoliciesPage() {
       };
       upsertMutation.mutate(request);
     },
-    [form, upsertMutation]
+    [form, selectedPolicy, upsertMutation]
   );
 
   // -- columns --
@@ -430,7 +434,14 @@ export default function LicensePoliciesPage() {
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 required
+                disabled={isEditing}
               />
+              {isEditing && (
+                <p className="text-xs text-muted-foreground">
+                  The name cannot be changed. To rename a policy, create a new
+                  one and delete this one.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="policy-desc">Description</Label>

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Editing a license policy no longer creates a second one** (#1354) - editing or disabling a policy of one repository created a new global policy with the same name, and renaming a policy created a copy, while the original stayed active and the page said "Policy updated". The backend finds the policy by repository and name, and the page did not send the repository. It now does, and the name is locked when editing, because the backend has no way to rename a policy.
 - **Editing a permission rule keeps its conditions** (#1355) - saving any change to a rule on the Permissions page removed its `allowed_cidrs` or `mcp_namespaces` limit without a warning, so a grant limited to an IP range then applied from everywhere. The page did not read the conditions and the backend replaces the whole rule on save. The conditions are now sent back unchanged, and the edit dialog shows them. They can still only be changed through the API. Rules edited with an earlier version have lost their conditions and need to be checked.
 
 ## [1.13.0] - 2027-01-01
