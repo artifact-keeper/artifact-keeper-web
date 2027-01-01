@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Editing a permission rule keeps its conditions** (#1355) - saving any change to a rule on the Permissions page removed its `allowed_cidrs` or `mcp_namespaces` limit without a warning, so a grant limited to an IP range then applied from everywhere. The page did not read the conditions and the backend replaces the whole rule on save. The conditions are now sent back unchanged, and the edit dialog shows them. They can still only be changed through the API. Rules edited with an earlier version have lost their conditions and need to be checked.
+
 ## [1.13.0] - 2027-01-01
 
 The web UI for backend 1.13.x. Highlights: builds you can delete, with retention settings, the full build detail and a page size; a folder tree for RPM, Debian, Alpine, Helm and Conda; permissions you can filter, with every user pickable; lifecycle policies you can edit; vulnerability database age on the Security pages; PDF previews that work with 1.13.0's download sandbox; token forms that match 1.13.0's scope rules and one personal token list; and sign-out that ends the identity provider session.

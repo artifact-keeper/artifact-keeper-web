@@ -964,12 +964,27 @@ export default function PermissionsPage() {
                     target_type: form.target_type,
                     target_id: form.target_id,
                     actions: form.actions,
+                    conditions: selectedPermission.conditions,
                   },
                 });
               }
             }}
           >
             {renderFormFields()}
+            {Object.keys(selectedPermission?.conditions ?? {}).length > 0 && (
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Conditions</p>
+                {Object.entries(selectedPermission?.conditions ?? {}).map(([key, value]) => (
+                  <p key={key} className="break-words font-mono text-xs">
+                    {`${key}: ${Array.isArray(value) ? value.join(", ") : String(value)}`}
+                  </p>
+                ))}
+                <p className="text-xs text-muted-foreground">
+                  The rule applies only under these conditions. They cannot be
+                  changed here and are kept when you save.
+                </p>
+              </div>
+            )}
             <DialogFooter>
               <Button
                 variant="outline"

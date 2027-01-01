@@ -1183,6 +1183,48 @@ describe("PermissionsPage", () => {
         actions: ["read", "write"],
       });
     });
+
+    it("shows the rule's conditions and keeps them on save (#1355)", async () => {
+      const conditions = {
+        allowed_cidrs: ["203.0.113.0/24", "10.0.0.0/8"],
+        mcp_namespace_issuer: "https://issuer.example.com",
+      };
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [{ ...PERM_1, conditions }],
+        pagination: { page: 1, per_page: 1000, total: 1, total_pages: 1 },
+      });
+      const user = userEvent.setup();
+      mockPermissionsApi.update.mockResolvedValue(PERM_1);
+      renderPage();
+      await waitForTableLoaded();
+
+      await user.click(findActionButton("Edit"));
+      expect(await screen.findByText("allowed_cidrs: 203.0.113.0/24, 10.0.0.0/8")).toBeTruthy();
+      expect(screen.getByText("mcp_namespace_issuer: https://issuer.example.com")).toBeTruthy();
+
+      await user.click(document.getElementById("action-delete")!);
+      await user.click(screen.getByText("Save Changes"));
+
+      await waitFor(() => {
+        expect(mockPermissionsApi.update).toHaveBeenCalledWith(
+          "perm-1",
+          expect.objectContaining({ actions: ["read", "write", "delete"], conditions }),
+        );
+      });
+    });
+
+    it("does not mention conditions for an unconditional rule", async () => {
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [{ ...PERM_1, conditions: {} }],
+        pagination: { page: 1, per_page: 1000, total: 1, total_pages: 1 },
+      });
+      const user = userEvent.setup();
+      renderPage();
+      await waitForTableLoaded();
+      await user.click(findActionButton("Edit"));
+      await screen.findByText("Edit Permission");
+      expect(screen.queryByText("Conditions")).toBeNull();
+    });
   });
 
   // -- error messages (PR #186) ---------------------------------------------
