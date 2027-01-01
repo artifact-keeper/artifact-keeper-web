@@ -15,7 +15,7 @@ interface StatCardProps {
   icon: LucideIcon;
   label: string;
   value: string | number;
-  description?: string;
+  description?: ReactNode;
   color?: "default" | "blue" | "green" | "yellow" | "red" | "purple";
   onClick?: () => void;
   /**
