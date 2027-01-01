@@ -17,7 +17,9 @@ export function RepoDetailPanel({ repoKey }: RepoDetailPanelProps) {
     // keep their own horizontal scroll.
     <ScrollArea className="h-full [&_[data-slot=scroll-area-viewport]>div]:!block">
       <div className="p-4 min-w-0">
-        <RepoDetailContent repoKey={repoKey} />
+        {/* Keyed so that unsaved edits, page, search and tab of one repository
+            do not carry over to the next one selected (#1363). */}
+        <RepoDetailContent key={repoKey} repoKey={repoKey} />
       </div>
     </ScrollArea>
   );
