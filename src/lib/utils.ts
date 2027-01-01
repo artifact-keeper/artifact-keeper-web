@@ -48,10 +48,12 @@ export function localStorageBytes(totalBytes: number, proxyBytes: number): numbe
  * Format an ISO date string into a short locale-friendly display string.
  */
 export function formatDate(dateStr: string): string {
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
   return new Date(dateStr).toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: dateOnly ? "UTC" : undefined,
   });
 }
 
