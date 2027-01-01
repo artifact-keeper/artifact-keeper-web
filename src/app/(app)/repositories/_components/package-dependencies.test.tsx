@@ -67,6 +67,39 @@ describe("PackageDependencies", () => {
     expect(rows()).toEqual([["ok", "~=1.2", "runtime"]]);
   });
 
+  it.each([{ requires_dist: [] }, { requires_dist: [null, "bad>="] }, { requires_dist: " " }])("falls back from unusable PyPI requirements (%j)", ({ requires_dist }) => {
+    render(
+      <PackageDependencies
+        format="pypi"
+        metadata={{ requires_dist, dependencies: ["lib>=1"], requires: ["older"] }}
+      />,
+    );
+    expect(rows()).toEqual([["lib", ">=1", "runtime"]]);
+  });
+
+  it.each(["dependencies", "requires", "deps"])("preserves structured PyPI entries in %s", (key) => {
+    render(
+      <PackageDependencies
+        format="pypi"
+        metadata={{ [key]: [
+          { name: "foo", version: "1" },
+          { id: "bar", scope: "dev" },
+          null, {}, { name: 7 }, "baz~=2.0",
+        ] }}
+      />,
+    );
+    expect(rows()).toEqual([
+      ["foo", "1", "runtime"],
+      ["bar", "*", "dev"],
+      ["baz", "~=2.0", "runtime"],
+    ]);
+  });
+
+  it("keeps PyPI dependency maps ahead of lower-priority arrays", () => {
+    render(<PackageDependencies format="pypi" metadata={{ dependencies: { lib: ">=1" }, deps: ["old"] }} />);
+    expect(rows()).toEqual([["lib", ">=1", "runtime"]]);
+  });
+
   it("keeps the empty state when all PyPI requirements are unusable", () => {
     render(<PackageDependencies format="pypi" metadata={{ dependencies: [null, ""] }} />);
     expect(screen.getByText("No dependency information available")).toBeInTheDocument();

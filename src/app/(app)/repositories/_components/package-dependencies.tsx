@@ -23,6 +23,20 @@ interface Dependency {
   marker?: string;
 }
 
+// Older catalogs also use structured entries in the generic dependency fields.
+function pypiEntry(value: unknown): Dependency[] {
+  if (typeof value === "string") return pypiRequirement(value);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const entry = value as Record<string, unknown>;
+  const name = entry.name ?? entry.id;
+  if (typeof name !== "string" || !name.trim()) return [];
+  return [{
+    name: name.trim(),
+    version: typeof entry.version === "string" && entry.version.trim() ? entry.version : "*",
+    scope: typeof entry.scope === "string" && entry.scope.trim() ? entry.scope : "runtime",
+  }];
+}
+
 // Split PyPI requirements for display only. Markers depend on the target
 // environment, so show the original expression without evaluating it.
 function pypiRequirement(value: unknown): Dependency[] {
@@ -163,9 +177,15 @@ function extractDependencies(
   if (format === "pypi") {
     for (const key of ["requires_dist", "dependencies", "requires", "deps"]) {
       const raw = metadata[key];
-      if (Array.isArray(raw)) return raw.flatMap(pypiRequirement);
-      if (typeof raw === "string") return pypiRequirement(raw);
+      const parse = key === "requires_dist" ? pypiRequirement : pypiEntry;
+      const deps = Array.isArray(raw)
+        ? raw.flatMap(parse)
+        : key !== "requires_dist" && raw && typeof raw === "object"
+          ? Object.entries(raw).flatMap(([name, version]) => pypiEntry({ name, version }))
+          : pypiRequirement(raw);
+      if (deps.length) return deps;
     }
+    return [];
   }
 
   // Try format-specific extractor first
