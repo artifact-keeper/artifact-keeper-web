@@ -7,7 +7,7 @@ test.describe('Access Token Creation', () => {
   });
 
   test('can create an access token and see the token value', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /access tokens/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Access Tokens', exact: true })).toBeVisible({ timeout: 10000 });
 
     // One list and one create flow: API keys and access tokens are the
     // same kind of token (web #1278).
@@ -53,7 +53,7 @@ test.describe('Access Token Creation', () => {
   });
 
   test('newly created token appears in the table', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /access tokens/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Access Tokens', exact: true })).toBeVisible({ timeout: 10000 });
 
     const createBtn = page.getByRole('button', { name: /create token/i });
     await createBtn.click();
