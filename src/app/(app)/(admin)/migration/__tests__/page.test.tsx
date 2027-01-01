@@ -1164,6 +1164,24 @@ describe("MigrationPage — migrations tab and status mutations", () => {
     expect(capturedMutations.resumeMig.mutate).toHaveBeenCalledWith("p-1");
   });
 
+  it.each([false, true])("explains unsupported identities before resume with dry_run=%s", async (dryRun) => {
+    const job = makeJob({
+      id: "paused-with-identities",
+      status: "paused",
+      config: { include_permissions: true, dry_run: dryRun },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    const warning = screen.getByText(/^The selected identity imports are unsupported/);
+    expect(warning).toHaveTextContent(
+      dryRun ? "artifact preview finishes as Completed with Errors" : "content transfer finishes as Completed with Errors",
+    );
+    expect(warning).toHaveTextContent("resuming");
+  });
+
   it("clicking Cancel (running) fires cancelMigration", async () => {
     const job = makeJob({ id: "run-2", status: "running" });
     configureQueries({
@@ -1480,6 +1498,8 @@ describe("MigrationPage — feature parity (#520)", () => {
       fireEvent.click(document.getElementById("mig-verify-checksums")!);
       fireEvent.click(document.getElementById("mig-dry-run")!);
     });
+    expect(within(migForm).getByText(/^The selected identity imports are unsupported/))
+      .toHaveTextContent("artifact preview finishes as Completed with Errors");
     // Exclusions.
     await act(async () => {
       fireEvent.change(document.getElementById("mig-exclude-repos")!, {
