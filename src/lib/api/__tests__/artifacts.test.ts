@@ -941,6 +941,16 @@ describe("artifactsApi", () => {
     });
   });
 
+  it("createDownloadTicketForPath binds the ticket to a format route path (#1330)", async () => {
+    mockCreateDownloadTicket.mockResolvedValue({ data: { ticket: "tk9" }, error: undefined });
+    const { artifactsApi } = await import("../artifacts");
+    const path = "/npm/npm-remote/@types/node/-/node-20.0.0.tgz";
+    expect(await artifactsApi.createDownloadTicketForPath(path)).toBe("tk9");
+    expect(mockCreateDownloadTicket).toHaveBeenCalledWith({
+      body: { purpose: "download", resource_path: path },
+    });
+  });
+
   // ---- getStats (#472) ----
 
   it("getStats returns download stats for the artifact", async () => {

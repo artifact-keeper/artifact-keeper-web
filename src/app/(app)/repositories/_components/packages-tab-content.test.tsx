@@ -46,6 +46,7 @@ vi.mock("@/components/package/file-tree", () => ({
   PackageFileTree: () => <div />,
 }));
 vi.mock("@/components/package/file-viewer", () => ({ FileViewer: () => <div /> }));
+vi.mock("@/hooks/use-format-handlers", () => ({ useFormatHandlers: () => ({ data: undefined }) }));
 vi.mock("./mcp-server-gallery", () => ({
   McpServerGallery: (p: { repositoryKey: string; repositoryType?: string }) => (
     <div data-testid="mcp-gallery">

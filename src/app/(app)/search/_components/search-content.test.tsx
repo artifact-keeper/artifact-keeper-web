@@ -417,6 +417,29 @@ describe("SearchContent", () => {
     );
   });
 
+  it("opens a proxied npm file of a Remote on the npm route (#1330)", () => {
+    const mockOpen = vi.fn();
+    vi.stubGlobal("open", mockOpen);
+    useQueryResponses["repositories"] = {
+      data: { items: [{ key: "npm-local", format: "npm", repo_type: "remote" }] },
+      isLoading: false,
+    };
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: [{ ...sampleResults[0], path: "react/-/react-18.2.0.tgz" }],
+        pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+
+    fireEvent.click(screen.getByText("Search"));
+    fireEvent.click(screen.getByLabelText("Download react"));
+
+    expect(mockOpen).toHaveBeenCalledWith("/npm/npm-local/react/-/react-18.2.0.tgz", "_blank");
+  });
+
   // ---- Result navigation ----
 
   it("navigates to artifact detail when result row is clicked", () => {
