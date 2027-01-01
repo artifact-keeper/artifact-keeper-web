@@ -70,7 +70,7 @@ test.describe('Blast radius admin', () => {
     // Even an all-zero report renders the five summary tiles and both
     // section tables (affected repositories + downloaders).
     await expect(blast.summaryTiles).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Total downloads', { exact: true })).toBeVisible();
+    await expect(page.getByText('Recorded downloads', { exact: true })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Affected repositories' })
     ).toBeVisible();
