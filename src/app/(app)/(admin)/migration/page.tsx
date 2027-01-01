@@ -505,10 +505,11 @@ export default function MigrationPage() {
       : undefined;
 
   // Pre-migration assessment for assessment-type jobs.
-  const { data: assessment } = useQuery<AssessmentResult>({
+  const hasSavedAssessment = detailJob?.status === "ready" || detailJob?.config.assessment != null;
+  const { data: assessment, isError: assessmentFailed } = useQuery<AssessmentResult>({
     queryKey: ["migration", "assessment", detailJob?.id, detailJob?.status],
     queryFn: () => migrationApi.getAssessment(detailJob!.id),
-    enabled: !!detailJob && detailJob.job_type === "assessment",
+    enabled: !!detailJob && detailJob.job_type === "assessment" && hasSavedAssessment,
   });
 
   // Jobs started from this page, grouped per click, alerted on once all finish
@@ -592,10 +593,26 @@ export default function MigrationPage() {
 
   const deleteConnMutation = useMutation({
     mutationFn: (id: string) => migrationApi.deleteConnection(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      const deletedJobIds = new Set(
+        migrations.filter((job) => job.source_connection_id === id).map((job) => job.id),
+      );
+      if (detailJobId && deletedJobIds.has(detailJobId)) setDetailJobId(null);
+      if (streamingJobId && deletedJobIds.has(streamingJobId)) {
+        eventSourceRef.current?.close();
+        eventSourceRef.current = null;
+        setStreamingJobId(null);
+      }
+      watchedRef.current = watchedRef.current
+        .map((ids) => ids.filter((jobId) => !deletedJobIds.has(jobId)))
+        .filter((ids) => ids.length > 0);
+      queryClient.setQueryData<typeof migrationsData>(["migration", "jobs"], (data) =>
+        data && { ...data, items: data.items.filter((job) => job.source_connection_id !== id) },
+      );
       queryClient.invalidateQueries({
         queryKey: ["migration", "connections"],
       });
+      queryClient.invalidateQueries({ queryKey: ["migration", "jobs"] });
       setDeleteConnId(null);
       toast.success("Connection deleted");
     },
@@ -1926,7 +1943,7 @@ export default function MigrationPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={runAssessmentMutation.isPending}
+                      disabled={runAssessmentMutation.isPending || detailJob.status !== "pending"}
                       onClick={() =>
                         runAssessmentMutation.mutate(detailJob.id)
                       }
@@ -1934,7 +1951,7 @@ export default function MigrationPage() {
                       Run Assessment
                     </Button>
                   </div>
-                  {assessment ? (
+                  {hasSavedAssessment && assessment ? (
                     <div className="space-y-2 text-sm">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div>
@@ -1980,7 +1997,13 @@ export default function MigrationPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      No assessment yet. Run an assessment to estimate scope.
+                      {detailJob.status === "assessing"
+                        ? "Assessment in progress."
+                        : assessmentFailed || detailJob.status === "failed" || detailJob.status === "cancelled"
+                          ? "Assessment results are unavailable."
+                          : hasSavedAssessment
+                            ? "Loading assessment results…"
+                            : "No assessment yet. Run an assessment to estimate scope."}
                     </p>
                   )}
                 </div>
@@ -2031,6 +2054,16 @@ export default function MigrationPage() {
                       <p className="font-semibold">{report.errors?.length ?? 0}</p>
                     </div>
                   </div>
+                  {(report.warnings?.length ?? 0) > 0 && (
+                    <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground" aria-label="Report warnings">
+                      {report.warnings.map((warning, index) => (
+                        <li key={index}>
+                          {warning.item_path && `${warning.item_path} — `}
+                          {warning.message || warning.code}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {(report.errors?.length ?? 0) > 0 && (
                     <div className="space-y-1" data-testid="report-failed-items">
                       <p className="text-xs font-medium">

@@ -65,11 +65,15 @@ type QueryOpts = { queryKey: unknown[]; queryFn?: () => unknown };
 const mockUseQuery = vi.fn<(opts: QueryOpts) => unknown>();
 const mockUseMutation = vi.fn<(opts: MutationOpts) => unknown>();
 const mockInvalidateQueries = vi.fn();
+const mockSetQueryData = vi.fn();
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: QueryOpts) => mockUseQuery(opts),
   useMutation: (opts: MutationOpts) => mockUseMutation(opts),
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQueryClient: () => ({
+    invalidateQueries: mockInvalidateQueries,
+    setQueryData: mockSetQueryData,
+  }),
 }));
 
 vi.mock("@/lib/api/migration", () => ({
@@ -908,8 +912,9 @@ describe("MigrationPage — connections list and actions", () => {
   it("invalidates and toasts on deleteConnection success and error branches", async () => {
     configureQueries();
     await renderPage();
-    capturedMutations.deleteConn.opts.onSuccess?.();
+    capturedMutations.deleteConn.opts.onSuccess?.(undefined, "c1");
     expect(toast.success).toHaveBeenCalledWith("Connection deleted");
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["migration", "jobs"] });
     capturedMutations.deleteConn.opts.onError?.(new Error("boom"));
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringContaining("boom"),
@@ -1650,7 +1655,29 @@ describe("MigrationPage — feature parity (#520)", () => {
     // Artifacts migrated/total from the report summary.
     expect(screen.getByText("9/10")).toBeInTheDocument();
     expect(screen.getByText("2/2")).toBeInTheDocument();
+    expect(screen.getByText("a warning")).toBeInTheDocument();
     expect(screen.getByText("Re-run failed artifacts")).toBeInTheDocument();
+  });
+
+  it("removes the deleted connection's jobs and closes their reconciliation report", async () => {
+    const deleted = makeJob({ id: "job-deleted", source_connection_id: "c1", status: "completed" });
+    const kept = makeJob({ id: "job-separate", source_connection_id: "c2" });
+    const migrations = { items: [deleted, kept], pagination: {} };
+    configureQueries({
+      connections: { data: [makeConnection({ id: "c1" }), makeConnection({ id: "c2" })] },
+      migrations: { data: migrations },
+      report: { data: makeReport({ job_id: deleted.id }) },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dele...")));
+    expect(screen.getByText("Reconciliation Report")).toBeInTheDocument();
+
+    await act(async () => capturedMutations.deleteConn.opts.onSuccess?.(undefined, "c1"));
+    expect(screen.queryByText("Reconciliation Report")).not.toBeInTheDocument();
+    const [key, updateJobs] = mockSetQueryData.mock.calls.at(-1)!;
+    expect(key).toEqual(["migration", "jobs"]);
+    expect(updateJobs(migrations)).toEqual({ ...migrations, items: [kept] });
   });
 
   it.each([
@@ -1912,14 +1939,19 @@ describe("MigrationPage — feature parity (#520)", () => {
     configureQueries({
       connections: { data: [makeConnection()] },
       migrations: { data: { items: [job], pagination: {} } },
-      assessment: { data: makeAssessment({ job_id: job.id }) },
+      assessment: { data: makeAssessment({
+        job_id: job.id,
+        repositories: [],
+        total_artifacts: 0,
+        estimated_duration_seconds: 0,
+      }) },
     });
     await renderPage();
     await switchToJobsTab();
     await act(async () => fireEvent.click(screen.getByText("job-asmt...")));
     expect(screen.getByText("Assessment")).toBeInTheDocument();
-    // Blockers surface from the assessment result.
-    expect(screen.getByText(/blocker-x/)).toBeInTheDocument();
+    expect(screen.getByText(/No assessment yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Est. Duration")).not.toBeInTheDocument();
     await act(async () =>
       fireEvent.click(screen.getByText("Run Assessment")),
     );
@@ -1944,21 +1976,51 @@ describe("MigrationPage — feature parity (#520)", () => {
     const view = render(<Page />);
     await switchToJobsTab();
     await act(async () => fireEvent.click(screen.getByText("job-dela...")));
-    expect(screen.getByText("Unassessed")).toBeInTheDocument();
+    expect(screen.getByText(/No assessment yet/)).toBeInTheDocument();
 
     job.status = "assessing";
     view.rerender(<Page />);
+    expect(screen.getByText("Assessment in progress.")).toBeInTheDocument();
     expect(screen.queryByText("0 on source")).not.toBeInTheDocument();
 
     job.status = "ready";
     assessment.identity_phases!.users = { status: "completed", source_count: 0 };
+    assessment.warnings = ["Group lists unavailable on the source"];
     view.rerender(<Page />);
     expect(screen.getByText("0 on source")).toBeInTheDocument();
+    expect(screen.getByText("Group lists unavailable on the source")).toBeInTheDocument();
+    expect(screen.getByText(/blocker-x/)).toBeInTheDocument();
     const requestedStates = mockUseQuery.mock.calls.flatMap(([opts]) => {
       const [, type, id, status] = opts.queryKey;
       return type === "assessment" && id === job.id ? [status] : [];
     });
     expect(requestedStates).toEqual(expect.arrayContaining(["pending", "assessing", "ready"]));
+  });
+
+  it("keeps a verified empty assessment visible after the migration completes", async () => {
+    const job = makeJob({
+      id: "job-empty-assessment",
+      status: "completed",
+      job_type: "assessment",
+      config: { assessment: { repositories: [], total_artifacts: 0 } },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+      assessment: { data: makeAssessment({
+        job_id: job.id,
+        status: "completed",
+        repositories: [],
+        total_artifacts: 0,
+        estimated_duration_seconds: 0,
+        blockers: [],
+      }) },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-empt...")));
+    expect(screen.queryByText(/No assessment yet/)).not.toBeInTheDocument();
+    expect(screen.getByText("Est. Duration")).toBeInTheDocument();
+    expect(screen.getAllByText("0")).toHaveLength(2);
   });
 });
 
