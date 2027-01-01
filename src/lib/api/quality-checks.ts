@@ -24,7 +24,7 @@ export interface QualityCheck {
   medium_count: number;
   low_count: number;
   info_count: number;
-  /** How many of `issues_count` are suppressed; 0 on backends before 1.13.9. */
+  /** How many of `issues_count` are suppressed; 0 on backends before 1.13.11. */
   suppressed_count: number;
   error_message: string | null;
   completed_at: string | null;

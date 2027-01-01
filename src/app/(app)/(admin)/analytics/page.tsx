@@ -255,8 +255,7 @@ export default function AnalyticsPage() {
                 : `${growth.storage_growth_percent.toFixed(1)}%`
             }
             color={growth.storage_growth_percent > 20 ? "yellow" : "green"}
-            // Midnight local time, so the date does not move in any time zone.
-            description={`Since ${formatDate(`${growth.period_start}T00:00:00`)}`}
+            description={`Since ${formatDate(growth.period_start)}`}
           />
           <StatCard
             icon={Package}

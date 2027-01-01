@@ -10,7 +10,7 @@ import type {
 // this module's historical names. The zod schema below still validates at the
 // trust boundary.
 export type ArtifactVersionEntry = ArtifactVersionResponse & {
-  /** Not in the SDK yet; null on backends before 1.13.9 (artifact-keeper#7717). */
+  /** Not in the SDK yet; null on backends before 1.13.11 (artifact-keeper#7717). */
   uploaded_by_username?: string | null;
 };
 export type ArtifactVersionList = Omit<ArtifactVersionListResponse, "items"> & {
