@@ -2087,7 +2087,7 @@ export default function MigrationPage() {
           if (!o) setDeleteConnId(null);
         }}
         title="Delete Connection"
-        description="This will permanently remove this source connection. Existing migration jobs referencing it will remain."
+        description="This permanently deletes the source connection and its migration jobs, items and reports. Save any reports you need before deleting the connection."
         confirmText="Delete"
         danger
         loading={deleteConnMutation.isPending}

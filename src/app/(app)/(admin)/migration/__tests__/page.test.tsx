@@ -344,17 +344,20 @@ vi.mock("@/components/common/confirm-dialog", () => ({
   ConfirmDialog: ({
     open,
     title,
+    description,
     onConfirm,
     onOpenChange,
   }: {
     open?: boolean;
     title?: string;
+    description?: string;
     onConfirm?: () => void;
     onOpenChange?: (o: boolean) => void;
   }) =>
     open ? (
       <div data-testid="confirm-dialog">
         <span>{title}</span>
+        <p>{description}</p>
         <button data-testid="confirm-btn" onClick={() => onConfirm?.()}>
           Confirm
         </button>
@@ -855,6 +858,7 @@ describe("MigrationPage — connections list and actions", () => {
     });
     const confirm = screen.getByTestId("confirm-dialog");
     expect(confirm).toHaveTextContent("Delete Connection");
+    expect(confirm).toHaveTextContent("migration jobs, items and reports");
 
     // Cancel path closes the dialog and never fires deleteConn.
     await act(async () => {
