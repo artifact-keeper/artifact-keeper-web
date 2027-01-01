@@ -254,10 +254,11 @@ function OidcTab() {
     delete attributeMapping.groups;
     if (adminGroup) {
       attributeMapping.admin_group = adminGroup;
-    } else {
-      // Empty admin_group means the operator deliberately cleared it —
-      // drop the key so it isn't carried over from the previous state.
-      delete attributeMapping.admin_group;
+    } else if (editTarget) {
+      // Empty admin_group means the operator deliberately cleared it. The
+      // backend merges the mapping: null removes the key, a missing key keeps
+      // the stored group (#1359).
+      attributeMapping.admin_group = null;
     }
     if (idpLogoutSupported) {
       Object.assign(attributeMapping, oidcLogoutMapping(idpLogout, !!editTarget));
