@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.1] - 2027-01-01
+
+Fixes the known issues of 1.13.0 and the problems with large uploads. No new features.
+
+**Use this version instead of 1.13.0.** The container images of 1.13.0 were delayed by a problem in our build, and 1.13.1 contains everything that is in 1.13.0.
+
+### Sponsors
+
+Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
+
+**Backers**
+
+- **Advailo, SIA** ([@advailo](https://github.com/advailo))
+- **Ash A.** ([@dragonpaw](https://github.com/dragonpaw))
+- **Gabriel Rodriguez** ([@injectedfusion](https://github.com/injectedfusion))
+- **Mike** ([@huylv95](https://github.com/huylv95))
+- and one sponsor who chose to stay private
+
+[Become a sponsor](https://github.com/sponsors/artifact-keeper) to support the project and get your name listed here.
+
+### Thank You
+
+- **[@matthiasmast](https://github.com/matthiasmast)** for reporting all of these bugs, with the steps to reproduce them.
+
+### After upgrading
+
+- **Check permission rules that were edited in the web UI** (#1355) - A rule that had `allowed_cidrs` or `mcp_namespaces` lost them when it was saved. The update cannot bring them back. Set them again through the API.
+- **Look for license policies that exist twice** (#1354) - An edit could create a second, global policy and leave the original one active. Delete the one you do not want.
+- **Uploads that were interrupted before the update** start from the beginning (#1414).
+
+### Compatibility
+
+- Same as 1.13.0: for backend 1.13.x, and it still runs against backend 1.12.x.
+
 ### Fixed
 
 - **The Backups page reports how a restore or backup run ended** (#1357) - a partial restore showed a green "Restore started" and its errors appeared nowhere, and a failed backup run showed "Backup started". Both requests answer only when the run is over, and the page ignored the answer. It now says completed, partly completed or failed, and lists the errors of a partial restore on the page until they are dismissed. The list is not stored, so it is gone after a reload.
