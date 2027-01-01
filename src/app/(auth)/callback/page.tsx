@@ -23,6 +23,7 @@ function getSsoErrorMessage(errorCode: string | null): string {
     server_error: "The identity provider encountered an error.",
     temporarily_unavailable: "The identity provider is temporarily unavailable.",
     expired: "The authentication session has expired. Please try again.",
+    login_failed: "The identity provider reported an error. Please try again.",
     invalid_code: "The authentication code is invalid or has expired.",
   };
   if (!errorCode) return "Authentication failed. Please try again.";

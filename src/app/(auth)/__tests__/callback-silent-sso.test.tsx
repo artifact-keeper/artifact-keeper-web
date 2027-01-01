@@ -140,6 +140,16 @@ describe("callback page — IdP error param", () => {
   });
 });
 
+describe("callback page: login_failed (artifact-keeper#7668)", () => {
+  it("says that the identity provider reported an error", async () => {
+    mockSearch = new URLSearchParams("error=login_failed");
+    render(<SsoCallbackPage />);
+    expect(
+      await screen.findByText("The identity provider reported an error. Please try again."),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("callback page — TOTP-enrolled account (artifact-keeper#5484)", () => {
   // What POST /auth/sso/exchange answers for an OIDC or SAML sign-in by an
   // account with TOTP enrolled: no cookies, empty tokens, a pending token.
