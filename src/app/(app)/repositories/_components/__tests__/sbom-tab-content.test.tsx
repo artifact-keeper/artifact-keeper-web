@@ -153,15 +153,17 @@ describe("SbomTabContent — analyzable gating (artifact-keeper#2292)", () => {
 describe("SBOM filenames (artifact-keeper#7679)", () => {
   it("distinguishes wheels, source distributions and replaced files", () => {
     const wheel = art({ name: "requests", version: "2.31.0" });
-    const label = sbomFilename(wheel, "cyclonedx");
-    expect(label).toBe("requests-2.31.0-py3-none-any.whl-deadbeef-sbom-cyclonedx.json");
-    expect(sbomFilename({ ...wheel, path: "requests/requests-2.31.0.tar.gz" }, "cyclonedx")).not.toBe(label);
-    expect(sbomFilename({ ...wheel, checksum_sha256: "abcdef0123456789" }, "cyclonedx")).not.toBe(label);
+    const report = "a".repeat(64);
+    const label = sbomFilename(wheel, "cyclonedx", report);
+    expect(label).toBe("requests-2.31.0-py3-none-any.whl-aaaaaaaaaaaa-sbom-cyclonedx.json");
+    expect(sbomFilename({ ...wheel, path: "requests/requests-2.31.0.tar.gz" }, "cyclonedx", report)).not.toBe(label);
+    expect(sbomFilename({ ...wheel, checksum_sha256: "abcdef0123456789" }, "cyclonedx", report)).toBe(label);
+    expect(sbomFilename(wheel, "cyclonedx", "b".repeat(64))).not.toBe(label);
   });
 
   it("adds missing versions and never uses a path as the download name", () => {
     expect(sbomFilename(art({ path: "lib/tool", version: "1.2/rc" }), "spdx"))
-      .toBe("tool-1.2_rc-deadbeef-sbom-spdx.json");
+      .toBe("tool-1.2_rc-sbom-spdx.json");
     expect(sbomFilename(art({ path: "a/..", checksum_sha256: "" }), "spdx"))
       .toBe("artifact-sbom-spdx.json");
   });
