@@ -21,6 +21,9 @@ const {
   mockRefreshUser,
   mockUseMutation,
   mockProfileUpdate,
+  mockTotpSetup,
+  mockTotpEnable,
+  authUser,
 } = vi.hoisted(() => ({
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
@@ -28,6 +31,16 @@ const {
   mockRefreshUser: vi.fn(),
   mockUseMutation: vi.fn(),
   mockProfileUpdate: vi.fn(),
+  mockTotpSetup: vi.fn(),
+  mockTotpEnable: vi.fn(),
+  authUser: {
+    id: "u1",
+    username: "testuser",
+    email: "test@example.com",
+    display_name: "Test User",
+    is_admin: false,
+    totp_enabled: false,
+  },
 }));
 
 // ---------------------------------------------------------------------------
@@ -44,14 +57,7 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => ({
-    user: {
-      id: "u1",
-      username: "testuser",
-      email: "test@example.com",
-      display_name: "Test User",
-      is_admin: false,
-      totp_enabled: false,
-    },
+    user: authUser,
     refreshUser: mockRefreshUser,
     changePassword: mockChangePassword,
   }),
@@ -62,7 +68,7 @@ vi.mock("@/lib/api/profile", () => ({
 }));
 
 vi.mock("@/lib/api/totp", () => ({
-  totpApi: { setup: vi.fn(), enable: vi.fn(), disable: vi.fn() },
+  totpApi: { setup: mockTotpSetup, enable: mockTotpEnable, disable: vi.fn() },
 }));
 
 vi.mock("react-qr-code", () => ({
@@ -172,6 +178,7 @@ describe("ProfilePage", () => {
     mockChangePassword.mockReset();
     mockRefreshUser.mockReset();
     mockProfileUpdate.mockReset();
+    authUser.totp_enabled = false;
   });
 
   afterEach(() => {
@@ -374,5 +381,31 @@ describe("ProfilePage", () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(PASSWORD_REUSE_MESSAGE);
     });
+  });
+
+  it("keeps the backup codes on screen after 2FA is enabled, until they are acknowledged (#1358)", async () => {
+    mockTotpSetup.mockResolvedValue({ qr_code_url: "otpauth://x", secret: "SECRET" });
+    mockTotpEnable.mockResolvedValue({ backup_codes: ["ABCD-1234", "EFGH-5678"] });
+    mockRefreshUser.mockImplementation(async () => {
+      authUser.totp_enabled = true;
+    });
+
+    render(<ProfilePage />);
+    fireEvent.click(screen.getByText("Enable Two-Factor Authentication"));
+    fireEvent.change(await screen.findByPlaceholderText("Enter 6-digit code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByText("Enable 2FA"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith("Two-factor authentication enabled");
+    });
+    expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
+    expect(screen.getByText("EFGH-5678")).toBeInTheDocument();
+    expect(screen.queryByText("Disable 2FA")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("I've saved these codes"));
+    expect(screen.queryByText("ABCD-1234")).not.toBeInTheDocument();
+    expect(screen.getByText("Disable 2FA")).toBeInTheDocument();
   });
 });

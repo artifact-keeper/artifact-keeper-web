@@ -334,7 +334,35 @@ export default function ProfilePage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {user?.totp_enabled ? (
+              {/* Before the enabled view: refreshUser() sets totp_enabled while
+                  these one-time codes are still unread (#1358). */}
+              {totpBackupCodes ? (
+                <div className="space-y-4">
+                  <Alert>
+                    <AlertTriangle className="size-4" />
+                    <AlertTitle>Save your backup codes</AlertTitle>
+                    <AlertDescription>
+                      Store these codes in a safe place. Each can be used once if you lose access to your authenticator app.
+                    </AlertDescription>
+                  </Alert>
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted p-4">
+                    {totpBackupCodes.map((code, i) => (
+                      <code key={i} className="text-sm font-mono">{code}</code>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <CopyButton value={totpBackupCodes.join("\n")} />
+                    <Button onClick={() => {
+                      setTotpBackupCodes(null);
+                      setShowTotpSetup(false);
+                      setTotpSetupData(null);
+                      setTotpVerifyCode("");
+                    }}>
+                      I&apos;ve saved these codes
+                    </Button>
+                  </div>
+                </div>
+              ) : user?.totp_enabled ? (
                 <div className="space-y-4">
                   <div className="flex items-center gap-2">
                     <Badge variant="default" className="bg-green-600">Enabled</Badge>
@@ -402,32 +430,6 @@ export default function ProfilePage() {
                       </div>
                     </form>
                   )}
-                </div>
-              ) : totpBackupCodes ? (
-                <div className="space-y-4">
-                  <Alert>
-                    <AlertTriangle className="size-4" />
-                    <AlertTitle>Save your backup codes</AlertTitle>
-                    <AlertDescription>
-                      Store these codes in a safe place. Each can be used once if you lose access to your authenticator app.
-                    </AlertDescription>
-                  </Alert>
-                  <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted p-4">
-                    {totpBackupCodes.map((code, i) => (
-                      <code key={i} className="text-sm font-mono">{code}</code>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    <CopyButton value={totpBackupCodes.join("\n")} />
-                    <Button onClick={() => {
-                      setTotpBackupCodes(null);
-                      setShowTotpSetup(false);
-                      setTotpSetupData(null);
-                      setTotpVerifyCode("");
-                    }}>
-                      I&apos;ve saved these codes
-                    </Button>
-                  </div>
                 </div>
               ) : showTotpSetup && totpSetupData ? (
                 <div className="space-y-4">
