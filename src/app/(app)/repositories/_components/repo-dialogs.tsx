@@ -127,7 +127,7 @@ interface RepoDialogsProps {
   editOpen: boolean;
   onEditOpenChange: (open: boolean) => void;
   editRepo: Repository | null;
-  onEditSubmit: (key: string, data: { key?: string; name: string; description: string; visibility?: RepositoryVisibility; quota_bytes?: number }) => void;
+  onEditSubmit: (key: string, data: { key?: string; name: string; description: string; visibility?: RepositoryVisibility; quota_bytes?: number }, upstreamAuth?: UpstreamAuthPayload) => void;
   editPending: boolean;
   onUpstreamAuthUpdate?: (key: string, payload: UpstreamAuthPayload) => void;
   upstreamAuthPending?: boolean;
@@ -934,7 +934,13 @@ export function RepoDialogs({
               e.preventDefault();
               if (editRepo) {
                 const { key: formKey, visibility, ...rest } = editForm;
-                onEditSubmit(editRepo.key, {
+                // An open authentication section is saved too (#1393), except
+                // for "None" on a repository that has no credentials.
+                const saveAuth =
+                  editRepo.repo_type === "remote" &&
+                  editAuthMode === "edit" &&
+                  (editAuthType !== "none" || editRepo.upstream_auth_configured);
+                const data = {
                   ...rest,
                   ...(editKeyChanged ? { key: formKey } : {}),
                   // Only when changed: resending an unchanged `public` while
@@ -942,7 +948,16 @@ export function RepoDialogs({
                   // repository to `private` on an unrelated edit.
                   ...(visibility !== resolveVisibility(editRepo) ? { visibility } : {}),
                   quota_bytes: quotaToBytes(editQuotaValue, editQuotaUnit) ?? undefined,
-                });
+                };
+                if (saveAuth) {
+                  onEditSubmit(
+                    editRepo.key,
+                    data,
+                    buildUpstreamAuthPayload(editAuthType, editAuthFormValue),
+                  );
+                } else {
+                  onEditSubmit(editRepo.key, data);
+                }
               }
             }}
           >
@@ -1030,12 +1045,12 @@ export function RepoDialogs({
               </p>
             </div>
 
-            {/* Upstream authentication for remote repos (saved separately from main form) */}
+            {/* Upstream authentication for remote repos (own endpoint, also saved by Save Changes) */}
             {editRepo?.repo_type === "remote" && (
               <div className="space-y-3 border-t pt-4">
                 <Label>Upstream Authentication</Label>
                 <p className="text-xs text-muted-foreground">
-                  Credentials are stored encrypted and saved separately from other repository settings.
+                  Credentials are stored encrypted. Save them here, or together with the other settings.
                 </p>
 
                 {/*

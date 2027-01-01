@@ -2193,6 +2193,54 @@ describe('RepoDialogs - edits do not reach the next repository (#1351, #1393)', 
   });
 });
 
+describe('RepoDialogs - Save Changes with an open authentication section (#1393)', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const unconfigured = {
+    ...mockRemoteEditRepo,
+    upstream_auth_configured: false,
+    upstream_auth_type: null,
+  };
+
+  function renderConfigure() {
+    const onEditSubmit = vi.fn();
+    render(
+      <RepoDialogs
+        {...defaultProps}
+        createOpen={false}
+        editOpen={true}
+        editRepo={unconfigured}
+        onEditSubmit={onEditSubmit}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /configure/i }));
+    return onEditSubmit;
+  }
+
+  it('submits the typed credentials with the other settings', () => {
+    const onEditSubmit = renderConfigure();
+    const selects = screen.getAllByTestId('mock-select');
+    fireEvent.change(selects[selects.length - 1], { target: { value: 'bearer' } });
+    fireEvent.change(screen.getByLabelText('Token'), { target: { value: 'my-token' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(onEditSubmit).toHaveBeenCalledWith(
+      'remote-repo',
+      expect.objectContaining({ name: 'Remote Repo' }),
+      { auth_type: 'bearer', password: 'my-token' }
+    );
+  });
+
+  it('submits no credentials when the section was opened but left at None', () => {
+    const onEditSubmit = renderConfigure();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    expect(onEditSubmit).toHaveBeenCalledWith('remote-repo', expect.anything());
+  });
+});
+
 describe('RepoDialogs - member-less virtual repo (#754)', () => {
   beforeEach(() => {
     cleanup();

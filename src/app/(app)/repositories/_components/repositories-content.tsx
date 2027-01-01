@@ -168,8 +168,16 @@ export function RepositoriesContent() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ key, data: d }: { key: string; data: Partial<CreateRepositoryRequest> }) =>
-      repositoriesApi.update(key, d),
+    mutationFn: async ({ key, data: d, upstreamAuth }: {
+      key: string;
+      data: Partial<CreateRepositoryRequest>;
+      upstreamAuth?: UpstreamAuthPayload;
+    }) => {
+      // Credentials first: the update may rename the repository, and if they
+      // are refused the dialog stays open with nothing else changed.
+      if (upstreamAuth) await repositoriesApi.updateUpstreamAuth(key, upstreamAuth);
+      return repositoriesApi.update(key, d);
+    },
     onSuccess: (updatedRepo, { key: originalKey }) => {
       invalidateAllRepoQueries();
       setEditOpen(false);
@@ -581,7 +589,7 @@ export function RepositoriesContent() {
           }
         }}
         editRepo={dialogRepo}
-        onEditSubmit={(key, d) => updateMutation.mutate({ key, data: d })}
+        onEditSubmit={(key, d, upstreamAuth) => updateMutation.mutate({ key, data: d, upstreamAuth })}
         editPending={updateMutation.isPending}
         onUpstreamAuthUpdate={(key, payload) => upstreamAuthMutation.mutate({ key, payload })}
         upstreamAuthPending={upstreamAuthMutation.isPending}
