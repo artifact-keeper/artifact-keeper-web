@@ -1177,12 +1177,15 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
               </TooltipContent>
             </Tooltip>
           )}
-          {isAuthenticated && !isMcpRepo && (
+          {/* The backend refuses to delete a cached copy; the detail dialog of a
+              remote repository offers "Invalidate cache" (artifact-keeper#7657). */}
+          {isAuthenticated && !isMcpRepo && !a.cache_cached_at && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label={`Delete ${a.name}`}
                   className="text-destructive hover:text-destructive"
                   onClick={() => deleteMutation.mutate(a.path)}
                 >
@@ -2289,7 +2292,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       Delete in the MCP registry
                     </Button>
                   )
-                ) : (
+                ) : !selectedArtifact.cache_cached_at && (
                   <Button
                     variant="destructive"
                     onClick={() => {
