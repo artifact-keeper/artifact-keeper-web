@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { HistoryCoverage } from "@/components/common/history-coverage";
 import { migrationApi } from "@/lib/api/migration";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { formatBytes } from "@/lib/utils";
@@ -1978,6 +1979,7 @@ export default function MigrationPage() {
                       HTML
                     </Button>
                   </div>
+                  <HistoryCoverage context="migration" coverage={report.summary?.history_coverage} />
                   {report.summary?.identity_phases && (
                     <IdentityPhaseDetails outcomes={report.summary.identity_phases} />
                   )}

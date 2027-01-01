@@ -51,6 +51,7 @@ describe("blastRadiusApi", () => {
     const res = await mod.blastRadiusApi.forCve("CVE-2021-44228");
     expect(res.target).toEqual({ kind: "cve", value: "CVE-2021-44228" });
     expect(res.summary.affected_artifact_count).toBe(2);
+    expect(res.history_coverage).toBeUndefined();
     expect(res.summary.anonymous_download_present).toBe(true);
     expect(res.affected_repos[0].access_scope).toBe("restricted_roles");
     expect(res.downloaders[0].username).toBe("jane");
@@ -59,6 +60,21 @@ describe("blastRadiusApi", () => {
       "/api/v1/admin/security/cve/CVE-2021-44228/blast-radius",
       { method: "GET" }
     );
+  });
+
+  it("preserves nullable history coverage independently of downloader timestamps", async () => {
+    const history_coverage = {
+      download_events: "unknown",
+      security_history: "unknown",
+      first_recorded_download: "2023-02-01T10:00:00Z",
+      earliest_reliable_at: null,
+    };
+    const { parseBlastRadius } = await import("../blast-radius");
+    expect(parseBlastRadius({ ...RESPONSE, history_coverage }).history_coverage).toEqual(history_coverage);
+    expect(() => parseBlastRadius({
+      ...RESPONSE,
+      history_coverage: { ...history_coverage, first_recorded_download: 0 },
+    })).toThrow(/expected shape/);
   });
 
   it("routes artifact targets through the artifact endpoint", async () => {

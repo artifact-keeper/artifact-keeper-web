@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiFetch } from "@/lib/api/fetch";
 import { isCveId, isGhsaId } from "@/lib/vuln-utils";
 import type {
-  BlastRadiusResponse,
+  BlastRadiusResponse as SdkBlastRadiusResponse,
   BlastRadiusSummary,
   BlastRadiusTargetInfo,
   AffectedRepo,
@@ -18,7 +18,6 @@ import type {
 // BlastRadiusDownloader). The zod schema below still validates at the trust
 // boundary.
 export type {
-  BlastRadiusResponse,
   BlastRadiusSummary,
   AffectedRepo,
   // 1.6.0 disclosure dimension (backend #2386): accessible-but-not-downloaded.
@@ -129,10 +128,23 @@ const DownloaderSchema = z
   })
   .passthrough();
 
+// The SDK predates history coverage. Older servers omit this block entirely.
+const HistoryCoverageSchema = z.object({
+  download_events: z.string(),
+  security_history: z.string(),
+  earliest_reliable_at: z.string().nullable(),
+  first_recorded_download: z.string().nullable(),
+});
+
+export type BlastRadiusResponse = SdkBlastRadiusResponse & {
+  history_coverage?: z.infer<typeof HistoryCoverageSchema>;
+};
+
 const BlastRadiusSchema = z
   .object({
     target: TargetSchema,
     summary: SummarySchema,
+    history_coverage: HistoryCoverageSchema.optional(),
     affected_repos: z.array(AffectedRepoSchema),
     downloaders: z.array(DownloaderSchema),
     total_downloaders: z.number(),
@@ -148,6 +160,7 @@ export function parseBlastRadius(data: unknown): BlastRadiusResponse {
   }
   return {
     target: { kind: parsed.data.target.kind, value: parsed.data.target.value },
+    history_coverage: parsed.data.history_coverage,
     summary: {
       affected_artifact_count: parsed.data.summary.affected_artifact_count,
       affected_repo_count: parsed.data.summary.affected_repo_count,

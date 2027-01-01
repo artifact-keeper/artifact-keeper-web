@@ -162,6 +162,14 @@ export interface MigrationIdentityOutcome {
   execution: 'disabled' | 'not_run' | 'unsupported' | 'skipped' | 'failed';
 }
 
+export interface MigrationHistoryCoverage {
+  source_type: SourceType;
+  download_events: string;
+  security_history: string;
+  earliest_reliable_at: string | null;
+  nexus_last_download_marker_requested: boolean | null;
+}
+
 // The backend materializes `summary` dynamically: it only emits a per-category
 // key (repositories/artifacts/users/groups/permissions) when the job has at
 // least one migration item of that type (migration_service.rs `generate_report`
@@ -176,6 +184,7 @@ export interface ReportSummary {
   groups?: ItemSummary;
   permissions?: ItemSummary;
   identity_phases?: MigrationIdentityPhases<MigrationIdentityOutcome>;
+  history_coverage?: MigrationHistoryCoverage;
   total_bytes_transferred: number;
 }
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -528,13 +528,18 @@ describe("BlastRadiusPage", () => {
 
     render(<BlastRadiusPage />);
 
+    // Older servers only supply per-user observations on the current page.
+    const history = screen.getByRole("region", { name: "Pre-cutover history" });
+    expect(within(history).getAllByText("Unknown")).toHaveLength(3);
+    expect(history.querySelector("time")).toBeNull();
+
     // Summary tiles
     expect(screen.getByText("Affected artifacts")).toBeInTheDocument();
     expect(screen.getByText("Affected repos")).toBeInTheDocument();
     // "Downloaders" is both a tile label and a section heading.
     expect(screen.getAllByText("Downloaders").length).toBe(2);
     expect(screen.getByText("Distinct IPs")).toBeInTheDocument();
-    expect(screen.getByText("Total downloads")).toBeInTheDocument();
+    expect(screen.getByText("Recorded downloads")).toBeInTheDocument();
     expect(screen.getByText("+ anonymous")).toBeInTheDocument();
     expect(
       screen.getByText(/anonymous downloads present/i)
@@ -587,6 +592,29 @@ describe("BlastRadiusPage", () => {
     expect(screen.getAllByTestId("data-table").length).toBeGreaterThan(0);
   });
 
+  it("shows the earliest retained record separately from reliable coverage", () => {
+    searchParamsState.value = "artifact=" + ARTIFACT_ID;
+    const first = "2024-01-03T00:00:00Z";
+    queryState({
+      data: {
+        ...REPORT,
+        history_coverage: {
+          first_recorded_download: first,
+          earliest_reliable_at: null,
+          download_events: "unknown",
+          security_history: "unknown",
+        },
+      },
+    });
+    render(<BlastRadiusPage />);
+
+    const history = screen.getByRole("region", { name: "Pre-cutover history" });
+    expect(history.querySelector("time")).toHaveAttribute("datetime", first);
+    expect(within(history).getAllByText("Unknown")).toHaveLength(3);
+    expect(history).toHaveTextContent(/anonymous Nexus last-download markers/);
+    expect(history).toHaveTextContent(/prior Xray decisions/);
+  });
+
   it("shows empty-table messages for a CVE with no recorded exposure", () => {
     searchParamsState.value = "cve=CVE-2021-44228";
     queryState({
@@ -597,6 +625,12 @@ describe("BlastRadiusPage", () => {
           anonymous_download_present: false,
           total_download_count: 0,
         },
+        history_coverage: {
+          first_recorded_download: null,
+          earliest_reliable_at: null,
+          download_events: "unknown",
+          security_history: "unknown",
+        },
         affected_repos: [],
         downloaders: [],
         total_downloaders: 0,
@@ -605,6 +639,10 @@ describe("BlastRadiusPage", () => {
 
     render(<BlastRadiusPage />);
 
+    const history = screen.getByRole("region", { name: "Pre-cutover history" });
+    expect(history).toHaveTextContent(/zero recorded downloads cannot rule out earlier exposure/i);
+    expect(history.querySelector("time")).toBeNull();
+    expect(screen.getByText("Recorded downloads").parentElement).toHaveTextContent("0");
     expect(
       screen.getByText(/no repositories hold an affected artifact/i)
     ).toBeInTheDocument();
@@ -624,7 +662,7 @@ describe("BlastRadiusPage", () => {
 
     // The section and its copy make the latent-vs-confirmed distinction clear.
     expect(
-      screen.getByRole("heading", { name: /accessible, not downloaded/i })
+      screen.getByRole("heading", { name: /access without a recorded download/i })
     ).toBeInTheDocument();
     expect(screen.getByText(/latent exposure/i)).toBeInTheDocument();
     expect(screen.getByText(/potential/i)).toBeInTheDocument();

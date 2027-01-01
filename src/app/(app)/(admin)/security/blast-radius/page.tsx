@@ -32,6 +32,7 @@ import {
 import { isValidUuid } from "@/lib/api/audit";
 import { visibilityFromAccessScope } from "@/lib/repo-visibility";
 
+import { HistoryCoverage } from "@/components/common/history-coverage";
 import { PageHeader } from "@/components/common/page-header";
 import { StatCard } from "@/components/common/stat-card";
 import { VisibilityBadge } from "@/components/common/visibility-badge";
@@ -602,6 +603,8 @@ function BlastRadiusContent() {
             )}
           </div>
 
+          <HistoryCoverage context="blast-radius" coverage={data.history_coverage} />
+
           {/* Summary tiles */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             <StatCard
@@ -642,9 +645,9 @@ function BlastRadiusContent() {
             />
             <StatCard
               icon={Download}
-              label="Total downloads"
+              label="Recorded downloads"
               value={data.summary.total_download_count}
-              color={data.summary.total_download_count > 0 ? "yellow" : "green"}
+              color={data.summary.total_download_count > 0 ? "yellow" : "blue"}
             />
           </div>
 
@@ -690,13 +693,13 @@ function BlastRadiusContent() {
               distinct from the confirmed downloaders above. */}
           <section
             className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-900/40 dark:bg-amber-950/20"
-            aria-label="Accessible but not downloaded"
+            aria-label="Access without a recorded download"
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <ShieldAlert className="size-5 text-amber-600 dark:text-amber-400" />
                 <h2 className="text-lg font-semibold tracking-tight">
-                  Accessible, not downloaded
+                  Access without a recorded download
                 </h2>
                 <Badge
                   variant="outline"
@@ -706,10 +709,8 @@ function BlastRadiusContent() {
                 </Badge>
               </div>
               <p className="max-w-3xl text-sm text-muted-foreground">
-                Users who <strong>could</strong> read an affected artifact but
-                have <strong>not</strong> downloaded it. This is{" "}
-                <strong>potential</strong> reach, not confirmed exposure — the
-                downloaders above are who actually pulled the artifact.
+                These users have potential access to an affected artifact.
+                The retained records show no download attributed to their accounts.
               </p>
             </div>
 

@@ -1619,10 +1619,43 @@ describe("MigrationPage — feature parity (#520)", () => {
     await switchToJobsTab();
     await act(async () => fireEvent.click(screen.getByText("job-term...")));
     expect(screen.getByText("Reconciliation Report")).toBeInTheDocument();
+    // Legacy reports have no coverage block. Never infer it from the job dates.
+    const history = within(screen.getByRole("region", { name: "Pre-cutover history" }));
+    expect(history.getAllByText("Unknown")).toHaveLength(3);
+    expect(history.getByText(/did not record historical coverage/)).toBeInTheDocument();
     // Artifacts migrated/total from the report summary.
     expect(screen.getByText("9/10")).toBeInTheDocument();
     expect(screen.getByText("2/2")).toBeInTheDocument();
     expect(screen.getByText("Re-run failed artifacts")).toBeInTheDocument();
+  });
+
+  it.each([
+    { source: "artifactory" as const, marker: null },
+    { source: "nexus" as const, marker: true },
+    { source: "nexus" as const, marker: false },
+  ])("separates unimported $source history from the marker option ($marker)", async ({ source, marker }) => {
+    const job = makeJob({ id: "job-history", status: "completed", job_type: "full" });
+    const report = makeReport({ job_id: job.id });
+    report.summary.history_coverage = {
+      source_type: source,
+      download_events: "not_imported",
+      security_history: "not_imported",
+      earliest_reliable_at: null,
+      nexus_last_download_marker_requested: marker,
+    };
+    configureQueries({
+      connections: { data: [makeConnection()] },
+      migrations: { data: { items: [job], pagination: {} } },
+      report: { data: report },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-hist...")));
+    const history = within(screen.getByRole("region", { name: "Pre-cutover history" }));
+    expect(history.getAllByText("Not imported")).toHaveLength(2);
+    expect(history.getByText("Unknown")).toBeInTheDocument();
+    expect(history.getByText(source === "artifactory" ? "Xray findings and exceptions" : "Security history")).toBeInTheDocument();
+    expect(Boolean(history.queryByText(/requested Nexus last-download markers/))).toBe(marker === true);
   });
 
   it("distinguishes verified empty identity assessment from unsuccessful and disabled imports", async () => {
