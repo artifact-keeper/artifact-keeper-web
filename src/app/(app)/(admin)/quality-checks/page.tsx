@@ -59,8 +59,10 @@ export default function QualityChecksPage() {
     enabled: !!selected,
   });
 
-  const invalidateIssues = () =>
+  const invalidateIssues = () => {
     queryClient.invalidateQueries({ queryKey: ["quality-check-issues", selected?.id] });
+    queryClient.invalidateQueries({ queryKey: CHECKS_KEY });
+  };
 
   const triggerMutation = useMutation({
     mutationFn: () => qualityChecksApi.trigger({}),
@@ -151,7 +153,9 @@ export default function QualityChecksPage() {
 
       {!isLoading && !isError && rows.length > 0 && (
         <ul className="divide-y rounded-md border">
-          {rows.map((c) => (
+          {rows.map((c) => {
+            const openIssues = c.issues_count - c.suppressed_count;
+            return (
             <li key={c.id} className="flex items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -161,7 +165,10 @@ export default function QualityChecksPage() {
                   {c.score != null && <span className="text-xs text-muted-foreground">score {c.score}</span>}
                 </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{c.issues_count} issue{c.issues_count === 1 ? "" : "s"}</span>
+                  <span>
+                    {openIssues} issue{openIssues === 1 ? "" : "s"}
+                    {c.suppressed_count > 0 && `, ${c.suppressed_count} suppressed`}
+                  </span>
                   {c.critical_count > 0 && <Badge variant="destructive">{c.critical_count} critical</Badge>}
                   {c.high_count > 0 && <Badge variant="destructive">{c.high_count} high</Badge>}
                   {c.medium_count > 0 && <Badge variant="secondary">{c.medium_count} medium</Badge>}
@@ -172,7 +179,8 @@ export default function QualityChecksPage() {
                 View issues
               </Button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 

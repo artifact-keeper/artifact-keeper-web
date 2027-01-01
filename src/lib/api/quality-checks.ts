@@ -24,6 +24,8 @@ export interface QualityCheck {
   medium_count: number;
   low_count: number;
   info_count: number;
+  /** How many of `issues_count` are suppressed; 0 on backends before 1.13.9. */
+  suppressed_count: number;
   error_message: string | null;
   completed_at: string | null;
   created_at: string;
@@ -73,6 +75,8 @@ function adaptCheck(sdk: CheckResponse): QualityCheck {
     medium_count: sdk.medium_count,
     low_count: sdk.low_count,
     info_count: sdk.info_count,
+    // Not in the SDK yet (artifact-keeper#7708).
+    suppressed_count: (sdk as { suppressed_count?: number }).suppressed_count ?? 0,
     error_message: sdk.error_message ?? null,
     completed_at: sdk.completed_at ?? null,
     created_at: sdk.created_at,

@@ -79,7 +79,7 @@ vi.mock("@/providers/auth-provider", () => ({
 
 import QualityChecksPage from "./page";
 
-const CHECK = { id: "c1", artifact_id: "a1", repository_id: "r1", check_type: "metadata", passed: false, score: 70, issues_count: 2, critical_count: 1, high_count: 1, medium_count: 0, low_count: 0, info_count: 0, error_message: null, completed_at: "x", created_at: "y" };
+const CHECK = { id: "c1", artifact_id: "a1", repository_id: "r1", check_type: "metadata", passed: false, score: 70, issues_count: 2, critical_count: 1, high_count: 1, medium_count: 0, low_count: 0, info_count: 0, suppressed_count: 0, error_message: null, completed_at: "x", created_at: "y" };
 const ISSUE = { id: "i1", check_result_id: "c1", category: "naming", severity: "high", title: "Bad name", description: "needs fix", location: "setup.py", is_suppressed: false, suppressed_reason: null, created_at: "y" };
 const SUPPRESSED = { ...ISSUE, id: "i2", title: "Old dep", is_suppressed: true };
 
@@ -130,6 +130,19 @@ describe("QualityChecksPage", () => {
     expect(screen.getByText("failed")).toBeInTheDocument();
     expect(screen.getByText("1 critical")).toBeInTheDocument();
     expect(screen.getByText(/2 issues/)).toBeInTheDocument();
+  });
+
+  it("counts the open issues and names the suppressed ones (artifact-keeper#7708)", () => {
+    checksResponse = { data: [{ ...CHECK, issues_count: 4, suppressed_count: 1 }], isLoading: false };
+    render(<QualityChecksPage />);
+    expect(screen.getByText("3 issues, 1 suppressed")).toBeInTheDocument();
+  });
+
+  it("keeps the issues reachable when all of them are suppressed (artifact-keeper#7708)", () => {
+    checksResponse = { data: [{ ...CHECK, issues_count: 1, suppressed_count: 1 }], isLoading: false };
+    render(<QualityChecksPage />);
+    expect(screen.getByText("0 issues, 1 suppressed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /View issues for metadata/i })).toBeEnabled();
   });
 
   it("triggers checks", async () => {
@@ -184,7 +197,10 @@ describe("QualityChecksPage", () => {
     trigger.onSuccess?.({ queued: 3, message: "Queued 3" });
     suppress.mutationFn({ id: "i1", reason: "r" });
     expect(api.suppressIssue).toHaveBeenCalledWith("i1", "r");
+    mockInvalidate.mockClear();
     suppress.onSuccess?.();
+    // the row's count changes too (artifact-keeper#7708)
+    expect(mockInvalidate).toHaveBeenCalledTimes(2);
     unsuppress.mutationFn("i1");
     expect(api.unsuppressIssue).toHaveBeenCalledWith("i1");
     unsuppress.onSuccess?.();
