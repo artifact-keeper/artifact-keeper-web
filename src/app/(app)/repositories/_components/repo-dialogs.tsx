@@ -405,6 +405,24 @@ export function RepoDialogs({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createOpen]);
 
+  // Reset the edit form whenever the dialog is closed. Cancel and a successful
+  // save close it from the parent, without Radix's onOpenChange, so a reset
+  // there would leave the edits and credentials of this repository for the next.
+  useEffect(() => {
+    if (!editOpen) {
+      // Deliberate: same as above, a programmatic close gives no event.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEditFormOverrides({});
+      setEditQuotaOverrides({});
+      setEditAuthMode("view");
+      setEditAuthType("none");
+      setEditAuthUsername("");
+      setEditAuthPassword("");
+      setEditAuthAws(EMPTY_AWS_UPSTREAM_AUTH);
+      setRemoveAuthConfirm(false);
+    }
+  }, [editOpen]);
+
   // Build member_repos array from selected keys
   const buildMemberRepos = (): VirtualRepoMemberInput[] => {
     return selectedMembers.map((key, idx) => ({
@@ -902,18 +920,7 @@ export function RepoDialogs({
       </Dialog>
 
       {/* -- Edit Repository Dialog -- */}
-      <Dialog open={editOpen} onOpenChange={(open) => {
-        if (!open) {
-          setEditFormOverrides({});
-          setEditQuotaOverrides({});
-          setEditAuthMode("view");
-          setEditAuthType("none");
-          setEditAuthUsername("");
-          setEditAuthPassword("");
-          setRemoveAuthConfirm(false);
-        }
-        onEditOpenChange(open);
-      }}>
+      <Dialog open={editOpen} onOpenChange={onEditOpenChange}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Edit Repository: {editRepo?.key}</DialogTitle>

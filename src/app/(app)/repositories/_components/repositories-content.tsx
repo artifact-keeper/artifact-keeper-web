@@ -174,6 +174,7 @@ export function RepositoriesContent() {
       invalidateAllRepoQueries();
       setEditOpen(false);
       setDialogRepo(null);
+      setUpstreamAuthStatus({ state: "idle" });
       // If the key was renamed, update the selected key and URL
       if (updatedRepo.key !== originalKey && selectedKey === originalKey) {
         setSelectedKey(updatedRepo.key);

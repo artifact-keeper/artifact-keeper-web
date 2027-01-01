@@ -218,6 +218,7 @@ vi.mock("./repo-detail-panel", () => ({
 vi.mock("./repo-dialogs", () => ({
   RepoDialogs: (props: any) => (
     <div data-testid="repo-dialogs">
+      <span data-testid="dialog-auth-status">{props.upstreamAuthStatus?.state}</span>
       <button
         data-testid="dialog-create-submit"
         onClick={() => props.onCreateSubmit?.({ key: "new-repo", format: "maven", repo_type: "local", name: "New" })}
@@ -476,6 +477,14 @@ describe("RepositoriesContent", () => {
     const updateConfig = useMutationConfigs[1];
     updateConfig.onSuccess?.({ key: "test" }, { key: "test", data: {} });
     expect(mockToastSuccess).toHaveBeenCalledWith("Repository updated");
+  });
+
+  it("clears the upstream-auth outcome when a save closes the edit dialog (#1351)", () => {
+    render(<RepositoriesContent />);
+    act(() => useMutationConfigs[3].onSuccess!());
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("success");
+    act(() => useMutationConfigs[1].onSuccess!({ key: "npm-local" }, { key: "npm-local" }));
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("idle");
   });
 
   it("update mutation onError shows error toast", () => {
