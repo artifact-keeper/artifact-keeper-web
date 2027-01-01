@@ -418,16 +418,19 @@ export default function ProfilePage() {
                     >
                       <p className="text-sm font-medium">Confirm disable 2FA</p>
                       {totpError && <p className="text-sm text-destructive">{totpError}</p>}
-                      <div className="space-y-2">
-                        <Label>Password</Label>
-                        <Input
-                          type="password"
-                          value={totpDisablePassword}
-                          onChange={(e) => setTotpDisablePassword(e.target.value)}
-                          placeholder="Your password"
-                          required
-                        />
-                      </div>
+                      {/* Only local accounts have a password to confirm. */}
+                      {!isExternalAccount && (
+                        <div className="space-y-2">
+                          <Label>Password</Label>
+                          <Input
+                            type="password"
+                            value={totpDisablePassword}
+                            onChange={(e) => setTotpDisablePassword(e.target.value)}
+                            placeholder="Your password"
+                            required
+                          />
+                        </div>
+                      )}
                       <div className="space-y-2">
                         <Label>TOTP Code</Label>
                         <Input

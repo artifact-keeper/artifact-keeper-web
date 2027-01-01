@@ -104,3 +104,9 @@ export const BUILD_DELETE_MIN = "1.13.0";
  * `end_session_url` in the logout response. Earlier backends ignore both.
  */
 export const OIDC_RP_LOGOUT_MIN = "1.13.0";
+
+/**
+ * Backend release with the administrator reset of another user's 2FA
+ * (`POST /api/v1/users/{id}/totp/reset`, artifact-keeper#7669).
+ */
+export const TOTP_RESET_MIN = "1.13.9";

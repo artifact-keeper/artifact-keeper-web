@@ -23,6 +23,7 @@ const {
   mockProfileUpdate,
   mockTotpSetup,
   mockTotpEnable,
+  mockTotpDisable,
   authProvider,
   authUser,
 } = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ const {
   mockProfileUpdate: vi.fn(),
   mockTotpSetup: vi.fn(),
   mockTotpEnable: vi.fn(),
+  mockTotpDisable: vi.fn(),
   authProvider: { current: "local" as string | undefined },
   authUser: {
     id: "u1",
@@ -70,7 +72,7 @@ vi.mock("@/lib/api/profile", () => ({
 }));
 
 vi.mock("@/lib/api/totp", () => ({
-  totpApi: { setup: mockTotpSetup, enable: mockTotpEnable, disable: vi.fn() },
+  totpApi: { setup: mockTotpSetup, enable: mockTotpEnable, disable: mockTotpDisable },
 }));
 
 vi.mock("react-qr-code", () => ({
@@ -415,6 +417,30 @@ describe("ProfilePage", () => {
     render(<ProfilePage />);
     expect(screen.getByLabelText("Display Name")).toBeEnabled();
     expect(screen.getByText("Save Changes")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["oidc", false],
+    ["local", true],
+  ])("disabling 2FA on a %s account asks for a password: %s (artifact-keeper#7669)", async (provider, asks) => {
+    authProvider.current = provider;
+    authUser.totp_enabled = true;
+    mockTotpDisable.mockResolvedValue(undefined);
+
+    render(<ProfilePage />);
+    fireEvent.click(screen.getByText("Disable 2FA"));
+    const password = screen.queryByPlaceholderText("Your password");
+    expect(!!password).toBe(asks);
+    if (password) fireEvent.change(password, { target: { value: "secret" } });
+    fireEvent.change(screen.getByPlaceholderText("6-digit code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByText("Confirm Disable"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith("Two-factor authentication disabled");
+    });
+    expect(mockTotpDisable).toHaveBeenCalledWith(asks ? "secret" : "", "123456");
   });
 
   it("keeps the backup codes on screen after 2FA is enabled, until they are acknowledged (#1358)", async () => {
