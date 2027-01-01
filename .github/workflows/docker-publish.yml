@@ -48,10 +48,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # amd64 builds on rocky's image-build pool (DinD sidecar per pod),
-          # not ak-ci-runners, so web images stop taking a Rust CI runner.
+          # GitHub-hosted, like the backend images. A self-hosted pool whose
+          # runner version GitHub no longer accepts never takes the job, and the
+          # 1.13.0 images stayed queued for that reason.
           - platform: linux/amd64
-            runner: ak-docker-runners
+            runner: ubuntu-24.04
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
 
