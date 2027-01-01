@@ -22,6 +22,7 @@ const GATE_LABELS: Record<string, string> = {
   "max-artifact-age": "Artifact age",
   "min-staging-time": "Minimum time in staging",
   "policy-predicate": "Scan policy predicate",
+  "artifact-rejected": "Rejected by a reviewer",
 };
 
 export function gateLabel(rule: string): string {

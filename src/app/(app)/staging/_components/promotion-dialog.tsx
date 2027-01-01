@@ -107,6 +107,11 @@ export function PromotionDialog({
     (v) => v.violation.severity === "critical" || v.violation.severity === "high"
   );
 
+  // A reviewer's rejection is not a policy violation to skip past: the
+  // artifact is refused until corrected content is uploaded.
+  const rejectedCount = selectedArtifacts.filter((a) => a.policy_status === "rejected").length;
+  const canSkipPolicy = isAdmin && hasBlockingViolations && rejectedCount === 0;
+
   // The last promotion's per-artifact outcome, kept on screen when it has
   // something to read (a refusal, or per-rule gate decisions) instead of
   // being reduced to a toast.
@@ -155,7 +160,7 @@ export function PromotionDialog({
     promoteMutation.mutate({
       target_repository: target,
       artifact_ids: selectedArtifacts.map((a) => a.id),
-      skip_policy_check: skipPolicyCheck,
+      skip_policy_check: canSkipPolicy && skipPolicyCheck,
       notes: notes || undefined,
     });
   };
@@ -245,10 +250,19 @@ export function PromotionDialog({
                 passing: <CheckCircle className="size-3.5 text-green-500" />,
                 failing: <XCircle className="size-3.5 text-red-500" />,
                 warning: <AlertTriangle className="size-3.5 text-yellow-500" />,
+                rejected: <XCircle className="size-3.5 text-red-500" aria-label="rejected" />,
               };
               return artifact.policy_status ? icons[artifact.policy_status] : null;
             }}
           />
+
+          {rejectedCount > 0 && (
+            <p className="text-sm text-destructive">
+              {rejectedCount} of {selectedArtifacts.length} selected{" "}
+              {rejectedCount === 1 ? "was" : "were"} rejected and will be refused
+              until corrected content is uploaded.
+            </p>
+          )}
 
           {/* Policy Violations Warning */}
           {allViolations.length > 0 && (
@@ -294,7 +308,7 @@ export function PromotionDialog({
           </div>
 
           {/* Skip Policy Check (Admin only) */}
-          {isAdmin && hasBlockingViolations && (
+          {canSkipPolicy && (
             <div className="flex items-center gap-3 p-3 rounded-md bg-orange-50/50 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900">
               <Checkbox
                 id="skip-policy"

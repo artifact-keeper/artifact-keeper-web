@@ -41,8 +41,9 @@ vi.mock("@/lib/api/repositories", () => ({
   },
 }));
 
+const mockIsAdmin = { current: false };
 vi.mock("@/providers/auth-provider", () => ({
-  useAuth: () => ({ user: { is_admin: false } }),
+  useAuth: () => ({ user: { is_admin: mockIsAdmin.current } }),
 }));
 
 vi.mock("@/lib/error-utils", async () => {
@@ -70,7 +71,9 @@ const releaseRepo = {
   updated_at: "2025-01-01",
 };
 
-function renderDialog() {
+function renderDialog(
+  selectedArtifacts = [{ id: "a1", name: "art-1.0.0" } as StagingArtifact],
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -81,7 +84,7 @@ function renderDialog() {
         onOpenChange={() => {}}
         sourceRepoKey="stg"
         sourceRepoFormat="maven"
-        selectedArtifacts={[{ id: "a1", name: "art-1.0.0" } as StagingArtifact]}
+        selectedArtifacts={selectedArtifacts}
       />
     </QueryClientProvider>
   );
@@ -133,6 +136,40 @@ describe("PromotionDialog release-target linking (#658)", () => {
         expect.objectContaining({ target_repository: "maven-release" })
       )
     );
+  });
+});
+
+describe("PromotionDialog with a rejected artifact (artifact-keeper#7654)", () => {
+  const violating = {
+    id: "a1",
+    name: "art-1.0.0",
+    policy_status: "failing",
+    policy_result: {
+      passed: false,
+      action: "block",
+      violations: [{ rule: "cve", severity: "critical", message: "CVE-2026-0001" }],
+    },
+  } as unknown as StagingArtifact;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAdmin.current = true;
+    mockGetReleaseTarget.mockResolvedValue(LINKED);
+  });
+  afterEach(() => {
+    mockIsAdmin.current = false;
+  });
+
+  it("says that it will be refused and does not offer to skip the policy", async () => {
+    renderDialog([{ ...violating, policy_status: "rejected" }]);
+    expect(await screen.findByText(/1 of 1 selected was rejected/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Skip policy check/)).not.toBeInTheDocument();
+  });
+
+  it("still offers the override for policy violations alone", async () => {
+    renderDialog([violating]);
+    expect(await screen.findByLabelText(/Skip policy check/)).toBeInTheDocument();
+    expect(screen.queryByText(/rejected/)).not.toBeInTheDocument();
   });
 });
 

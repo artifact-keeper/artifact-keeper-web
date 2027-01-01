@@ -385,6 +385,33 @@ export const promotionApi = {
   },
 
   /**
+   * The content that stands rejected in a staging repository, as
+   * `<artifact id>:<sha256>`. A rejection applies to the bytes it was made on
+   * and lapses when others are uploaded over them, so it counts only with
+   * their checksum. Backends before 1.13.9 record none, and do not refuse the
+   * promotion either (artifact-keeper#7654).
+   */
+  listRejectedContent: async (repoKey: string): Promise<Set<string>> => {
+    const rejected = new Set<string>();
+    let totalPages = 1;
+    for (let page = 1; page <= totalPages; page++) {
+      const history = await promotionApi.getPromotionHistory(repoKey, {
+        page,
+        per_page: 100,
+        status: 'rejected',
+      });
+      for (const entry of history.items) {
+        const { rejected_checksum_sha256: checksum } = (entry.policy_result ?? {}) as {
+          rejected_checksum_sha256?: string;
+        };
+        if (checksum) rejected.add(`${entry.artifact_id}:${checksum}`);
+      }
+      totalPages = history.pagination.total_pages;
+    }
+    return rejected;
+  },
+
+  /**
    * Reject a staging artifact (raw fetch — endpoint not in SDK).
    */
   rejectArtifact: async (
