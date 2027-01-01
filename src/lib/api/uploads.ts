@@ -105,7 +105,8 @@ export async function uploadChunk(
   start: number,
   end: number,
   total: number,
-  data: Blob
+  data: Blob,
+  signal?: AbortSignal
 ): Promise<ChunkResult> {
   const baseUrl = getActiveInstanceBaseUrl();
   const response = await fetch(`${baseUrl}/api/v1/uploads/${sessionId}`, {
@@ -117,6 +118,7 @@ export async function uploadChunk(
       [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
     },
     body: data,
+    signal,
   });
   if (!response.ok) {
     if (response.status === 410) {
