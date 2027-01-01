@@ -76,6 +76,7 @@ import { supportsVersioning } from "@/lib/api/versions";
 import { supportsPackageAnalysis } from "@/lib/package-analysis-formats";
 import { supportsScanOnProxy } from "@/lib/scan-on-proxy-formats";
 import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
+import { toastScanTriggered } from "@/lib/scan-utils";
 import {
   SCAN_GATE_SCOPE,
   SCAN_GATE_VIRTUAL_NOTE,
@@ -624,9 +625,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const scanArtifactMutation = useMutation({
     mutationFn: (artifactId: string) =>
       securityApi.triggerScan({ artifact_id: artifactId }),
-    onSuccess: (res) => {
-      toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
-    },
+    onSuccess: toastScanTriggered,
     onError: mutationErrorToast("Failed to trigger scan"),
   });
 
@@ -729,9 +728,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const scanRepoMutation = useMutation({
     mutationFn: () =>
       securityApi.triggerScan({ repository_id: repository?.id }),
-    onSuccess: (res) => {
-      toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
-    },
+    onSuccess: toastScanTriggered,
     onError: mutationErrorToast("Failed to trigger scan"),
   });
 

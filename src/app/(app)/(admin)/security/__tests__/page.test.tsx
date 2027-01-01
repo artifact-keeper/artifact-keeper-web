@@ -62,6 +62,11 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
+const mockToastInfo = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: mockToastInfo },
+}));
+
 vi.mock("@/lib/sdk-client", () => ({}));
 
 vi.mock("@artifact-keeper/sdk", () => ({
@@ -1187,8 +1192,10 @@ describe("SecurityDashboardPage", () => {
 
       // Call the captured onSuccess to cover lines 227-231
       if (capturedOnSuccess) {
-        capturedOnSuccess();
+        capturedOnSuccess({ artifacts_queued: 0, message: "A scan is already running" });
         expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["security"] });
+        // artifact-keeper#7663
+        expect(mockToastInfo).toHaveBeenCalledWith("A scan is already running");
       }
     });
   });

@@ -1,6 +1,20 @@
 /**
  * Shared scan status utilities used by both the scan list and scan detail pages.
  */
+import { toast } from "sonner";
+import type { TriggerScanResponse } from "@/types/security";
+
+/**
+ * Report a scan request. With nothing queued, for example because a scan of
+ * the artifact is already running, the server's message says why.
+ */
+export function toastScanTriggered(res: TriggerScanResponse): void {
+  if (res.artifacts_queued === 0) {
+    toast.info(res.message);
+    return;
+  }
+  toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
+}
 
 /**
  * Whether a scan status means findings data should not be trusted.
