@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.13.0] - 2026-12-08
+## [1.13.0] - 2027-01-01
 
-The web UI for backend 1.13.0. Highlights: builds you can delete, with retention settings, the full build detail and a page size; a folder tree for RPM, Debian, Alpine, Helm and Conda; permissions you can filter, with every user pickable; lifecycle policies you can edit; vulnerability database age on the Security pages; PDF previews that work with 1.13.0's download sandbox; token forms that match 1.13.0's scope rules and one personal token list; and sign-out that ends the identity provider session.
+The web UI for backend 1.13.x. Highlights: builds you can delete, with retention settings, the full build detail and a page size; a folder tree for RPM, Debian, Alpine, Helm and Conda; permissions you can filter, with every user pickable; lifecycle policies you can edit; vulnerability database age on the Security pages; PDF previews that work with 1.13.0's download sandbox; token forms that match 1.13.0's scope rules and one personal token list; and sign-out that ends the identity provider session.
 
 ### Sponsors
 
@@ -19,17 +19,19 @@ Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
 
 - **Advailo, SIA** ([@advailo](https://github.com/advailo))
 - **Ash A.** ([@dragonpaw](https://github.com/dragonpaw))
-- **Mike** ([@huylv95](https://github.com/huylv95))
 - **Gabriel Rodriguez** ([@injectedfusion](https://github.com/injectedfusion))
-- **Narek Engibaryan** ([@narek01](https://github.com/narek01))
+- **Mike** ([@huylv95](https://github.com/huylv95))
 - and one sponsor who chose to stay private
 
 [Become a sponsor](https://github.com/sponsors/artifact-keeper) to support the project and get your name listed here.
 
 ### Thank You
 
-- **[@nicola-preda](https://github.com/nicola-preda)** for the Builds work: selecting and deleting builds (#1164), build retention on Settings (#1165), the full build detail (#1163), links from a build artifact to its repository (#1166) and the page size (#1167, from #1172); the folder tree for more package formats (#439); and the package exception queue (#1134).
+- **[@nicola-preda](https://github.com/nicola-preda)** for the Builds work: selecting and deleting builds (#1164), build retention on Settings (#1165), the full build detail (#1163), links from a build artifact to its repository (#1166) and the page size (#1167, from #1172); the folder tree for more package formats (#439); the package exception queue (#1134, #1243); the uploader in the artifact dialog (#472); the Unrated label (#1177); and lifecycle policies that keep their other exclude keys (#1325).
 - **[@coddan](https://github.com/coddan)** for filtering the Permissions page by principal, target and action (#1096) and the search-driven user picker (#892).
+- **[@lalten](https://github.com/lalten)** for a package Files divider that can widen the file tree (#1268).
+- **[@Schleuse](https://github.com/Schleuse)** for a test suite that passes on machines with another language.
+- **[@matthiasmast](https://github.com/matthiasmast)** for testing the web UI thoroughly and reporting what does not work.
 - **[@BatmaniskoEZ](https://github.com/BatmaniskoEZ)** for editing an existing lifecycle policy (#1078).
 - **[@eelisa-unabiz](https://github.com/eelisa-unabiz)** for asking for a filterable permissions list (#1096).
 - **[@danatri](https://github.com/danatri)** for asking for a folder tree in more repository formats (#439).
@@ -37,9 +39,19 @@ Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
 
 ### Compatibility
 
-- **Web 1.13.0 is for backend 1.13.0, and still runs against backend 1.12.x** - Screens that need backend 1.13.0 hide themselves on 1.12.x: build delete, build retention, the vulnerability database card and warning, and the OIDC sign-out settings. Everything that works with web 1.12.x keeps working.
+- **Web 1.13.0 is for backend 1.13.x, and still runs against backend 1.12.x** - Screens that need backend 1.13.0 hide themselves on 1.12.x: build delete, build retention, the vulnerability database card and warning, and the OIDC sign-out settings. Everything that works with web 1.12.x keeps working.
 - **Web 1.12.x against backend 1.13.0** - Upgrade the web too. Web 1.12.x shows PDF previews blank because of 1.13.0's download sandbox, and its token forms allow a token without Read, which on 1.13.0 can read only public repositories. Web 1.12.2 fixes both.
 - **Ships hidden until backend 1.14.0** - The package exception queue (#1134) needs backend 1.14.0 (artifact-keeper#5782, #5783) and stays out of the sidebar until the backend reports that version. Build artifact links (#1166) need artifact-keeper#6130, also planned for 1.14.0; until then every build artifact is shown as text.
+
+### Known issues
+
+These are also in web 1.12.2. Fixes are planned for 1.13.1.
+
+- **Editing a permission rule removes its IP and namespace limits** (#1355) - The edit form does not load these limits, so saving widens the access of the rule. Change such rules through the API, and check the ones you edited in the web UI.
+- **The Security tab can show "No vulnerabilities detected" for a scan that is running or failed** (#1352) - Check the status of the scan in its list.
+- **Repository settings typed for one repository can be saved to another** (#1351, #1363) - Reload the page before you edit a second repository.
+- **Changing a license policy or the administrator group of an identity provider can report success while the old value stays** (#1354, #1359) - Open the entry again after saving to check it.
+- **Resuming an upload compares only the file size** (#1414) - Do not resume an upload with a changed file of the same size.
 
 ### Added
 
@@ -86,7 +98,7 @@ Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
 - **Signing out of an OIDC session no longer signs you straight back in** (#1272) - Sign-out cleared the session here but left the identity provider's session open and reset the silent-SSO guard, so with silent SSO on the next page load signed the user back in without asking. When backend 1.13.0 answers the logout with an `end_session_url` (the provider enables RP-initiated logout), the app now clears its local state and then sends the browser there to end the IdP session; the URL is followed only when it is absolute https (http only for localhost) without credentials. An explicit sign-out now also sets the silent-SSO guard for the rest of the browser session instead of clearing it, so no invisible re-login happens whether or not the IdP session was ended; "Sign in with ..." still works and any sign-in clears the guard. Trade-offs: a failed logout request or backend 1.12.x (empty body) signs out locally only, as before; a provider whose end-session endpoint is plain http on a non-local host is not followed; a new tab or browser session still probes silently once.
 - **Dependency Audit passes again: cross-spawn, undici and vite updated** (#1270) - cross-spawn is pinned to ^7.1.2 through `overrides` (GHSA-ghv9-86vm-4v8m reached the production tree through the SDK's code generator). undici and vite, dev-only, move to their patched releases. No runtime code changes.
 
-## [1.12.2] - 2026-12-08
+## [1.12.2] - 2026-12-11
 
 A patch on 1.12.1 for running against backend 1.13.0: PDF previews that work with its download sandbox, token forms that follow its scope rules, scan settings and proxy scan coverage that match what the backend enforces, and Unrated health. Also binds OCI release and reject to the reviewed image and shows the full build detail.
 
