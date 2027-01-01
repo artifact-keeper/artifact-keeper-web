@@ -422,7 +422,7 @@ function PackageDetailView({
               className="border rounded-lg overflow-hidden"
               style={{ height: "calc(100vh - 20rem)" }}
             >
-              <ResizablePanel defaultSize={35} minSize={20} maxSize={50}>
+              <ResizablePanel defaultSize="35%" minSize="20%" maxSize="50%">
                 <ScrollArea className="h-full">
                   <PackageFileTree
                     repositoryKey={repositoryKey}
@@ -434,7 +434,7 @@ function PackageDetailView({
                 </ScrollArea>
               </ResizablePanel>
               <ResizableHandle withHandle />
-              <ResizablePanel defaultSize={65} minSize={40}>
+              <ResizablePanel defaultSize="65%" minSize="40%">
                 <FileViewer
                   repositoryKey={repositoryKey}
                   filePath={repositoryRelativeTreePath(repositoryKey, selectedFile.path)}
