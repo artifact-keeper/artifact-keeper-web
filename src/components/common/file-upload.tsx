@@ -147,6 +147,8 @@ export function FileUpload({
     },
   });
 
+  const { reset: resetChunked } = chunked;
+
   const isActive =
     uploading ||
     chunked.status === "uploading" ||
@@ -160,6 +162,7 @@ export function FileUpload({
       setShowResumePrompt(false);
       setError(null);
       setErrorHelpUrl(null);
+      resetChunked();
 
       // Reject files over the server-advertised limit before selecting them,
       // so the user gets immediate feedback instead of a failed upload (#271).
@@ -180,7 +183,7 @@ export function FileUpload({
         }
       }
     },
-    [repositoryKey, chunkedThreshold, chunked, maxUploadSizeBytes, customPath]
+    [repositoryKey, chunkedThreshold, chunked, resetChunked, maxUploadSizeBytes, customPath]
   );
 
   const handleDrop = useCallback(
@@ -222,8 +225,9 @@ export function FileUpload({
     setShowResumePrompt(false);
     setError(null);
     setErrorHelpUrl(null);
+    resetChunked();
     if (inputRef.current) inputRef.current.value = "";
-  }, []);
+  }, [resetChunked]);
 
   const handleUpload = useCallback(async () => {
     if (!file) return;
@@ -301,6 +305,7 @@ export function FileUpload({
               const path = e.target.value;
               setCustomPath(path);
               setError(null);
+              resetChunked();
               if (file && isChunkedMode) {
                 setShowResumePrompt(chunked.hasPendingSession(file, path || undefined));
               }
@@ -394,8 +399,8 @@ export function FileUpload({
         <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
           <RotateCcw className="size-4 text-amber-500 shrink-0" />
           <span className="text-muted-foreground">
-            A previous upload session was found for this file. Uploading will
-            resume from where it left off.
+            A previous upload session was found for this path. Uploading the
+            same file will resume from where it left off.
           </span>
         </div>
       )}

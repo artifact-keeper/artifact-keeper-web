@@ -851,6 +851,24 @@ describe("SSO OIDC allow_legacy_rsa_keys toggle", () => {
   });
 });
 
+describe("SSO OIDC clearing the admin group (#1359)", () => {
+  it("sends null, which removes the key under the backend's merge-patch", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: /Edit OIDC provider Corporate IdP/i }),
+    );
+    await user.clear(await screen.findByDisplayValue("artifact-keeper-admins"));
+    await user.click(screen.getByRole("button", { name: /Save Changes/i }));
+    await waitFor(() => {
+      expect(mockSsoApi.updateOidc).toHaveBeenCalledTimes(1);
+    });
+    const [, payload] = mockSsoApi.updateOidc.mock.calls[0];
+    expect(payload.attribute_mapping.admin_group).toBeNull();
+    expect(payload.attribute_mapping.custom_claim).toBe("department_code");
+  });
+});
+
 describe("SSO OIDC identity provider sign-out settings (#1272)", () => {
   const LOGOUT_SWITCH = /Sign out of the identity provider/i;
   const REDIRECT_URI = /Post-logout redirect URI/i;
@@ -967,5 +985,6 @@ describe("SSO OIDC identity provider sign-out settings (#1272)", () => {
     ];
     expect(payload.attribute_mapping?.rp_initiated_logout).toBe(true);
     expect(payload.attribute_mapping).not.toHaveProperty("post_logout_redirect_uri");
+    expect(payload.attribute_mapping).not.toHaveProperty("admin_group");
   });
 });

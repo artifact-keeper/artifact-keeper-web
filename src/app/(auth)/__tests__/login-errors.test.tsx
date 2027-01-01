@@ -450,6 +450,34 @@ describe("LoginPage sign-in errors", () => {
     });
   });
 
+  it("accepts a backup code in place of the 6-digit code (#1356)", async () => {
+    authState.totpRequired = true;
+    mockVerifyTotp.mockResolvedValueOnce(undefined);
+
+    render(<LoginPage />);
+
+    const totpInput = screen.getByPlaceholderText("000000");
+    const verifyButton = screen.getByText("Verify");
+
+    await act(async () => {
+      fireEvent.change(totpInput, { target: { value: "ab1d-ef" } });
+    });
+    expect(verifyButton).toBeDisabled();
+
+    await act(async () => {
+      fireEvent.change(totpInput, { target: { value: " ab1d-ef2h " } });
+    });
+    expect(totpInput).toHaveValue("AB1D-EF2H");
+    await act(async () => {
+      fireEvent.click(verifyButton);
+    });
+
+    await waitFor(() => {
+      expect(mockVerifyTotp).toHaveBeenCalledWith("AB1D-EF2H");
+      expect(mockPush).toHaveBeenCalledWith("/");
+    });
+  });
+
   it("shows error when TOTP verification fails", async () => {
     authState.totpRequired = true;
     mockVerifyTotp.mockRejectedValueOnce(new Error("Invalid code"));

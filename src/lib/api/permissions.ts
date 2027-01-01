@@ -22,6 +22,9 @@ export type PermissionAction = 'read' | 'write' | 'delete' | 'admin';
 export type PermissionTargetType = 'repository' | 'group' | 'artifact' | 'project';
 export type PermissionPrincipalType = 'user' | 'service_account' | 'group';
 
+/** What limits a rule, e.g. `allowed_cidrs` or `mcp_namespaces`; `{}` when nothing does. */
+export type PermissionConditions = Record<string, unknown>;
+
 export interface Permission {
   id: string;
   principal_type: PermissionPrincipalType;
@@ -31,6 +34,7 @@ export interface Permission {
   target_id: string;
   target_name?: string;
   actions: PermissionAction[];
+  conditions?: PermissionConditions;
   created_at: string;
   updated_at: string;
 }
@@ -41,6 +45,8 @@ export interface CreatePermissionRequest {
   target_type: PermissionTargetType;
   target_id: string;
   actions: PermissionAction[];
+  /** An update replaces the whole rule: left out, the stored conditions are removed (#1355). */
+  conditions?: PermissionConditions;
 }
 
 export interface ListPermissionsParams {
@@ -111,6 +117,8 @@ function adaptPermission(sdk: PermissionResponse | CreatedPermissionRow): Permis
     target_id: sdk.target_id,
     target_name,
     actions: narrowActions(sdk.actions),
+    // Not in the generated SDK yet (artifact-keeper#1849).
+    conditions: (sdk as { conditions?: PermissionConditions }).conditions,
     created_at,
     updated_at,
   };
@@ -123,13 +131,16 @@ function adaptPermissionList(sdk: PermissionListResponse): PaginatedResponse<Per
   };
 }
 
-function toSdkRequest(req: CreatePermissionRequest): SdkCreatePermissionRequest {
+function toSdkRequest(
+  req: CreatePermissionRequest
+): SdkCreatePermissionRequest & { conditions?: PermissionConditions } {
   return {
     principal_type: req.principal_type,
     principal_id: req.principal_id,
     target_type: req.target_type,
     target_id: req.target_id,
     actions: req.actions,
+    conditions: req.conditions,
   };
 }
 

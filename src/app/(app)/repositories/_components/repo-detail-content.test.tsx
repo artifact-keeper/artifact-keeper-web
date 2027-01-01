@@ -463,6 +463,22 @@ describe("RepoDetailContent visibility badge (#839)", () => {
   });
 });
 
+describe("RepoDetailContent Upload tab (#1397)", () => {
+  beforeEach(cleanup);
+  afterEach(cleanup);
+
+  it("keeps the upload mounted while another tab is open", async () => {
+    const { container } = render(<RepoDetailContent repoKey="demo" />);
+    await userEvent.click(screen.getByRole("tab", { name: /upload/i }));
+    const upload = container.querySelector('[data-stub="FileUpload"]');
+    expect(upload).toBeVisible();
+
+    await userEvent.click(screen.getByRole("tab", { name: /setup/i }));
+    expect(container.querySelector('[data-stub="FileUpload"]')).toBe(upload);
+    expect(upload).not.toBeVisible();
+  });
+});
+
 describe("RepoDetailContent Setup tab (#560)", () => {
   beforeEach(() => {
     cleanup();

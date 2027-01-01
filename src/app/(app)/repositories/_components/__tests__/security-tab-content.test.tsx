@@ -143,7 +143,7 @@ function stubEmptyQueries({
     if (key === "cve-history") return { data: [], isLoading: false };
     if (key === "security" && opts.queryKey[1] === "artifact-scans") {
       return {
-        data: { items: scans ?? (scanned ? [{ id: "s1" }] : []) },
+        data: { items: scans ?? (scanned ? [{ id: "s1", scan_type: "grype", status: "completed" }] : []) },
         isLoading: false,
       };
     }
@@ -198,6 +198,35 @@ describe("SecurityTabContent — CVE empty state (#3344)", () => {
       scans: [
         { id: "old", scan_type: "grype", status: "completed", created_at: "2026-01-01", scan_completeness: "not_cataloged" },
         { id: "new", scan_type: "grype", status: "completed", created_at: "2026-02-01", scan_completeness: "complete" },
+      ],
+    });
+    render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    expect(screen.getByTestId("vulns-none-found")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["running", "vulns-scan-running", /still running/i],
+    ["pending", "vulns-scan-running", /still running/i],
+    ["failed", "vulns-scan-failed", /scan failed/i],
+    ["not_applicable", "vulns-not-assessed", /has not been scanned/i],
+  ])("withholds the all-clear when the latest scan is %s (#1352)", (status, testId, text) => {
+    // A completed scan that does not look for vulnerabilities changes nothing.
+    stubEmptyQueries({
+      scans: [
+        { id: "s1", scan_type: "grype", status, created_at: "2026-02-01" },
+        { id: "s2", scan_type: "openscap", status: "completed", created_at: "2026-02-01" },
+      ],
+    });
+    render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    expect(screen.getByTestId(testId)).toHaveTextContent(text);
+    expect(screen.queryByText(/No vulnerabilities detected/i)).toBeNull();
+  });
+
+  it("gives the all-clear once a completed scan follows a failed one (#1352)", () => {
+    stubEmptyQueries({
+      scans: [
+        { id: "new", scan_type: "grype", status: "completed", created_at: "2026-02-01" },
+        { id: "old", scan_type: "grype", status: "failed", created_at: "2026-01-01" },
       ],
     });
     render(<SecurityTabContent artifact={art({ analyzable: true })} />);

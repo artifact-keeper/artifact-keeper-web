@@ -30,7 +30,12 @@ import { ArtifactScansSection } from "./artifact-scans-section";
 import { InstallScriptFindingsSummary } from "./install-script-findings-summary";
 import { ProxyScanPanel } from "./proxy-scan-panel";
 import { securityApi } from "@/lib/api/security";
-import { isScanNotCataloged } from "@/lib/scan-utils";
+import {
+  SCAN_STATUS_NOT_APPLICABLE,
+  isScanFailed,
+  isScanIncomplete,
+  isScanNotCataloged,
+} from "@/lib/scan-utils";
 import type { ScanResult } from "@/types/security";
 import type { CveHistoryEntry, CveStatus } from "@/types/sbom";
 import type { Artifact } from "@/types";
@@ -149,7 +154,7 @@ export function SecurityTabContent({
   // used below to give honest guidance instead of "run a scan".
   const analyzable = isArtifactAnalyzable(artifact);
 
-  // Whether ANY scan has ever run against this artifact.
+  // Whether a vulnerability scan has completed for this artifact.
   //
   // Without this, `total === 0` was rendered as a green shield reading "No
   // vulnerabilities detected" — which is what an unscanned artifact looks
@@ -163,10 +168,16 @@ export function SecurityTabContent({
     queryFn: () => securityApi.listArtifactScans(artifact.id),
     retry: false,
   });
-  const hasEverBeenScanned = (scanList?.items?.length ?? 0) > 0;
+  // A row alone proves nothing (#1352): it may still be running, have failed,
+  // or belong to a scanner that does not look for vulnerabilities.
+  const vulnerabilityScans = latestVulnerabilityScans(scanList?.items ?? []);
+  const scanFailed = vulnerabilityScans.some((s) => isScanFailed(s.status));
+  const scanRunning = vulnerabilityScans.some(
+    (s) => isScanIncomplete(s.status) && !isScanFailed(s.status),
+  );
 
   // The green all-clear is the strongest claim this tab makes, so it needs
-  // both halves of the evidence: an artifact-keyed scan actually ran, AND the
+  // both halves of the evidence: an artifact-keyed scan completed, AND the
   // artifact is one the artifact-keyed sources can describe at all.
   //
   // Proxy-cached content fails the second half structurally (#788): it has no
@@ -179,7 +190,12 @@ export function SecurityTabContent({
   // each scanner type: an older not-cataloged scan superseded by a complete
   // one no longer counts.
   const notCatalogedScan = latestNotCatalogedScan(scanList?.items ?? []);
-  const allClear = analyzable && hasEverBeenScanned && !notCatalogedScan;
+  const allClear =
+    analyzable &&
+    vulnerabilityScans.length > 0 &&
+    !scanRunning &&
+    !scanFailed &&
+    !notCatalogedScan;
   const [page, setPage] = useState(1);
   const [dtFindingsPage, setDtFindingsPage] = useState(1);
 
@@ -657,9 +673,15 @@ export function SecurityTabContent({
           data-testid={
             allClear
               ? "vulns-none-found"
-              : notCatalogedScan && analyzable
-                ? "vulns-not-cataloged"
-                : "vulns-not-assessed"
+              : !analyzable
+                ? "vulns-not-assessed"
+                : scanRunning
+                  ? "vulns-scan-running"
+                  : scanFailed
+                    ? "vulns-scan-failed"
+                    : notCatalogedScan
+                      ? "vulns-not-cataloged"
+                      : "vulns-not-assessed"
           }
         >
           {allClear ? (
@@ -672,18 +694,26 @@ export function SecurityTabContent({
               ? "No vulnerabilities detected for this artifact."
               : !analyzable
                 ? "CVE history is not available for this artifact."
-                : notCatalogedScan
-                  ? "Not cataloged: the last scan could not read this package's contents."
-                  : "This artifact has not been scanned for vulnerabilities."}
+                : scanRunning
+                  ? "A vulnerability scan is still running."
+                  : scanFailed
+                    ? "The last vulnerability scan failed."
+                    : notCatalogedScan
+                      ? "Not cataloged: the last scan could not read this package's contents."
+                      : "This artifact has not been scanned for vulnerabilities."}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             {!analyzable
               ? ANALYZABLE_DISABLED_REASON
               : allClear
                 ? "This reflects the most recent scan."
-                : notCatalogedScan
-                  ? `${notCatalogedScan.scan_completeness_reason ? `${notCatalogedScan.scan_completeness_reason}. ` : ""}Nothing was assessed — this is not a clean result.`
-                  : "Nothing has been checked yet — this is not a clean result. Generate an SBOM and run a security scan to check for CVEs."}
+                : scanRunning
+                  ? "There is no complete result yet. See the scans below."
+                  : scanFailed
+                    ? "This is not a clean result. See the scans below and run the scan again."
+                    : notCatalogedScan
+                      ? `${notCatalogedScan.scan_completeness_reason ? `${notCatalogedScan.scan_completeness_reason}. ` : ""}Nothing was assessed — this is not a clean result.`
+                      : "Nothing has been checked yet — this is not a clean result. Generate an SBOM and run a security scan to check for CVEs."}
           </p>
         </div>
       ) : (
@@ -974,18 +1004,40 @@ function DtMetricsSummary({ metrics }: { metrics: DtProjectMetrics }) {
   );
 }
 
+/** Scan types that do not look for known vulnerabilities. */
+const NON_VULNERABILITY_SCAN_TYPES = new Set([
+  "license",
+  "malware",
+  "openscap",
+  "mcp_lint",
+  "model",
+]);
+
+/** The most recent scan of each scanner type. */
+function latestPerScanType(scans: ScanResult[]): ScanResult[] {
+  const latest = new Map<string, ScanResult>();
+  for (const s of scans) {
+    const prev = latest.get(s.scan_type);
+    if (!prev || s.created_at > prev.created_at) latest.set(s.scan_type, s);
+  }
+  return [...latest.values()];
+}
+
+/** The latest scan of each vulnerability scanner that applies to the artifact. */
+function latestVulnerabilityScans(scans: ScanResult[]): ScanResult[] {
+  return latestPerScanType(scans).filter(
+    (s) =>
+      !NON_VULNERABILITY_SCAN_TYPES.has(s.scan_type) &&
+      s.status !== SCAN_STATUS_NOT_APPLICABLE,
+  );
+}
+
 /**
  * The most recent not-cataloged scan among the latest completed scan of each
  * scanner type (#4154), or undefined when every latest scan cataloged.
  */
 export function latestNotCatalogedScan(scans: ScanResult[]): ScanResult | undefined {
-  const latest = new Map<string, ScanResult>();
-  for (const s of scans) {
-    if (s.status !== "completed") continue;
-    const prev = latest.get(s.scan_type);
-    if (!prev || s.created_at > prev.created_at) latest.set(s.scan_type, s);
-  }
-  return [...latest.values()].find((s) =>
+  return latestPerScanType(scans.filter((s) => s.status === "completed")).find((s) =>
     isScanNotCataloged(s.status, s.scan_completeness),
   );
 }

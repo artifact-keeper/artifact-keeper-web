@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.1] - 2027-01-01
+
+Fixes the known issues of 1.13.0 and the problems with large uploads. No new features.
+
+**Use this version instead of 1.13.0.** The container images of 1.13.0 were delayed by a problem in our build, and 1.13.1 contains everything that is in 1.13.0.
+
+### Sponsors
+
+Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
+
+**Backers**
+
+- **Advailo, SIA** ([@advailo](https://github.com/advailo))
+- **Ash A.** ([@dragonpaw](https://github.com/dragonpaw))
+- **Gabriel Rodriguez** ([@injectedfusion](https://github.com/injectedfusion))
+- **Mike** ([@huylv95](https://github.com/huylv95))
+- and one sponsor who chose to stay private
+
+[Become a sponsor](https://github.com/sponsors/artifact-keeper) to support the project and get your name listed here.
+
+### Thank You
+
+- **[@matthiasmast](https://github.com/matthiasmast)** for reporting all of these bugs, with the steps to reproduce them.
+
+### After upgrading
+
+- **Check permission rules that were edited in the web UI** (#1355) - A rule that had `allowed_cidrs` or `mcp_namespaces` lost them when it was saved. The update cannot bring them back. Set them again through the API.
+- **Look for license policies that exist twice** (#1354) - An edit could create a second, global policy and leave the original one active. Delete the one you do not want.
+- **Uploads that were interrupted before the update** start from the beginning (#1414).
+
+### Compatibility
+
+- Same as 1.13.0: for backend 1.13.x, and it still runs against backend 1.12.x.
+
+### Fixed
+
+- **The Backups page reports how a restore or backup run ended** (#1357) - a partial restore showed a green "Restore started" and its errors appeared nowhere, and a failed backup run showed "Backup started". Both requests answer only when the run is over, and the page ignored the answer. It now says completed, partly completed or failed, and lists the errors of a partial restore on the page until they are dismissed. The list is not stored, so it is gone after a reload.
+- **Backup codes stay on screen after enabling 2FA** (#1358) - the one-time backup codes were replaced by the "Enabled" view at once, so nobody could save them. The page checked for enabled 2FA before it checked for unread codes. The codes now stay until "I've saved these codes" is clicked. Codes that were never shown cannot be recovered; disable 2FA and enable it again to get new ones.
+- **Backup codes can be typed at login** (#1356) - the two-factor step offered backup codes, but its input removed everything except six digits, so a user without their authenticator could not sign in. It now also accepts codes of the form `XXXX-XXXX`, with or without the hyphen.
+- **Clearing the Admin Group of an OIDC provider removes it** (#1359) - the page reported success but the old group stayed configured and could keep granting administrator rights. The backend keeps every mapping key that is missing from the request, and the page left the key out. It now sends `null`, which removes it. If the backend has `OIDC_ADMIN_GROUP` set, that group still applies.
+- **Editing a license policy no longer creates a second one** (#1354) - editing or disabling a policy of one repository created a new global policy with the same name, and renaming a policy created a copy, while the original stayed active and the page said "Policy updated". The backend finds the policy by repository and name, and the page did not send the repository. It now does, and the name is locked when editing, because the backend has no way to rename a policy.
+- **Editing a permission rule keeps its conditions** (#1355) - saving any change to a rule on the Permissions page removed its `allowed_cidrs` or `mcp_namespaces` limit without a warning, so a grant limited to an IP range then applied from everywhere. The page did not read the conditions and the backend replaces the whole rule on save. The conditions are now sent back unchanged, and the edit dialog shows them. They can still only be changed through the API. Rules edited with an earlier version have lost their conditions and need to be checked.
+- **Failed large uploads name the reason** (#1398) - when the server refused an upload of 100 MB or more, for example for the path `libs/`, the page said "[object Object]". The upload endpoints send their reason in the field `error`, but only `message` was read. Both are read now.
+- **A large upload stays visible when you switch tabs** (#1397) - leaving the Upload tab hid a running upload, which went on without controls, and choosing the file again started a second run that could end in "Upload failed" although the file was stored. The upload now stays on its tab. Leaving the repository page stops it with a message, and choosing the same file again continues where it left off. It does not go on in the background across pages.
+- **The error of a failed large upload goes away** (#1399) - "Upload failed: ..." stayed after Cancel, after removing the file, after choosing another one and even after a small file was uploaded successfully. Only the next large upload cleared it. It is now cleared when the file or the path changes and on Cancel.
+- **Resuming a large upload checks that it is the same file** (#1414) - choosing a different file of the same size for the same path continued the earlier upload, which could store the earlier file and report success, or fail at the end with a checksum error. Only the size was compared. The SHA-256 of the file, which was already calculated in small pieces before every upload, is now saved with the session and must match. An upload interrupted before this update starts from the beginning, because its session has no checksum.
+- **A large upload can still be resumed after a retry while offline** (#1502) - clicking Upload again while the server was unreachable threw away the saved upload session, so the upload started from zero once the connection was back. Every error was taken for an expired session. The session is now dropped only when the server answers that it is gone.
+- **Pause during the last chunk of a large upload holds the upload** (#1503) - the page showed "Upload paused", but the file was finalized and published a moment later, because Pause was checked only before each chunk. It is now checked before finalizing too.
+- **Cancelling a large upload and starting again no longer breaks the new upload** (#1501) - the cancelled upload went on in the background, sent its chunk again and then marked the new upload as failed, after which Cancel no longer stopped it and the file was published. All uploads shared one cancel flag, which the next upload cleared. Each upload now has its own, and Cancel also aborts the chunk being sent.
+- **No green all-clear while a scan runs or after it failed** (#1352) - the Security tab of an artifact said "No vulnerabilities detected" as soon as any scan was listed, even if it was still running, had failed or does not look for vulnerabilities, so a vulnerable package could look clean. The all-clear now needs the latest scan of every vulnerability scanner that applies to be completed. A running or failed scan is named as such, also when another scanner found nothing.
+- **Save Changes also saves typed upstream credentials** (#1393) - credentials typed in the Edit Repository dialog of a remote repository were dropped without a hint when Save Changes was clicked instead of Save Authentication, and the dialog reported success. Save Changes now stores them as well. They are sent first, so if the server refuses them the dialog stays open and nothing else is changed.
+- **Selecting another repository starts with its own state** (#1363) - in the split view, unsaved Security changes, the artifact page, the search text and the open tab of one repository stayed for the next one selected, and Save wrote the Security changes there. The detail view was reused between repositories. It is now created anew for each one, so unsaved Security changes are dropped when another repository is selected.
+- **Edits of one repository are no longer saved to the next one** (#1351, #1393) - after Cancel or a successful save, the Edit Repository dialog opened for the next repository with the name, description, visibility, quota and upstream credentials typed for the previous one, and saving wrote them there, so a private repository could become internal. The form was reset only when the dialog was closed with Escape or the X. It is now reset however it is closed.
+
 ## [1.13.0] - 2027-01-01
 
 The web UI for backend 1.13.x. Highlights: builds you can delete, with retention settings, the full build detail and a page size; a folder tree for RPM, Debian, Alpine, Helm and Conda; permissions you can filter, with every user pickable; lifecycle policies you can edit; vulnerability database age on the Security pages; PDF previews that work with 1.13.0's download sandbox; token forms that match 1.13.0's scope rules and one personal token list; and sign-out that ends the identity provider session.

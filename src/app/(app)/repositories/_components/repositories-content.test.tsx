@@ -73,6 +73,8 @@ vi.mock("@/lib/api/repository-deletions", () => ({
 }));
 
 const mockCreate = vi.fn();
+const mockUpdate = vi.fn();
+const mockUpdateUpstreamAuth = vi.fn();
 const mockConfirmUpstreamMode = vi.fn();
 vi.mock("@/lib/api/repositories", () => ({
   confirmCreatedUpstreamMode: (...args: unknown[]) => mockConfirmUpstreamMode(...args),
@@ -80,7 +82,8 @@ vi.mock("@/lib/api/repositories", () => ({
     list: vi.fn().mockResolvedValue({ items: [], pagination: { total_pages: 1 } }),
     create: (...args: unknown[]) => mockCreate(...args),
     getUpstreamMode: vi.fn(),
-    update: vi.fn(),
+    update: (...args: unknown[]) => mockUpdate(...args),
+    updateUpstreamAuth: (...args: unknown[]) => mockUpdateUpstreamAuth(...args),
     delete: vi.fn(),
     get: vi.fn(),
   },
@@ -218,6 +221,7 @@ vi.mock("./repo-detail-panel", () => ({
 vi.mock("./repo-dialogs", () => ({
   RepoDialogs: (props: any) => (
     <div data-testid="repo-dialogs">
+      <span data-testid="dialog-auth-status">{props.upstreamAuthStatus?.state}</span>
       <button
         data-testid="dialog-create-submit"
         onClick={() => props.onCreateSubmit?.({ key: "new-repo", format: "maven", repo_type: "local", name: "New" })}
@@ -476,6 +480,30 @@ describe("RepositoriesContent", () => {
     const updateConfig = useMutationConfigs[1];
     updateConfig.onSuccess?.({ key: "test" }, { key: "test", data: {} });
     expect(mockToastSuccess).toHaveBeenCalledWith("Repository updated");
+  });
+
+  it("clears the upstream-auth outcome when a save closes the edit dialog (#1351)", () => {
+    render(<RepositoriesContent />);
+    act(() => useMutationConfigs[3].onSuccess!());
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("success");
+    act(() => useMutationConfigs[1].onSuccess!({ key: "npm-local" }, { key: "npm-local" }));
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("idle");
+  });
+
+  it("saves typed upstream credentials before the other settings (#1393)", async () => {
+    render(<RepositoriesContent />);
+    const upstreamAuth = { auth_type: "bearer", password: "t" };
+    const vars = { key: "old-key", data: { key: "new-key", name: "N" }, upstreamAuth };
+
+    await useMutationConfigs[1].mutationFn(vars);
+    expect(mockUpdateUpstreamAuth).toHaveBeenCalledWith("old-key", upstreamAuth);
+    expect(mockUpdate).toHaveBeenCalledWith("old-key", vars.data);
+
+    // Refused credentials leave the other settings unsaved.
+    mockUpdate.mockClear();
+    mockUpdateUpstreamAuth.mockRejectedValueOnce(new Error("refused"));
+    await expect(useMutationConfigs[1].mutationFn(vars)).rejects.toThrow("refused");
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("update mutation onError shows error toast", () => {

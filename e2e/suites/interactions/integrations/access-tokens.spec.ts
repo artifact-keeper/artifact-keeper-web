@@ -17,7 +17,7 @@ test.describe('Access Tokens Page', () => {
 
   test('page loads with Access Tokens heading', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { name: /access tokens/i })
+      page.getByRole('heading', { name: 'Access Tokens', exact: true })
     ).toBeVisible({ timeout: 10000 });
   });
 

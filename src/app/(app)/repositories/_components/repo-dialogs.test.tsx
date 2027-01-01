@@ -2139,6 +2139,108 @@ describe('RepoDialogs - Upstream Auth Edge Cases', () => {
   });
 });
 
+describe('RepoDialogs - edits do not reach the next repository (#1351, #1393)', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('opens with the stored values after the parent closed the dialog', async () => {
+    const onEditSubmit = vi.fn();
+    const user = userEvent.setup();
+    const dialogFor = (editRepo: typeof mockRemoteEditRepo | null) => (
+      <RepoDialogs
+        {...defaultProps}
+        createOpen={false}
+        editOpen={!!editRepo}
+        editRepo={editRepo}
+        onEditSubmit={onEditSubmit}
+      />
+    );
+    const { rerender } = render(dialogFor(mockRemoteEditRepo));
+
+    let dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'First' } });
+    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'text of a' } });
+    fireEvent.change(within(dialog).getByLabelText('Storage Quota'), { target: { value: '7' } });
+    fireEvent.change(visibilitySelect(dialog), { target: { value: 'internal' } });
+    await user.click(within(dialog).getByRole('button', { name: /^change$/i }));
+    await user.type(within(dialog).getByLabelText('Password'), crypto.randomUUID());
+
+    // Cancel and a successful save both close it like this, without onOpenChange.
+    rerender(dialogFor(null));
+    const next = {
+      ...mockRemoteEditRepo,
+      id: 'next',
+      key: 'next-repo',
+      name: 'Next Repo',
+      description: 'stored text',
+      visibility: 'private' as const,
+    };
+    rerender(dialogFor(next));
+
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: /save authentication/i })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: /^change$/i }));
+    expect((within(dialog).getByLabelText('Password') as HTMLInputElement).value).toBe('');
+    fireEvent.submit(within(dialog).getByLabelText('Name').closest('form')!);
+
+    const [key, data] = onEditSubmit.mock.calls[0];
+    expect(key).toBe('next-repo');
+    expect(data).toMatchObject({ name: 'Next Repo', description: 'stored text' });
+    expect(data.visibility).toBeUndefined();
+    expect(data.quota_bytes).toBeUndefined();
+  });
+});
+
+describe('RepoDialogs - Save Changes with an open authentication section (#1393)', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const unconfigured = {
+    ...mockRemoteEditRepo,
+    upstream_auth_configured: false,
+    upstream_auth_type: null,
+  };
+
+  function renderConfigure() {
+    const onEditSubmit = vi.fn();
+    render(
+      <RepoDialogs
+        {...defaultProps}
+        createOpen={false}
+        editOpen={true}
+        editRepo={unconfigured}
+        onEditSubmit={onEditSubmit}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /configure/i }));
+    return onEditSubmit;
+  }
+
+  it('submits the typed credentials with the other settings', () => {
+    const onEditSubmit = renderConfigure();
+    const selects = screen.getAllByTestId('mock-select');
+    fireEvent.change(selects[selects.length - 1], { target: { value: 'bearer' } });
+    fireEvent.change(screen.getByLabelText('Token'), { target: { value: 'my-token' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(onEditSubmit).toHaveBeenCalledWith(
+      'remote-repo',
+      expect.objectContaining({ name: 'Remote Repo' }),
+      { auth_type: 'bearer', password: 'my-token' }
+    );
+  });
+
+  it('submits no credentials when the section was opened but left at None', () => {
+    const onEditSubmit = renderConfigure();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    expect(onEditSubmit).toHaveBeenCalledWith('remote-repo', expect.anything());
+  });
+});
+
 describe('RepoDialogs - member-less virtual repo (#754)', () => {
   beforeEach(() => {
     cleanup();

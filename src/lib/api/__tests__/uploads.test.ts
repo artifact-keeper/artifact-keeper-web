@@ -264,9 +264,9 @@ describe("uploads API client", () => {
       expect(result).toEqual(session);
     });
 
-    it("throws UploadSessionExpiredError on 410 status", async () => {
+    it.each([404, 410])("throws UploadSessionExpiredError on %i status", async (status) => {
       mockGetSessionStatus.mockResolvedValue(
-        sdkErr({ code: "EXPIRED", message: "expired" }, 410)
+        sdkErr({ error: "session not found" }, status)
       );
 
       await expect(getUploadSession("old-sess")).rejects.toThrow(
@@ -276,11 +276,11 @@ describe("uploads API client", () => {
 
     it("throws generic error for other failure statuses", async () => {
       mockGetSessionStatus.mockResolvedValue(
-        sdkErr({ code: "NOT_FOUND", message: "not found" }, 404)
+        sdkErr({ code: "INTERNAL", message: "internal" }, 500)
       );
 
-      await expect(getUploadSession("missing-sess")).rejects.toThrow(
-        "Failed to get upload session: not found"
+      await expect(getUploadSession("sess-001")).rejects.toThrow(
+        "Failed to get upload session: internal"
       );
     });
   });
@@ -380,6 +380,21 @@ describe("uploads API client", () => {
         "Failed to finalize upload: internal error"
       );
     });
+  });
+
+  it.each([
+    // Exact shape of the upload endpoints' errors (upload.rs map_upload_err).
+    [{ error: "invalid chunk: artifact_path must be relative" }, "invalid chunk: artifact_path must be relative"],
+    [{}, "the server gave no reason"],
+  ])("names the backend's reason for %j (#1398)", async (body, reason) => {
+    for (const mock of [mockCreateSession, mockGetSessionStatus, mockComplete, mockCancel]) {
+      mock.mockResolvedValue(sdkErr(body, 400));
+    }
+    const params = { repository_key: "r", artifact_path: "/a", total_size: 1, checksum_sha256: "c" };
+    await expect(createUploadSession(params)).rejects.toThrow(`Failed to create upload session: ${reason}`);
+    await expect(getUploadSession("s")).rejects.toThrow(`Failed to get upload session: ${reason}`);
+    await expect(completeUploadSession("s")).rejects.toThrow(`Failed to finalize upload: ${reason}`);
+    await expect(cancelUploadSession("s")).rejects.toThrow(`Failed to cancel upload: ${reason}`);
   });
 
   // ---- quota and size refusals ----
