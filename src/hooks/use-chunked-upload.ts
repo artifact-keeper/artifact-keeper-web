@@ -185,23 +185,24 @@ export function useChunkedUpload(
       const speedSamples: { bytes: number; ms: number }[] = [];
       let bytesUploaded = initialBytesUploaded;
 
+      const waitWhilePaused = async () => {
+        if (signal.aborted || !pausedRef.current) return;
+        setStatus("paused");
+        await new Promise<void>((resolve) => {
+          const interval = setInterval(() => {
+            if (!pausedRef.current || signal.aborted) {
+              clearInterval(interval);
+              resolve();
+            }
+          }, 200);
+        });
+        if (!signal.aborted) setStatus("uploading");
+      };
+
       for (let i = startFromChunk; i < totalChunks; i++) {
         // Check pause/cancel between chunks
+        await waitWhilePaused();
         if (signal.aborted) return;
-
-        if (pausedRef.current) {
-          setStatus("paused");
-          await new Promise<void>((resolve) => {
-            const interval = setInterval(() => {
-              if (!pausedRef.current || signal.aborted) {
-                clearInterval(interval);
-                resolve();
-              }
-            }, 200);
-          });
-          if (signal.aborted) return;
-          setStatus("uploading");
-        }
 
         const start = i * actualChunkSize;
         const end = Math.min(start + actualChunkSize, file.size);
@@ -276,6 +277,10 @@ export function useChunkedUpload(
           throw lastError;
         }
       }
+
+      // Paused during the last chunk: do not publish before Resume (#1503)
+      await waitWhilePaused();
+      if (signal.aborted) return;
 
       // All chunks uploaded, finalize
       setStatus("finalizing");

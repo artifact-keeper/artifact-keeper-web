@@ -104,4 +104,22 @@ describe("useChunkedUpload runs", () => {
     expect(api.cancelUploadSession).toHaveBeenLastCalledWith("sess-2");
     expect(result.current.status).toBe("idle");
   });
+
+  it("does not finalize while paused during the last chunk (#1503)", async () => {
+    const chunk = deferred<uploads.ChunkResult>();
+    api.uploadChunk.mockReturnValueOnce(chunk.promise);
+    const { result, start } = setup();
+
+    await start(makeFile("a", 1));
+    act(() => result.current.pause());
+    chunk.resolve({} as uploads.ChunkResult);
+    await wait(5000);
+    expect(result.current.status).toBe("paused");
+    expect(api.completeUploadSession).not.toHaveBeenCalled();
+
+    act(() => result.current.resume());
+    await wait(500);
+    expect(api.completeUploadSession).toHaveBeenCalledWith("sess-1");
+    expect(result.current.status).toBe("complete");
+  });
 });
