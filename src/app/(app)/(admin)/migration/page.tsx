@@ -43,6 +43,9 @@ import type {
   MigrationReport,
   ItemSummary,
   AssessmentResult,
+  MigrationIdentityAssessment,
+  MigrationIdentityOutcome,
+  MigrationIdentityPhases,
 } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -245,8 +248,52 @@ function formatItemCount(summary: ItemSummary | undefined): string {
   return `${summary.migrated ?? 0}/${summary.total ?? 0}`;
 }
 
+const IDENTITY_PHASES = {
+  users: "Users",
+  groups: "Groups",
+  permissions: "Permissions",
+} as const;
+
+const IDENTITY_ASSESSMENT_LABELS: Record<MigrationIdentityAssessment["status"], string> = {
+  disabled: "Disabled",
+  unassessed: "Unassessed",
+  unsupported: "Source assessment unsupported",
+  failed: "Assessment failed",
+  completed: "Assessed",
+};
+
+function IdentityPhaseDetails({
+  assessments,
+  outcomes,
+}: {
+  assessments?: MigrationIdentityPhases<MigrationIdentityAssessment>;
+  outcomes?: MigrationIdentityPhases<MigrationIdentityOutcome>;
+}) {
+  return (
+    <dl className="grid gap-2 text-sm sm:grid-cols-3">
+      {(Object.keys(IDENTITY_PHASES) as (keyof typeof IDENTITY_PHASES)[]).map((phase) => {
+        const outcome = outcomes?.[phase];
+        const assessment = outcome?.assessment ?? assessments?.[phase];
+        return (
+          <div key={phase}>
+            <dt className="font-medium">{IDENTITY_PHASES[phase]}</dt>
+            <dd className="text-muted-foreground">
+              {assessment?.source_count != null
+                ? `${assessment.source_count.toLocaleString()} on source`
+                : assessment
+                  ? IDENTITY_ASSESSMENT_LABELS[assessment.status]
+                  : "Assessment unavailable"}
+            </dd>
+            {outcome && <dd>Import {statusLabel(outcome.execution)}</dd>}
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
 // The create-migration config defaults mirror the backend `MigrationConfig`
-// serde defaults (models/migration.rs): users/groups/permissions and checksum
+// serde defaults (models/migration.rs): identity phases off, checksum
 // verification on, conflict_resolution "skip", 4 concurrent transfers, 100ms
 // throttle. Kept in lock-step so the UI's "unchanged" submit matches what the
 // backend would apply for an omitted field.
@@ -255,9 +302,9 @@ const DEFAULT_MIG_CONFIG: MigrationConfig = {
   exclude_repos: [],
   exclude_paths: [],
   repo_mappings: {},
-  include_users: true,
-  include_groups: true,
-  include_permissions: true,
+  include_users: false,
+  include_groups: false,
+  include_permissions: false,
   include_cached_remote: false,
   dry_run: false,
   conflict_resolution: "skip",
@@ -1585,11 +1632,14 @@ export default function MigrationPage() {
             {/* Content options */}
             <div className="space-y-2">
               <Label>Content to Migrate</Label>
+              <p className="text-xs text-muted-foreground">
+                Users, groups, and permissions are available for assessment only.
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <BoolField
                   id="mig-include-users"
                   label="Users"
-                  checked={migConfig.include_users ?? true}
+                  checked={migConfig.include_users ?? false}
                   onChange={(v) =>
                     setMigConfig((c) => ({ ...c, include_users: v }))
                   }
@@ -1597,7 +1647,7 @@ export default function MigrationPage() {
                 <BoolField
                   id="mig-include-groups"
                   label="Groups"
-                  checked={migConfig.include_groups ?? true}
+                  checked={migConfig.include_groups ?? false}
                   onChange={(v) =>
                     setMigConfig((c) => ({ ...c, include_groups: v }))
                   }
@@ -1605,7 +1655,7 @@ export default function MigrationPage() {
                 <BoolField
                   id="mig-include-permissions"
                   label="Permissions"
-                  checked={migConfig.include_permissions ?? true}
+                  checked={migConfig.include_permissions ?? false}
                   onChange={(v) =>
                     setMigConfig((c) => ({ ...c, include_permissions: v }))
                   }
@@ -1871,12 +1921,6 @@ export default function MigrationPage() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-muted-foreground">Users</p>
-                          <p className="font-semibold">
-                            {assessment.users_count}
-                          </p>
-                        </div>
-                        <div>
                           <p className="text-xs text-muted-foreground">
                             Artifacts
                           </p>
@@ -1895,6 +1939,14 @@ export default function MigrationPage() {
                           </p>
                         </div>
                       </div>
+                      <IdentityPhaseDetails assessments={assessment.identity_phases} />
+                      {assessment.warnings.length > 0 && (
+                        <ul className="space-y-1 text-xs text-muted-foreground">
+                          {assessment.warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
                       {assessment.blockers.length > 0 && (
                         <div className="text-xs text-red-500">
                           Blockers: {assessment.blockers.join(", ")}
@@ -1926,6 +1978,9 @@ export default function MigrationPage() {
                       HTML
                     </Button>
                   </div>
+                  {report.summary?.identity_phases && (
+                    <IdentityPhaseDetails outcomes={report.summary.identity_phases} />
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                     <div>
                       <p className="text-xs text-muted-foreground">Artifacts</p>

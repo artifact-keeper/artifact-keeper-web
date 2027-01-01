@@ -1523,9 +1523,9 @@ describe("MigrationPage — feature parity (#520)", () => {
       };
     };
     expect(payload.source_connection_id).toBe("conn-A");
-    expect(payload.config.include_users).toBe(false);
-    expect(payload.config.include_groups).toBe(true);
-    expect(payload.config.include_permissions).toBe(true);
+    expect(payload.config.include_users).toBe(true);
+    expect(payload.config.include_groups).toBe(false);
+    expect(payload.config.include_permissions).toBe(false);
     expect(payload.config.verify_checksums).toBe(false);
     expect(payload.config.dry_run).toBe(true);
     expect(payload.config.conflict_resolution).toBe("overwrite");
@@ -1623,6 +1623,29 @@ describe("MigrationPage — feature parity (#520)", () => {
     expect(screen.getByText("9/10")).toBeInTheDocument();
     expect(screen.getByText("2/2")).toBeInTheDocument();
     expect(screen.getByText("Re-run failed artifacts")).toBeInTheDocument();
+  });
+
+  it("distinguishes verified empty identity assessment from unsuccessful and disabled imports", async () => {
+    const job = makeJob({ id: "job-identities", status: "completed_with_errors", job_type: "full" });
+    const report = makeReport({ job_id: job.id });
+    report.summary.identity_phases = {
+      users: { assessment: { status: "completed", source_count: 0 }, execution: "unsupported" },
+      groups: { assessment: { status: "disabled", source_count: null }, execution: "disabled" },
+      permissions: { assessment: { status: "unassessed", source_count: null }, execution: "failed" },
+    };
+    configureQueries({
+      connections: { data: [makeConnection()] },
+      migrations: { data: { items: [job], pagination: {} } },
+      report: { data: report },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-iden...")));
+    expect(screen.getByText("0 on source")).toBeInTheDocument();
+    expect(screen.getByText("Import unsupported")).toBeInTheDocument();
+    expect(screen.getByText("Import disabled")).toBeInTheDocument();
+    expect(screen.getByText("Unassessed")).toBeInTheDocument();
+    expect(screen.getByText("Import failed")).toBeInTheDocument();
   });
 
   // Regression for artifact-keeper#2455: the backend materializes `summary`
