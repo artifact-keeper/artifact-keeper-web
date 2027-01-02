@@ -237,8 +237,8 @@ export function mcpCreateKeys(repoType: string): ReadonlySet<McpConfigKey> {
 /**
  * The MCP fields of a create request, limited to what the backend accepts for
  * the type. A hosted repository always states its package policy (explicit
- * beats the server default in an audit trail) and sends the backing map only
- * under `own-repos`, where it means something. Everything else is sent only
+ * beats the server default in an audit trail) and sends the backing map under
+ * either policy: `open` resolves through it too (#1434). Everything else is sent only
  * when it differs from the default, so a backend that predates a setting is
  * not asked to store it; the locks only when an instance administrator set
  * them (anyone else gets 403).
@@ -257,9 +257,7 @@ export function buildMcpCreateFields(
   out.mcp_package_policy = value.mcp_package_policy;
   if (value.mcp_namespace_allow.length > 0) out.mcp_namespace_allow = value.mcp_namespace_allow;
   const repos = pruneRepos(value.mcp_package_repos);
-  if (value.mcp_package_policy === "own-repos" && Object.keys(repos).length > 0) {
-    out.mcp_package_repos = repos;
-  }
+  if (Object.keys(repos).length > 0) out.mcp_package_repos = repos;
   return out;
 }
 
@@ -526,8 +524,8 @@ const POLICY_OPTIONS: RadioOption<McpPackagePolicy>[] = [
   },
   {
     value: "open",
-    label: "Open catalog: packages are not resolved or gated",
-    hint: "packages[] is stored and served as published.",
+    label: "Open: also accept packages that name another registry",
+    hint: "Every package must still be found in a backing repository; served with Artifact Keeper coordinates and gated all the same.",
   },
 ];
 
@@ -771,15 +769,15 @@ export function McpConfigFields({
         >
           {value.mcp_package_policy === "open" && (
             <AmberNote>
-              An open catalog is a list of links, not a control: nothing is
-              resolved, rewritten or gated, so a held or vulnerable package
-              does not hide its server.
+              A package that names another registry is looked up by name and
+              version in the backing repository and served from there, so
+              the same name has to mean the same package.
             </AmberNote>
           )}
         </RadioField>
       )}
 
-      {shows("mcp_package_repos") && value.mcp_package_policy === "own-repos" && (
+      {shows("mcp_package_repos") && (
         <div className="space-y-3" role="group" aria-labelledby={fid("backing-heading")}>
           <p id={fid("backing-heading")} className="text-sm font-medium">
             Backing repositories

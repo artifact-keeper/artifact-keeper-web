@@ -2781,19 +2781,22 @@ describe('RepoDialogs - MCP registry (create)', () => {
     expect(body).not.toHaveProperty('mcp_require_namespace_grant');
   });
 
-  it('sends an open catalog without backing repositories', async () => {
+  it('sends the open policy with its backing repositories (#1434)', async () => {
     formatHandlersState.data = [handler('mcp')];
+    reposState.data = { items: [repo('npm-local', 'npm')] };
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
     await fillKeyAndName(user);
     fireEvent.change(selects()[0], { target: { value: 'mcp' } });
-    await user.click(screen.getByLabelText(/Open catalog/));
-    expect(screen.queryByTestId('mcp-backing-npm')).toBeNull();
+    await user.click(screen.getByLabelText(/^Open: also accept/));
+    fireEvent.change(within(screen.getByTestId('mcp-backing-npm')).getByTestId('mock-select'), {
+      target: { value: 'npm-local' },
+    });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^create$/i }));
     const body = onCreateSubmit.mock.calls[0][0];
     expect(body.mcp_package_policy).toBe('open');
-    expect(body).not.toHaveProperty('mcp_package_repos');
+    expect(body.mcp_package_repos).toEqual({ npm: 'npm-local' });
     expect(body).not.toHaveProperty('mcp_namespace_allow');
   });
 
