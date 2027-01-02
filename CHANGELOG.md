@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Notes
+
+- **Releases wait for CI** (#1540) - images get their version tags, and the GitHub Release is created, only after the CI of the exact commit is green. The Release now appears after the images, about 20 minutes after the tag, where it used to appear within a minute. In an emergency the publish can be started by hand with a reason, which the run records.
+
 ## [1.13.4] - 2027-01-01
 
 53 bugs in repository settings, artifact lists, downloads and the security pages. No new features.

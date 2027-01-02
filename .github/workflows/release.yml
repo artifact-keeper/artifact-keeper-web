@@ -1,6 +1,7 @@
 name: Release
 
-# Creates a GitHub Release whenever a v* tag is pushed.
+# Creates the GitHub Release of a v* tag. docker-publish.yml calls it once CI is
+# green and the images are published.
 #
 # Background (#440): v1.1.1 / v1.1.2 / v1.1.3 were tagged and published Docker
 # images via docker-publish.yml, but no GitHub Release object was ever created,
@@ -8,12 +9,15 @@ name: Release
 # tooling to key off. This workflow closes that gap and mirrors the backend's
 # release step (softprops/action-gh-release with generated notes).
 #
-# This only creates the Release; image build/publish stays in docker-publish.yml
-# (which also triggers on v* tags). The two run in parallel off the same tag.
+# Run it by hand only to repair the Release of a tag whose images exist: it does
+# not check CI.
 
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -31,13 +35,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
 
       - name: Resolve version
         id: version
         env:
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
         run: |
           VERSION="${TAG#v}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"

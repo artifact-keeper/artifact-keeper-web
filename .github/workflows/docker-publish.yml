@@ -10,6 +10,9 @@ on:
         description: 'Image tag (e.g., v1.0.0, latest)'
         required: true
         default: 'latest'
+      skip_ci_reason:
+        description: 'Emergency only: publish without green CI, and say why'
+        required: false
 
 env:
   REGISTRY: ghcr.io
@@ -36,6 +39,27 @@ jobs:
       - name: Assert package.json version matches the tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: ./scripts/assert-version-matches-tag.sh "${GITHUB_REF_NAME}"
+
+  ci-gate:
+    name: CI Is Green
+    # A tag or a run by hand publishes what users install, so the CI of that
+    # exact commit must have passed. Branch pushes only move the dev tags.
+    # The step carries the `if`, for the reason given in version-check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for CI of this commit
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIP_CI_REASON: ${{ inputs.skip_ci_reason }}
+        run: ./scripts/require-green-ci.sh "$(git rev-parse HEAD)"
 
   build:
     name: Build (${{ matrix.platform }})
@@ -110,7 +134,9 @@ jobs:
   merge:
     name: Multi-Arch Manifest
     runs-on: ubuntu-latest
-    needs: build
+    # The builds run while CI does and push by digest only. This job gives the
+    # image its tags, so it is the one that waits.
+    needs: [build, ci-gate]
     outputs:
       version: ${{ steps.meta.outputs.version }}
     permissions:
@@ -217,6 +243,17 @@ jobs:
         # the failure mode that shipped backend 1.6.1 unsigned
         # (artifact-keeper#2824). If provenance cannot be attached, the
         # publish should fail loudly. See #815.
+
+  # After the images, so a Release never names an image that does not exist.
+  release:
+    name: Release
+    needs: merge
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ github.ref_name }}
 
   # Run compatibility tests AFTER images are published. The gate is advisory:
   # it does not block the image publish. If the gate fails, investigate but
