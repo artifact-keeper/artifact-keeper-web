@@ -1,6 +1,9 @@
 {
   "inSdk": {
     "src/hooks/use-can-list-findings.ts GET /api/v1/admin/security/findings": 1,
+    "src/lib/sdk-client.ts POST /api/v1/auth/refresh": 1,
+    "src/lib/sdk-client.ts GET /api/v1/instances": 1,
+    "src/lib/tab-unfreeze.ts GET /api/v1/auth/me": 1,
     "src/lib/api/acknowledgements.ts GET /api/v1/security/acknowledgements": 1,
     "src/lib/api/acknowledgements.ts DELETE /api/v1/security/acknowledgements/{id}": 1,
     "src/lib/api/admin.ts POST /api/v1/users/{id}/totp/reset": 1,
@@ -11,6 +14,7 @@
     "src/lib/api/approvals.ts POST /api/v1/approval/{id}/approve": 1,
     "src/lib/api/approvals.ts POST /api/v1/approval/{id}/reject": 1,
     "src/lib/api/artifacts.ts GET /api/v1/repositories/{key}/artifacts": 1,
+    "src/lib/api/artifacts.ts GET /api/v1/repositories/{key}/artifacts/{path}": 1,
     "src/lib/api/artifacts.ts POST /api/v1/repositories/{key}/cache/invalidate": 1,
     "src/lib/api/attestation-policy.ts GET /api/v1/attestations/policy": 1,
     "src/lib/api/audit.ts GET /api/v1/admin/audit": 1,
@@ -44,6 +48,7 @@
     "src/lib/api/image-builds.ts GET /api/v1/repositories/{key}/image-builds": 1,
     "src/lib/api/image-builds.ts GET /api/v1/repositories/{key}/image-builds/{id}": 1,
     "src/lib/api/image-builds.ts POST /api/v1/repositories/{key}/image-builds": 1,
+    "src/lib/api/image-builds.ts GET /api/v1/repositories/{key}/image-builds/{id}/log": 1,
     "src/lib/api/maintenance.ts POST /api/v1/admin/storage/ledger/backfill": 1,
     "src/lib/api/maintenance.ts POST /api/v1/admin/packages/backfill": 1,
     "src/lib/api/mcp.ts GET /api/v1/artifacts/{id}/metadata": 1,
@@ -68,6 +73,7 @@
     "src/lib/api/profile.ts PATCH /api/v1/users/me": 1,
     "src/lib/api/projects.ts GET /api/v1/projects": 1,
     "src/lib/api/projects.ts GET /api/v1/repositories": 1,
+    "src/lib/api/promotion.ts POST /api/v1/promotion/repositories/{key}/artifacts/{artifact_id}/reject": 1,
     "src/lib/api/proxy-blocked.ts GET /api/v1/security/proxy-blocked": 1,
     "src/lib/api/proxy-sbom.ts GET /api/v1/repositories/{key}/security/proxy-sbom": 1,
     "src/lib/api/proxy-scans.ts GET /api/v1/repositories/{key}/security/proxy-scans": 2,
@@ -115,8 +121,11 @@
     "src/lib/api/system-config.ts GET /api/v1/system/config": 1,
     "src/lib/api/token-policy.ts GET /api/v1/admin/settings/token-policy": 1,
     "src/lib/api/token-policy.ts PUT /api/v1/admin/settings/token-policy": 1,
+    "src/lib/api/tree.ts GET /api/v1/tree/content": 1,
+    "src/lib/api/uploads.ts PATCH /api/v1/uploads/{session_id}": 1,
     "src/lib/api/versions.ts GET /api/v1/repositories/{key}/versions/{path}": 1,
-    "src/lib/api/vuln-db.ts GET /api/v1/admin/security/vuln-db": 1
+    "src/lib/api/vuln-db.ts GET /api/v1/admin/security/vuln-db": 1,
+    "src/app/(auth)/callback/page.tsx POST /api/v1/auth/sso/exchange": 1
   },
   "notInSdk": {
     "src/lib/api/conda.ts DELETE /conda/{}/{}": 1,

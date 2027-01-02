@@ -67,7 +67,7 @@ describe("packagesApi", () => {
     expect(await packagesApi.get("p1")).toEqual(SDK_PACKAGE);
   });
 
-  // Backend 1.12.1 and later answer null when no count was observed (#1085).
+  // The backend answers null when it cannot attribute downloads to a package.
   it("keeps an unknown download count null, for a package and its versions", async () => {
     mockGetPackage.mockResolvedValue({ data: { ...SDK_PACKAGE, download_count: null }, error: undefined });
     mockGetPackageVersions.mockResolvedValue({

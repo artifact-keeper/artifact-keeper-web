@@ -149,7 +149,8 @@ const BlastRadiusSchema = z
     summary: SummarySchema,
     affected_repos: z.array(AffectedRepoSchema),
     downloaders: z.array(DownloaderSchema),
-    proxy_exposure: ProxyExposureSchema.nullish(),
+    // Not shown on the page, so an unexpected shape must not fail the rest of it.
+    proxy_exposure: ProxyExposureSchema.nullish().catch(undefined),
     total_downloaders: z.number(),
     page: z.number(),
     per_page: z.number(),

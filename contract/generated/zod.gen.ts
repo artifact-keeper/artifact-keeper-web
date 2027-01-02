@@ -26,7 +26,7 @@ export const zAcceptedGradeStatus = z.enum([
 /**
  * One principal that can read an affected artifact but has not downloaded it.
  */
-export const zAccessibleUser = z.object({
+export const zAccessibleUser = z.strictObject({
     reason: z.string(),
     user_id: z.uuid(),
     username: z.string(),
@@ -36,7 +36,7 @@ export const zAccessibleUser = z.object({
 /**
  * One acknowledgement decision (#5153).
  */
-export const zAcknowledgementResponse = z.object({
+export const zAcknowledgementResponse = z.strictObject({
     acknowledged_at: z.iso.datetime(),
     acknowledged_by: z.uuid().nullish(),
     advisory: z.string(),
@@ -58,7 +58,7 @@ export const zAcknowledgementResponse = z.object({
     state: z.string()
 });
 
-export const zAcknowledgementListResponse = z.object({
+export const zAcknowledgementListResponse = z.strictObject({
     items: z.array(zAcknowledgementResponse),
     total: z.int()
 });
@@ -68,37 +68,37 @@ export const zAcknowledgementListResponse = z.object({
  */
 export const zAcknowledgementScopeParam = z.enum(['repository', 'all_repositories']);
 
-export const zAcknowledgeRequest = z.object({
+export const zAcknowledgeRequest = z.strictObject({
     expires_at: z.iso.datetime().nullish(),
     reason: z.string(),
     repository_id: z.uuid().nullish(),
     scope: zAcknowledgementScopeParam.optional()
 });
 
-export const zAddArtifactLabelRequest = z.object({
+export const zAddArtifactLabelRequest = z.strictObject({
     value: z.string().optional()
 });
 
-export const zAddLabelRequest = z.object({
+export const zAddLabelRequest = z.strictObject({
     value: z.string().optional()
 });
 
-export const zAddPeerLabelRequest = z.object({
+export const zAddPeerLabelRequest = z.strictObject({
     value: z.string().optional()
 });
 
-export const zAddProjectMemberRequest = z.object({
+export const zAddProjectMemberRequest = z.strictObject({
     actions: z.array(z.string()),
     principal_id: z.uuid(),
     principal_type: z.string()
 });
 
-export const zAddVirtualMemberRequest = z.object({
+export const zAddVirtualMemberRequest = z.strictObject({
     member_key: z.string(),
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
 
-export const zAdminUserResponse = z.object({
+export const zAdminUserResponse = z.strictObject({
     auth_provider: z.string(),
     created_at: z.iso.datetime(),
     display_name: z.string().nullish(),
@@ -121,7 +121,7 @@ export const zAdminUserResponse = z.object({
  * cleaner list, and this endpoint exists to stop things looking cleaner than
  * they are.
  */
-export const zAdvisoryResponse = z.object({
+export const zAdvisoryResponse = z.strictObject({
     id: z.string(),
     severity: z.string(),
     summary: z.string().nullish(),
@@ -131,7 +131,7 @@ export const zAdvisoryResponse = z.object({
 /**
  * The advisory-feed status behind a component list.
  */
-export const zAdvisoryScanResponse = z.object({
+export const zAdvisoryScanResponse = z.strictObject({
     reason: z.string().nullish(),
     status: z.string()
 });
@@ -139,7 +139,7 @@ export const zAdvisoryScanResponse = z.object({
 /**
  * One affected artifact, for `group_by=artifact`.
  */
-export const zAffectedArtifactRow = z.object({
+export const zAffectedArtifactRow = z.strictObject({
     artifact_id: z.uuid(),
     artifact_path: z.string(),
     critical: z.int(),
@@ -153,14 +153,14 @@ export const zAffectedArtifactRow = z.object({
 /**
  * One repository containing an affected artifact, with its access exposure.
  */
-export const zAffectedRepo = z.object({
+export const zAffectedRepo = z.strictObject({
     access_scope: z.string(),
     is_public: z.boolean(),
     repository_id: z.uuid(),
     repository_key: z.string()
 });
 
-export const zAgeGateConfigResponse = z.object({
+export const zAgeGateConfigResponse = z.strictObject({
     enabled: z.boolean(),
     instance_locked: z.boolean(),
     min_age_days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -168,7 +168,7 @@ export const zAgeGateConfigResponse = z.object({
     repository_key: z.string()
 });
 
-export const zAgeGateReviewResponse = z.object({
+export const zAgeGateReviewResponse = z.strictObject({
     approved_through: z.iso.datetime().nullish(),
     id: z.uuid(),
     instance_locked: z.boolean(),
@@ -191,7 +191,7 @@ export const zAgeGateReviewResponse = z.object({
 /**
  * Alert state for a service.
  */
-export const zAlertState = z.object({
+export const zAlertState = z.strictObject({
     consecutive_failures: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     current_status: z.string(),
     last_alert_sent_at: z.iso.datetime().nullish(),
@@ -217,7 +217,7 @@ export const zAliasMapState = z.enum([
  * verdict. The unmapped coverage it causes still degrades the scan to
  * `partial`, rather than rendering an unexamined package as clean.
  */
-export const zAliasMapStatus = z.object({
+export const zAliasMapStatus = z.strictObject({
     age_seconds: z.int().nullish(),
     builtin_fallback: z.boolean(),
     checked_at: z.iso.datetime(),
@@ -237,7 +237,7 @@ export const zAliasMapStatus = z.object({
 /**
  * One allowlist entry, as stored and as exchanged over the API.
  */
-export const zAllowlistEntry = z.object({
+export const zAllowlistEntry = z.strictObject({
     name: z.string(),
     subdirs: z.array(z.string()).optional(),
     version: z.string().nullish()
@@ -252,7 +252,7 @@ export const zAllowlistScope = z.enum(['all_members', 'remote_only']);
  * Returned by `POST /api/v1/uploads` (status 200, no session opened) when
  * `skip_if_present` is set and the artifact is already stored.
  */
-export const zAlreadyPresentResponse = z.object({
+export const zAlreadyPresentResponse = z.strictObject({
     already_present: z.boolean(),
     artifact_id: z.uuid(),
     checksum_sha256: z.string(),
@@ -260,14 +260,14 @@ export const zAlreadyPresentResponse = z.object({
     size: z.int()
 });
 
-export const zAnnouncePeerRequest = z.object({
+export const zAnnouncePeerRequest = z.strictObject({
     api_key: z.string(),
     endpoint_url: z.string(),
     name: z.string(),
     peer_id: z.uuid()
 });
 
-export const zApiTokenCreatedResponse = z.object({
+export const zApiTokenCreatedResponse = z.strictObject({
     expires_at: z.iso.datetime().nullish(),
     id: z.uuid(),
     name: z.string(),
@@ -278,7 +278,7 @@ export const zApiTokenCreatedResponse = z.object({
 /**
  * The API token expiration policy, as stored and as served by the admin API.
  */
-export const zApiTokenExpiryPolicy = z.object({
+export const zApiTokenExpiryPolicy = z.strictObject({
     apply_to_service_accounts: z.boolean().optional(),
     default_days: z.int().nullish(),
     max_days: z.int(),
@@ -286,7 +286,7 @@ export const zApiTokenExpiryPolicy = z.object({
     require_expiration: z.boolean()
 });
 
-export const zApiTokenResponse = z.object({
+export const zApiTokenResponse = z.strictObject({
     created_at: z.iso.datetime(),
     expires_at: z.iso.datetime().nullish(),
     id: z.uuid(),
@@ -298,18 +298,18 @@ export const zApiTokenResponse = z.object({
     token_prefix: z.string()
 });
 
-export const zApiTokenListResponse = z.object({
+export const zApiTokenListResponse = z.strictObject({
     items: z.array(zApiTokenResponse)
 });
 
-export const zApprovalHistoryQuery = z.object({
+export const zApprovalHistoryQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     source_repository: z.string().nullish(),
     status: z.string().nullish()
 });
 
-export const zApprovalRequest = z.object({
+export const zApprovalRequest = z.strictObject({
     artifact_id: z.uuid(),
     notes: z.string().nullish(),
     skip_policy_check: z.boolean().optional(),
@@ -320,11 +320,11 @@ export const zApprovalRequest = z.object({
 /**
  * Body of a request for approval.
  */
-export const zApprovalRequestBody = z.object({
+export const zApprovalRequestBody = z.strictObject({
     note: z.string().nullish()
 });
 
-export const zApprovalResponse = z.object({
+export const zApprovalResponse = z.strictObject({
     artifact_checksum_sha256: z.string().nullish(),
     artifact_id: z.uuid(),
     id: z.uuid(),
@@ -342,14 +342,14 @@ export const zApprovalResponse = z.object({
     target_repository: z.string()
 });
 
-export const zArtifactEvalEntry = z.object({
+export const zArtifactEvalEntry = z.strictObject({
     artifact_id: z.uuid(),
     passed: z.boolean(),
     violations: z.array(z.string()),
     warnings: z.array(z.string())
 });
 
-export const zArtifactFilterSchema = z.object({
+export const zArtifactFilterSchema = z.strictObject({
     exclude_paths: z.array(z.string()).optional(),
     include_paths: z.array(z.string()).optional(),
     match_tags: z.record(z.string(), z.string()).optional(),
@@ -357,12 +357,12 @@ export const zArtifactFilterSchema = z.object({
     max_size_bytes: z.int().nullish()
 });
 
-export const zArtifactLabelEntrySchema = z.object({
+export const zArtifactLabelEntrySchema = z.strictObject({
     key: z.string(),
     value: z.string().optional()
 });
 
-export const zArtifactLabelResponse = z.object({
+export const zArtifactLabelResponse = z.strictObject({
     artifact_id: z.uuid(),
     created_at: z.iso.datetime(),
     id: z.uuid(),
@@ -370,12 +370,12 @@ export const zArtifactLabelResponse = z.object({
     value: z.string()
 });
 
-export const zArtifactLabelsListResponse = z.object({
+export const zArtifactLabelsListResponse = z.strictObject({
     items: z.array(zArtifactLabelResponse),
     total: z.int().gte(0)
 });
 
-export const zArtifactMetadataResponse = z.object({
+export const zArtifactMetadataResponse = z.strictObject({
     artifact_id: z.uuid(),
     format: z.string(),
     metadata: z.unknown(),
@@ -387,7 +387,7 @@ export const zArtifactMetadataResponse = z.object({
  * (#4050). Mirrors the JSONB document the `artifacts_origin_fill` /
  * backfill SQL derives; keep the two in lockstep.
  */
-export const zArtifactOrigin = z.object({
+export const zArtifactOrigin = z.strictObject({
     kind: z.string(),
     repository_key: z.string(),
     upstream_url: z.string().nullish(),
@@ -397,12 +397,12 @@ export const zArtifactOrigin = z.object({
 /**
  * One artifact the client holds locally.
  */
-export const zArtifactPresenceItem = z.object({
+export const zArtifactPresenceItem = z.strictObject({
     path: z.string(),
     sha256: z.string()
 });
 
-export const zArtifactStatsResponse = z.object({
+export const zArtifactStatsResponse = z.strictObject({
     artifact_id: z.uuid(),
     download_count: z.int(),
     first_downloaded: z.iso.datetime().nullish(),
@@ -416,14 +416,14 @@ export const zArtifactStatsResponse = z.object({
  * HEAD, and any other string selects by human `version_label`. Ignored on
  * repositories without versioning enabled.
  */
-export const zArtifactVersionQuery = z.object({
+export const zArtifactVersionQuery = z.strictObject({
     version: z.string().nullish()
 });
 
 /**
  * One immutable stored revision of a versioned artifact (#2367).
  */
-export const zArtifactVersionResponse = z.object({
+export const zArtifactVersionResponse = z.strictObject({
     checksum_sha256: z.string(),
     content_type: z.string(),
     created_at: z.iso.datetime(),
@@ -437,13 +437,13 @@ export const zArtifactVersionResponse = z.object({
 /**
  * Version history for one artifact coordinate, newest first (#2367).
  */
-export const zArtifactVersionListResponse = z.object({
+export const zArtifactVersionListResponse = z.strictObject({
     items: z.array(zArtifactVersionResponse),
     path: z.string(),
     repository_key: z.string()
 });
 
-export const zAssignRepoRequest = z.object({
+export const zAssignRepoRequest = z.strictObject({
     replication_filter: z.record(z.string(), z.unknown()),
     replication_mode: z.string().nullish(),
     replication_schedule: z.string().nullish(),
@@ -451,14 +451,14 @@ export const zAssignRepoRequest = z.object({
     sync_enabled: z.boolean().nullish()
 });
 
-export const zAssignRoleRequest = z.object({
+export const zAssignRoleRequest = z.strictObject({
     role_id: z.uuid()
 });
 
 /**
  * A single audit-log row in a query response.
  */
-export const zAuditLogItem = z.object({
+export const zAuditLogItem = z.strictObject({
     action: z.string(),
     actor_username: z.string().nullish(),
     correlation_id: z.string(),
@@ -474,7 +474,7 @@ export const zAuditLogItem = z.object({
 /**
  * Paginated audit-log query response.
  */
-export const zAuditLogListResponse = z.object({
+export const zAuditLogListResponse = z.strictObject({
     items: z.array(zAuditLogItem),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -484,7 +484,7 @@ export const zAuditLogListResponse = z.object({
 /**
  * Authentication provider availability.
  */
-export const zAuthConfig = z.object({
+export const zAuthConfig = z.strictObject({
     admin_break_glass_enabled: z.boolean().nullish(),
     device_authorization_enabled: z.boolean(),
     ldap_enabled: z.boolean(),
@@ -498,7 +498,7 @@ export const zAuthConfig = z.object({
  * Non-secret provider settings for an `aws_ecr` / `aws_codeartifact` upstream
  * (#1559).
  */
-export const zAwsUpstreamAuthRequest = z.object({
+export const zAwsUpstreamAuthRequest = z.strictObject({
     domain: z.string().nullish(),
     domain_owner: z.string().nullish(),
     duration_seconds: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -506,7 +506,7 @@ export const zAwsUpstreamAuthRequest = z.object({
     registry_id: z.string().nullish()
 });
 
-export const zBackupResponse = z.object({
+export const zBackupResponse = z.strictObject({
     artifact_count: z.int(),
     completed_at: z.iso.datetime().nullish(),
     created_at: z.iso.datetime(),
@@ -520,7 +520,7 @@ export const zBackupResponse = z.object({
     type: z.string()
 });
 
-export const zBackupListResponse = z.object({
+export const zBackupListResponse = z.strictObject({
     items: z.array(zBackupResponse),
     total: z.int()
 });
@@ -546,7 +546,7 @@ export const zBannerTarget = z.enum([
 /**
  * A banner as stored.
  */
-export const zBanner = z.object({
+export const zBanner = z.strictObject({
     created_at: z.iso.datetime(),
     created_by: z.uuid().nullish(),
     enabled: z.boolean(),
@@ -566,14 +566,14 @@ export const zBanner = z.object({
  * An admin's view of a banner: everything stored, plus whether it is
  * displayed right now.
  */
-export const zAdminBanner = zBanner.and(z.object({
+export const zAdminBanner = zBanner.extend({
     active: z.boolean()
-}));
+});
 
 /**
  * Create / full-replace payload.
  */
-export const zBannerInput = z.object({
+export const zBannerInput = z.strictObject({
     enabled: z.boolean().nullish(),
     ends_at: z.iso.datetime().nullish(),
     link_url: z.string().nullish(),
@@ -584,7 +584,7 @@ export const zBannerInput = z.object({
     title: z.string()
 });
 
-export const zBannerListResponse = z.object({
+export const zBannerListResponse = z.strictObject({
     banners: z.array(zAdminBanner)
 });
 
@@ -594,7 +594,7 @@ export const zBannerListResponse = z.object({
  * repository's cache), otherwise `found: false` and the console falls back
  * to guessing from the name.
  */
-export const zBaseImageInfo = z.object({
+export const zBaseImageInfo = z.strictObject({
     architecture: z.string().nullish(),
     digest: z.string().nullish(),
     found: z.boolean(),
@@ -609,7 +609,7 @@ export const zBaseImageInfo = z.object({
 /**
  * One downloader (or the anonymous bucket) of an affected artifact.
  */
-export const zBlastDownloader = z.object({
+export const zBlastDownloader = z.strictObject({
     distinct_ip_count: z.int(),
     download_count: z.int(),
     first_download: z.iso.datetime(),
@@ -622,7 +622,7 @@ export const zBlastDownloader = z.object({
 /**
  * Aggregate exposure counts, scoped to the requested download window.
  */
-export const zBlastRadiusSummary = z.object({
+export const zBlastRadiusSummary = z.strictObject({
     affected_artifact_count: z.int(),
     affected_repo_count: z.int(),
     anonymous_download_present: z.boolean(),
@@ -634,19 +634,19 @@ export const zBlastRadiusSummary = z.object({
 /**
  * Echo of what the blast radius was computed for.
  */
-export const zBlastRadiusTargetInfo = z.object({
+export const zBlastRadiusTargetInfo = z.strictObject({
     kind: z.string(),
     value: z.string()
 });
 
-export const zBuildArtifact = z.object({
+export const zBuildArtifact = z.strictObject({
     checksum_sha256: z.string(),
     name: z.string(),
     path: z.string(),
     size_bytes: z.int()
 });
 
-export const zBuildArtifactDiff = z.object({
+export const zBuildArtifactDiff = z.strictObject({
     name: z.string(),
     new_checksum: z.string(),
     new_size_bytes: z.int(),
@@ -655,7 +655,7 @@ export const zBuildArtifactDiff = z.object({
     path: z.string()
 });
 
-export const zBuildArtifactInputPayload = z.object({
+export const zBuildArtifactInputPayload = z.strictObject({
     checksum_sha256: z.string(),
     module_name: z.string().nullish(),
     name: z.string(),
@@ -663,11 +663,11 @@ export const zBuildArtifactInputPayload = z.object({
     size_bytes: z.int()
 });
 
-export const zAddBuildArtifactsRequest = z.object({
+export const zAddBuildArtifactsRequest = z.strictObject({
     artifacts: z.array(zBuildArtifactInputPayload)
 });
 
-export const zBuildArtifactResponse = z.object({
+export const zBuildArtifactResponse = z.strictObject({
     build_id: z.uuid(),
     checksum_sha256: z.string(),
     created_at: z.iso.datetime(),
@@ -678,16 +678,16 @@ export const zBuildArtifactResponse = z.object({
     size_bytes: z.int()
 });
 
-export const zAddBuildArtifactsResponse = z.object({
+export const zAddBuildArtifactsResponse = z.strictObject({
     artifacts: z.array(zBuildArtifactResponse)
 });
 
-export const zBuildDiffQuery = z.object({
+export const zBuildDiffQuery = z.strictObject({
     build_a: z.uuid(),
     build_b: z.uuid()
 });
 
-export const zBuildDiffResponse = z.object({
+export const zBuildDiffResponse = z.strictObject({
     added: z.array(zBuildArtifact),
     build_a: z.uuid(),
     build_b: z.uuid(),
@@ -695,13 +695,13 @@ export const zBuildDiffResponse = z.object({
     removed: z.array(zBuildArtifact)
 });
 
-export const zBuildModule = z.object({
+export const zBuildModule = z.strictObject({
     artifacts: z.array(zBuildArtifact),
     id: z.uuid(),
     name: z.string()
 });
 
-export const zBuildResponse = z.object({
+export const zBuildResponse = z.strictObject({
     agent: z.string().nullish(),
     artifact_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     created_at: z.iso.datetime(),
@@ -721,7 +721,7 @@ export const zBuildResponse = z.object({
     vcs_url: z.string().nullish()
 });
 
-export const zBuildRow = z.object({
+export const zBuildRow = z.strictObject({
     agent: z.string().nullish(),
     artifact_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     build_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -743,7 +743,7 @@ export const zBulkAction = z.enum(['approve', 'block']);
 /**
  * Body of a full-name-glob bulk approval.
  */
-export const zBulkApproveRequest = z.object({
+export const zBulkApproveRequest = z.strictObject({
     dryRun: z.boolean().optional(),
     includeReview: z.boolean().optional(),
     pattern: z.string(),
@@ -753,7 +753,7 @@ export const zBulkApproveRequest = z.object({
 /**
  * Body of a full-name-glob bulk block.
  */
-export const zBulkBlockRequest = z.object({
+export const zBulkBlockRequest = z.strictObject({
     dryRun: z.boolean().optional(),
     pattern: z.string(),
     reason: z.string().nullish()
@@ -762,7 +762,7 @@ export const zBulkBlockRequest = z.object({
 /**
  * Body of a bulk decision by id.
  */
-export const zBulkDecideRequest = z.object({
+export const zBulkDecideRequest = z.strictObject({
     action: zBulkAction,
     ids: z.array(z.uuid()),
     reason: z.string().nullish()
@@ -771,7 +771,7 @@ export const zBulkDecideRequest = z.object({
 /**
  * The answer of a bulk decision by id.
  */
-export const zBulkDecideResult = z.object({
+export const zBulkDecideResult = z.strictObject({
     action: zBulkAction,
     decided: z.array(z.uuid()),
     notFound: z.array(z.uuid()),
@@ -779,7 +779,7 @@ export const zBulkDecideResult = z.object({
     unchanged: z.array(z.uuid())
 });
 
-export const zBulkEvaluationResponse = z.object({
+export const zBulkEvaluationResponse = z.strictObject({
     failed: z.int().gte(0),
     passed: z.int().gte(0),
     results: z.array(zArtifactEvalEntry),
@@ -788,7 +788,7 @@ export const zBulkEvaluationResponse = z.object({
     total_artifacts: z.int().gte(0)
 });
 
-export const zBulkPromoteRequest = z.object({
+export const zBulkPromoteRequest = z.strictObject({
     artifact_ids: z.array(z.uuid()),
     notes: z.string().nullish(),
     skip_policy_check: z.boolean().optional(),
@@ -798,7 +798,7 @@ export const zBulkPromoteRequest = z.object({
 /**
  * The answer of a full-name-glob bulk approval or block.
  */
-export const zBulkResult = z.object({
+export const zBulkResult = z.strictObject({
     approved: z.int().gte(0),
     blocked: z.int().gte(0),
     dryRun: z.boolean(),
@@ -807,7 +807,7 @@ export const zBulkResult = z.object({
     skippedReview: z.int().gte(0)
 });
 
-export const zBulkStatusRequest = z.object({
+export const zBulkStatusRequest = z.strictObject({
     ids: z.array(z.uuid()),
     reason: z.string()
 });
@@ -815,7 +815,7 @@ export const zBulkStatusRequest = z.object({
 /**
  * A bundle export or import job.
  */
-export const zBundleJob = z.object({
+export const zBundleJob = z.strictObject({
     bundle_id: z.uuid().nullish(),
     bundle_kind: z.string(),
     completed_items: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -842,7 +842,7 @@ export const zBundleJob = z.object({
 /**
  * One artifact record within a job.
  */
-export const zBundleJobItem = z.object({
+export const zBundleJobItem = z.strictObject({
     artifact_id: z.uuid().nullish(),
     blob_path: z.string(),
     created_at: z.iso.datetime(),
@@ -857,13 +857,13 @@ export const zBundleJobItem = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zBundleJobItemListResponse = z.object({
+export const zBundleJobItemListResponse = z.strictObject({
     items: z.array(zBundleJobItem),
     page: z.int(),
     per_page: z.int()
 });
 
-export const zBundleJobListResponse = z.object({
+export const zBundleJobListResponse = z.strictObject({
     items: z.array(zBundleJob),
     page: z.int(),
     per_page: z.int()
@@ -881,7 +881,7 @@ export const zBundleKind = z.enum([
 /**
  * Structured 501 for operations a later PR implements.
  */
-export const zBundleNotImplementedResponse = z.object({
+export const zBundleNotImplementedResponse = z.strictObject({
     code: z.string(),
     message: z.string(),
     tracking_issue: z.string()
@@ -890,7 +890,7 @@ export const zBundleNotImplementedResponse = z.object({
 /**
  * `202` answer of a seed request.
  */
-export const zCacheSeedAcceptedResponse = z.object({
+export const zCacheSeedAcceptedResponse = z.strictObject({
     concurrency: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     duplicates_ignored: z.int(),
     job_id: z.uuid(),
@@ -905,7 +905,7 @@ export const zCacheSeedAcceptedResponse = z.object({
 /**
  * One inventory row of a seed job.
  */
-export const zCacheSeedItem = z.object({
+export const zCacheSeedItem = z.strictObject({
     checksum_sha256: z.string().nullish(),
     path: z.string(),
     position: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -918,7 +918,7 @@ export const zCacheSeedItem = z.object({
 /**
  * Seed options. Unknown fields are ignored.
  */
-export const zCacheSeedOptions = z.object({
+export const zCacheSeedOptions = z.strictObject({
     concurrency: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     max_total_bytes: z.int().nullish()
 });
@@ -926,7 +926,7 @@ export const zCacheSeedOptions = z.object({
 /**
  * Body of `POST /api/v1/repositories/{key}/cache/seed`.
  */
-export const zCacheSeedRequest = z.object({
+export const zCacheSeedRequest = z.strictObject({
     content: z.record(z.string(), z.unknown()),
     kind: z.string(),
     options: zCacheSeedOptions.optional()
@@ -935,7 +935,7 @@ export const zCacheSeedRequest = z.object({
 /**
  * Item counts of a seed job.
  */
-export const zCacheSeedSummary = z.object({
+export const zCacheSeedSummary = z.strictObject({
     already_cached: z.int(),
     cached: z.int(),
     cached_bytes: z.int(),
@@ -947,7 +947,7 @@ export const zCacheSeedSummary = z.object({
 /**
  * A seed job and its inventory, in input order.
  */
-export const zCacheSeedJobResponse = z.object({
+export const zCacheSeedJobResponse = z.strictObject({
     concurrency: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     created_at: z.iso.datetime(),
     error_summary: z.string().nullish(),
@@ -963,7 +963,7 @@ export const zCacheSeedJobResponse = z.object({
     total_items: z.int()
 });
 
-export const zCacheTtlResponse = z.object({
+export const zCacheTtlResponse = z.strictObject({
     cache_ttl_seconds: z.int(),
     repository_key: z.string()
 });
@@ -971,7 +971,7 @@ export const zCacheTtlResponse = z.object({
 /**
  * Current proxy-cache usage of one repository.
  */
-export const zCacheUsage = z.object({
+export const zCacheUsage = z.strictObject({
     bytes: z.int(),
     entries: z.int()
 });
@@ -980,7 +980,7 @@ export const zCacheUsage = z.object({
  * Lint verdict of a name's latest ingested version: unacknowledged
  * findings per action (`scan_findings` of its newest `mcp_lint` run).
  */
-export const zCatalogLint = z.object({
+export const zCatalogLint = z.strictObject({
     block: z.int(),
     review: z.int(),
     version: z.string(),
@@ -991,7 +991,7 @@ export const zCatalogLint = z.object({
  * A `name@version` row of a server (an administrator's pin, or a version
  * re-queued by content drift).
  */
-export const zCatalogPin = z.object({
+export const zCatalogPin = z.strictObject({
     contentDrift: z.record(z.string(), z.unknown()).nullish(),
     evaluationReason: z.string().nullish(),
     id: z.uuid(),
@@ -1003,7 +1003,7 @@ export const zCatalogPin = z.object({
  * Risk inputs of a name, cached by the sync from the latest upstream
  * document it saw (`formats::mcp::server_risk_summary`).
  */
-export const zCatalogSummary = z.object({
+export const zCatalogSummary = z.strictObject({
     lint: zCatalogLint.nullish(),
     packagesCount: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     registryTypes: z.array(z.string()),
@@ -1015,7 +1015,7 @@ export const zCatalogSummary = z.object({
 /**
  * One ingested version (an `artifacts` row of the Remote).
  */
-export const zCatalogVersion = z.object({
+export const zCatalogVersion = z.strictObject({
     artifactId: z.uuid(),
     unresolved: z.array(z.record(z.string(), z.unknown())),
     upstreamStatus: z.string(),
@@ -1025,7 +1025,7 @@ export const zCatalogVersion = z.object({
 /**
  * One upstream server name of the catalog.
  */
-export const zCatalogItem = z.object({
+export const zCatalogItem = z.strictObject({
     approvalRequests: z.record(z.string(), z.unknown()),
     denied: z.boolean().nullish(),
     description: z.string().nullish(),
@@ -1051,23 +1051,23 @@ export const zCatalogItem = z.object({
 /**
  * One catalog page.
  */
-export const zCatalogPage = z.object({
+export const zCatalogPage = z.strictObject({
     counts: z.record(z.string(), z.int()),
     items: z.array(zCatalogItem),
     nextCursor: z.string().nullish()
 });
 
-export const zChangePasswordRequest = z.object({
+export const zChangePasswordRequest = z.strictObject({
     current_password: z.string().nullish(),
     new_password: z.string()
 });
 
-export const zCheckLicenseComplianceRequest = z.object({
+export const zCheckLicenseComplianceRequest = z.strictObject({
     licenses: z.array(z.string()),
     repository_id: z.uuid().nullish()
 });
 
-export const zCheckResponse = z.object({
+export const zCheckResponse = z.strictObject({
     artifact_id: z.uuid(),
     check_type: z.string(),
     checker_version: z.string().nullish(),
@@ -1090,12 +1090,12 @@ export const zCheckResponse = z.object({
     suppressed_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zCheckStatus = z.object({
+export const zCheckStatus = z.strictObject({
     message: z.string().nullish(),
     status: z.string()
 });
 
-export const zCheckSummary = z.object({
+export const zCheckSummary = z.strictObject({
     check_type: z.string(),
     completed_at: z.iso.datetime().nullish(),
     issues_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -1104,7 +1104,7 @@ export const zCheckSummary = z.object({
     status: z.string()
 });
 
-export const zArtifactHealthResponse = z.object({
+export const zArtifactHealthResponse = z.strictObject({
     artifact_id: z.uuid(),
     checks: z.array(zCheckSummary),
     checks_passed: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -1120,7 +1120,7 @@ export const zArtifactHealthResponse = z.object({
     total_issues: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zChecksumArtifact = z.object({
+export const zChecksumArtifact = z.strictObject({
     checksum_sha256: z.string(),
     content_type: z.string(),
     created_at: z.iso.datetime(),
@@ -1136,15 +1136,15 @@ export const zChecksumArtifact = z.object({
 /**
  * The answer to a delete bound to a sha256.
  */
-export const zChecksumDeleteResponse = z.object({
+export const zChecksumDeleteResponse = z.strictObject({
     deleted: z.boolean()
 });
 
-export const zChecksumSearchResponse = z.object({
+export const zChecksumSearchResponse = z.strictObject({
     artifacts: z.array(zChecksumArtifact)
 });
 
-export const zChunkAvailabilityResponse = z.object({
+export const zChunkAvailabilityResponse = z.strictObject({
     artifact_id: z.uuid(),
     available_chunks: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     chunk_bitmap: z.array(z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
@@ -1152,7 +1152,7 @@ export const zChunkAvailabilityResponse = z.object({
     total_chunks: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zChunkEntry = z.object({
+export const zChunkEntry = z.strictObject({
     byte_length: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     byte_offset: z.int(),
     checksum: z.string(),
@@ -1161,19 +1161,19 @@ export const zChunkEntry = z.object({
     status: z.string()
 });
 
-export const zChunkManifestResponse = z.object({
+export const zChunkManifestResponse = z.strictObject({
     chunks: z.array(zChunkEntry),
     session_id: z.uuid()
 });
 
-export const zChunkResponse = z.object({
+export const zChunkResponse = z.strictObject({
     bytes_received: z.int(),
     chunk_index: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     chunks_completed: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     chunks_remaining: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zCiOidcMappingResponse = z.object({
+export const zCiOidcMappingResponse = z.strictObject({
     allowed_repo_ids: z.array(z.uuid()).nullish(),
     claim_filters: z.unknown(),
     created_at: z.iso.datetime(),
@@ -1188,7 +1188,7 @@ export const zCiOidcMappingResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zCiOidcProviderResponse = z.object({
+export const zCiOidcProviderResponse = z.strictObject({
     audience: z.string(),
     created_at: z.iso.datetime(),
     id: z.uuid(),
@@ -1206,41 +1206,41 @@ export const zCiOidcProviderResponse = z.object({
 /**
  * Body for toggle endpoint.
  */
-export const zCiOidcToggleRequest = z.object({
+export const zCiOidcToggleRequest = z.strictObject({
     enabled: z.boolean()
 });
 
-export const zCiTokenRequest = z.object({
+export const zCiTokenRequest = z.strictObject({
     provider_id: z.uuid().nullish()
 });
 
-export const zCiTokenResponse = z.object({
+export const zCiTokenResponse = z.strictObject({
     access_token: z.string(),
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     token_type: z.string(),
     username: z.string()
 });
 
-export const zCleanupRequest = z.object({
+export const zCleanupRequest = z.strictObject({
     cleanup_audit_logs: z.boolean().nullish(),
     cleanup_old_backups: z.boolean().nullish(),
     cleanup_stale_peers: z.boolean().nullish(),
     cleanup_stale_uploads: z.boolean().nullish()
 });
 
-export const zCleanupResponse = z.object({
+export const zCleanupResponse = z.strictObject({
     audit_logs_deleted: z.int(),
     backups_deleted: z.int(),
     peers_marked_offline: z.int(),
     stale_uploads_deleted: z.int()
 });
 
-export const zCompleteChunkBody = z.object({
+export const zCompleteChunkBody = z.strictObject({
     checksum: z.string(),
     source_peer_id: z.uuid().nullish()
 });
 
-export const zCompleteResponse = z.object({
+export const zCompleteResponse = z.strictObject({
     artifact_id: z.uuid(),
     checksum_sha256: z.string(),
     path: z.string(),
@@ -1250,14 +1250,14 @@ export const zCompleteResponse = z.object({
 /**
  * How much of the package we managed to read.
  */
-export const zCompletenessResponse = z.object({
+export const zCompletenessResponse = z.strictObject({
     files_read: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     files_total: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     reason: z.string().nullish(),
     status: z.string()
 });
 
-export const zComponentResponse = z.object({
+export const zComponentResponse = z.strictObject({
     author: z.string().nullish(),
     component_type: z.string().nullish(),
     cpe: z.string().nullish(),
@@ -1277,13 +1277,13 @@ export const zComponentResponse = z.object({
  * The allowlist of a virtual conda repository, as stored and as accepted by
  * `PUT /api/v1/repositories/{key}/allowlist`.
  */
-export const zCondaAllowlist = z.object({
+export const zCondaAllowlist = z.strictObject({
     enabled: z.boolean(),
     entries: z.array(zAllowlistEntry).optional(),
     scope: zAllowlistScope.nullish()
 });
 
-export const zCondaAllowlistResponse = z.object({
+export const zCondaAllowlistResponse = z.strictObject({
     enabled: z.boolean(),
     entries: z.array(zAllowlistEntry),
     entry_count: z.int().gte(0),
@@ -1316,7 +1316,7 @@ export const zCondaAllowlistResponse = z.object({
  * `curation_packages.attestation_state` (`absent` = no record,
  * `present` = a record that is unverified or failed, `verified`).
  */
-export const zCondaPolicyPredicates = z.object({
+export const zCondaPolicyPredicates = z.strictObject({
     allowed_channels: z.array(z.string()).optional().default([]),
     block_install_scripts: z.boolean().optional().default(false),
     denied_channels: z.array(z.string()).optional().default([]),
@@ -1330,7 +1330,7 @@ export const zCondaPolicyPredicates = z.object({
  * The AWS provider settings (#1559). They carry no secret: the identity
  * comes from the process's AWS credential chain.
  */
-export const zConfigAwsUpstreamAuth = z.object({
+export const zConfigAwsUpstreamAuth = z.strictObject({
     domain: z.string().nullish(),
     domain_owner: z.string().nullish(),
     duration_seconds: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -1340,7 +1340,7 @@ export const zConfigAwsUpstreamAuth = z.object({
 
 export const zConfigImportMode = z.enum(['plan', 'apply']);
 
-export const zConfigNpmScopePolicy = z.object({
+export const zConfigNpmScopePolicy = z.strictObject({
     allow_unscoped: z.boolean(),
     allowed_scopes: z.array(z.string())
 });
@@ -1348,7 +1348,7 @@ export const zConfigNpmScopePolicy = z.object({
 /**
  * One repository `plan` would change, and the top-level fields that differ.
  */
-export const zConfigPlanUpdate = z.object({
+export const zConfigPlanUpdate = z.strictObject({
     changes: z.array(z.string()),
     key: z.string()
 });
@@ -1356,7 +1356,7 @@ export const zConfigPlanUpdate = z.object({
 /**
  * What an import does (or, with `mode=apply`, did).
  */
-export const zConfigPlan = z.object({
+export const zConfigPlan = z.strictObject({
     applicable: z.boolean(),
     applied: z.boolean(),
     create: z.array(z.string()),
@@ -1371,36 +1371,36 @@ export const zConfigPlan = z.object({
  * Placeholder for a credential the export never carries. The import takes
  * the value from the request's `secrets` map under the same name.
  */
-export const zConfigSecretRef = z.object({
+export const zConfigSecretRef = z.strictObject({
     secret_ref: z.string()
 });
 
-export const zConfigEgressProxy = z.object({
+export const zConfigEgressProxy = z.strictObject({
     mode: z.string(),
     no_proxy: z.string().nullish(),
     proxy_credentials: zConfigSecretRef.nullish(),
     proxy_url: z.string().nullish()
 });
 
-export const zConfigUpstreamAuth = z.object({
+export const zConfigUpstreamAuth = z.strictObject({
     auth_type: z.string(),
     aws: zConfigAwsUpstreamAuth.nullish(),
     password: zConfigSecretRef.nullish(),
     username: z.string().nullish()
 });
 
-export const zConfigVirtualMember = z.object({
+export const zConfigVirtualMember = z.strictObject({
     key: z.string(),
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zConnectionCredentials = z.object({
+export const zConnectionCredentials = z.strictObject({
     password: z.string().nullish(),
     token: z.string().nullish(),
     username: z.string().nullish()
 });
 
-export const zConnectionResponse = z.object({
+export const zConnectionResponse = z.strictObject({
     auth_type: z.string(),
     created_at: z.iso.datetime(),
     credentials_key: z.string(),
@@ -1411,14 +1411,14 @@ export const zConnectionResponse = z.object({
     verified_at: z.iso.datetime().nullish()
 });
 
-export const zConnectionTestResult = z.object({
+export const zConnectionTestResult = z.strictObject({
     artifactory_version: z.string().nullish(),
     license_type: z.string().nullish(),
     message: z.string(),
     success: z.boolean()
 });
 
-export const zConvertSbomRequest = z.object({
+export const zConvertSbomRequest = z.strictObject({
     target_format: z.string()
 });
 
@@ -1426,7 +1426,7 @@ export const zConvertSbomRequest = z.object({
  * The latest scan of one scanner for one artifact, as the coverage listing
  * reports it (#4994).
  */
-export const zCoverageScan = z.object({
+export const zCoverageScan = z.strictObject({
     completed_at: z.iso.datetime().nullish(),
     reason: z.string().nullish(),
     scan_completeness: z.string().nullish(),
@@ -1455,7 +1455,7 @@ export const zCoverageStatus = z.enum([
 /**
  * One artifact behind a repository's coverage counts (#4994).
  */
-export const zCoverageArtifactResponse = z.object({
+export const zCoverageArtifactResponse = z.strictObject({
     artifact_id: z.uuid(),
     coverage_status: zCoverageStatus,
     name: z.string(),
@@ -1467,7 +1467,7 @@ export const zCoverageArtifactResponse = z.object({
 /**
  * Live count of the repository's artifacts in each coverage status.
  */
-export const zCoverageStatusCounts = z.object({
+export const zCoverageStatusCounts = z.strictObject({
     cataloged: z.int(),
     failed: z.int(),
     partial: z.int(),
@@ -1478,7 +1478,7 @@ export const zCoverageStatusCounts = z.object({
 /**
  * Response of `GET /api/v1/repositories/{key}/security/coverage/artifacts`.
  */
-export const zCoverageArtifactsResponse = z.object({
+export const zCoverageArtifactsResponse = z.strictObject({
     counts: zCoverageStatusCounts,
     items: z.array(zCoverageArtifactResponse),
     limit: z.int(),
@@ -1495,7 +1495,7 @@ export const zCoverageArtifactsResponse = z.object({
  * produced the candidate (`cpe-known-table-v1`, `cpe-source-url-vendor-v1`
  * or `cpe-name-as-product-v1`) — the traceability hook for a wrong guess.
  */
-export const zCpeCandidateResponse = z.object({
+export const zCpeCandidateResponse = z.strictObject({
     confidence: z.string(),
     cpe: z.string(),
     product: z.string(),
@@ -1506,7 +1506,7 @@ export const zCpeCandidateResponse = z.object({
 /**
  * A stored crash report.
  */
-export const zCrashReport = z.object({
+export const zCrashReport = z.strictObject({
     app_version: z.string(),
     component: z.string(),
     context: z.record(z.string(), z.unknown()),
@@ -1527,7 +1527,7 @@ export const zCrashReport = z.object({
     uptime_seconds: z.int().nullish()
 });
 
-export const zCrashListResponse = z.object({
+export const zCrashListResponse = z.strictObject({
     items: z.array(zCrashReport),
     total: z.int()
 });
@@ -1539,7 +1539,7 @@ export const zCrashListResponse = z.object({
  * credential mint, and a field the server silently ignores is a restriction
  * the caller believes the token carries and it does not.
  */
-export const zCreateApiTokenRequest = z.object({
+export const zCreateApiTokenRequest = z.strictObject({
     expires_in_days: z.int().nullish(),
     name: z.string(),
     repo_selector: z.record(z.string(), z.unknown()).nullish(),
@@ -1549,7 +1549,7 @@ export const zCreateApiTokenRequest = z.object({
 /**
  * Create API token response
  */
-export const zCreateApiTokenResponse = z.object({
+export const zCreateApiTokenResponse = z.strictObject({
     expires_at: z.iso.datetime().nullish(),
     id: z.uuid(),
     name: z.string(),
@@ -1557,7 +1557,7 @@ export const zCreateApiTokenResponse = z.object({
     token: z.string()
 });
 
-export const zCreateBackupRequest = z.object({
+export const zCreateBackupRequest = z.strictObject({
     exclude_repositories: z.array(z.uuid()).nullish(),
     name: z.string().nullish(),
     repository_ids: z.array(z.uuid()).nullish(),
@@ -1565,7 +1565,7 @@ export const zCreateBackupRequest = z.object({
     type: z.string().nullish()
 });
 
-export const zCreateBuildRequest = z.object({
+export const zCreateBuildRequest = z.strictObject({
     agent: z.string().nullish(),
     build_number: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     metadata: z.record(z.string(), z.unknown()),
@@ -1577,7 +1577,7 @@ export const zCreateBuildRequest = z.object({
     vcs_url: z.string().nullish()
 });
 
-export const zCreateCiOidcMappingRequest = z.object({
+export const zCreateCiOidcMappingRequest = z.strictObject({
     allowed_repo_ids: z.array(z.uuid()).nullish(),
     claim_filters: z.unknown(),
     group_binding_ids: z.array(z.uuid()).nullish(),
@@ -1586,7 +1586,7 @@ export const zCreateCiOidcMappingRequest = z.object({
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
 
-export const zCreateCiOidcProviderRequest = z.object({
+export const zCreateCiOidcProviderRequest = z.strictObject({
     audience: z.string().nullish(),
     is_enabled: z.boolean().nullish(),
     issuer_url: z.string(),
@@ -1597,7 +1597,7 @@ export const zCreateCiOidcProviderRequest = z.object({
     token_ttl_secs: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
 
-export const zCreateConnectionRequest = z.object({
+export const zCreateConnectionRequest = z.strictObject({
     auth_type: z.string(),
     credentials: zConnectionCredentials,
     name: z.string(),
@@ -1605,13 +1605,13 @@ export const zCreateConnectionRequest = z.object({
     url: z.string()
 });
 
-export const zCreateEmailSubscriptionRequest = z.object({
+export const zCreateEmailSubscriptionRequest = z.strictObject({
     enabled: z.boolean().optional(),
     event_types: z.array(z.string()),
     recipients: z.array(z.string())
 });
 
-export const zCreateGateRequest = z.object({
+export const zCreateGateRequest = z.strictObject({
     accepted_grade_status: zAcceptedGradeStatus.optional().default('rated'),
     action: z.string().optional(),
     description: z.string().nullish(),
@@ -1629,18 +1629,18 @@ export const zCreateGateRequest = z.object({
     required_checks: z.array(z.string()).optional()
 });
 
-export const zCreateGroupRequest = z.object({
+export const zCreateGroupRequest = z.strictObject({
     description: z.string().nullish(),
     name: z.string()
 });
 
-export const zCreateInstanceRequest = z.object({
+export const zCreateInstanceRequest = z.strictObject({
     api_key: z.string(),
     name: z.string(),
     url: z.string()
 });
 
-export const zCreateKeyPayload = z.object({
+export const zCreateKeyPayload = z.strictObject({
     algorithm: z.string().nullish(),
     key_type: z.string().nullish(),
     name: z.string(),
@@ -1649,7 +1649,7 @@ export const zCreateKeyPayload = z.object({
     uid_name: z.string().nullish()
 });
 
-export const zCreateLdapConfigRequest = z.object({
+export const zCreateLdapConfigRequest = z.strictObject({
     admin_group_dn: z.string().nullish(),
     bind_dn: z.string().nullish(),
     bind_password: z.string().nullish(),
@@ -1673,7 +1673,7 @@ export const zCreateLdapConfigRequest = z.object({
 /**
  * Request to create a lifecycle policy.
  */
-export const zCreateLifecyclePolicyRequest = z.object({
+export const zCreateLifecyclePolicyRequest = z.strictObject({
     applies_to_all: z.boolean().optional(),
     config: z.record(z.string(), z.unknown()),
     cron_schedule: z.string().nullish(),
@@ -1686,13 +1686,13 @@ export const zCreateLifecyclePolicyRequest = z.object({
     repository_ids: z.array(z.uuid()).nullish()
 });
 
-export const zCreateMigrationRequest = z.object({
+export const zCreateMigrationRequest = z.strictObject({
     config: z.record(z.string(), z.unknown()),
     job_type: z.string().nullish(),
     source_connection_id: z.uuid()
 });
 
-export const zCreateOidcConfigRequest = z.object({
+export const zCreateOidcConfigRequest = z.strictObject({
     admin_group: z.string().nullish(),
     allow_legacy_rsa_keys: z.boolean().nullish(),
     attribute_mapping: z.record(z.string(), z.unknown()).nullish(),
@@ -1707,14 +1707,14 @@ export const zCreateOidcConfigRequest = z.object({
     scopes: z.array(z.string()).nullish()
 });
 
-export const zCreateProjectRequest = z.object({
+export const zCreateProjectRequest = z.strictObject({
     description: z.string().nullish(),
     key: z.string(),
     name: z.string(),
     quota_bytes: z.int().nullish()
 });
 
-export const zCreateProof = z.object({
+export const zCreateProof = z.strictObject({
     method: z.string(),
     namespace: z.string()
 });
@@ -1725,7 +1725,7 @@ export const zCreateProof = z.object({
  * Unknown fields are refused (400) rather than dropped (#4226), as on every
  * other token mint.
  */
-export const zCreateRepoTokenRequest = z.object({
+export const zCreateRepoTokenRequest = z.strictObject({
     description: z.string().nullish(),
     expires_in_days: z.int().nullish(),
     name: z.string(),
@@ -1736,7 +1736,7 @@ export const zCreateRepoTokenRequest = z.object({
  * Response returned when a repository token is created. The `token` field
  * contains the plaintext value and is only shown once.
  */
-export const zCreateRepoTokenResponse = z.object({
+export const zCreateRepoTokenResponse = z.strictObject({
     expires_at: z.iso.datetime().nullish(),
     id: z.uuid(),
     name: z.string(),
@@ -1745,7 +1745,7 @@ export const zCreateRepoTokenResponse = z.object({
     token: z.string()
 });
 
-export const zCreateRuleRequest = z.object({
+export const zCreateRuleRequest = z.strictObject({
     accepted_grade_status: zAcceptedGradeStatus.optional().default('rated'),
     allowed_licenses: z.array(z.string()).nullish(),
     auto_promote: z.boolean().optional(),
@@ -1760,7 +1760,7 @@ export const zCreateRuleRequest = z.object({
     target_repo_id: z.uuid()
 });
 
-export const zCreateSamlConfigRequest = z.object({
+export const zCreateSamlConfigRequest = z.strictObject({
     admin_group: z.string().nullish(),
     attribute_mapping: z.record(z.string(), z.unknown()).nullish(),
     certificate: z.string(),
@@ -1778,12 +1778,12 @@ export const zCreateSamlConfigRequest = z.object({
     use_absolute_acs_url: z.boolean().nullish()
 });
 
-export const zCreateServiceAccountRequest = z.object({
+export const zCreateServiceAccountRequest = z.strictObject({
     description: z.string().nullish(),
     name: z.string()
 });
 
-export const zCreateSessionRequest = z.object({
+export const zCreateSessionRequest = z.strictObject({
     artifact_metadata: z.unknown().optional(),
     artifact_metadata_format: z.string().nullish(),
     artifact_metadata_properties: z.unknown().optional(),
@@ -1801,14 +1801,14 @@ export const zCreateSessionRequest = z.object({
     total_size: z.int()
 });
 
-export const zCreateSessionResponse = z.object({
+export const zCreateSessionResponse = z.strictObject({
     chunk_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     chunk_size: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     expires_at: z.string(),
     session_id: z.uuid()
 });
 
-export const zCreateSyncPolicyPayload = z.object({
+export const zCreateSyncPolicyPayload = z.strictObject({
     artifact_filter: z.record(z.string(), z.unknown()).optional(),
     description: z.string().optional(),
     enabled: z.boolean().optional(),
@@ -1821,7 +1821,7 @@ export const zCreateSyncPolicyPayload = z.object({
     repo_selector: z.record(z.string(), z.unknown()).optional()
 });
 
-export const zCreateTicketRequest = z.object({
+export const zCreateTicketRequest = z.strictObject({
     purpose: z.string(),
     resource_path: z.string().nullish()
 });
@@ -1830,7 +1830,7 @@ export const zCreateTicketRequest = z.object({
  * Unknown fields are refused (400) rather than dropped (#4226): a misspelled
  * `repo_selector` used to mint an unrestricted token.
  */
-export const zCreateTokenRequest = z.object({
+export const zCreateTokenRequest = z.strictObject({
     description: z.string().nullish(),
     expires_in_days: z.int().nullish(),
     name: z.string(),
@@ -1839,7 +1839,7 @@ export const zCreateTokenRequest = z.object({
     scopes: z.array(z.string())
 });
 
-export const zCreateTokenResponse = z.object({
+export const zCreateTokenResponse = z.strictObject({
     expires_at: z.iso.datetime().nullish(),
     id: z.uuid(),
     name: z.string(),
@@ -1852,14 +1852,14 @@ export const zCreateTokenResponse = z.object({
  * that misspells a restriction learns that instead of receiving a broader
  * token than it asked for.
  */
-export const zCreateUserApiTokenRequest = z.object({
+export const zCreateUserApiTokenRequest = z.strictObject({
     expires_in_days: z.int().nullish(),
     name: z.string(),
     repo_selector: z.record(z.string(), z.unknown()).nullish(),
     scopes: z.array(z.string())
 });
 
-export const zCreateUserRequest = z.object({
+export const zCreateUserRequest = z.strictObject({
     display_name: z.string().nullish(),
     email: z.string(),
     is_admin: z.boolean().nullish(),
@@ -1867,17 +1867,17 @@ export const zCreateUserRequest = z.object({
     username: z.string()
 });
 
-export const zCreateUserResponse = z.object({
+export const zCreateUserResponse = z.strictObject({
     generated_password: z.string().nullish(),
     user: zAdminUserResponse
 });
 
-export const zCreateVirtualMemberInput = z.object({
+export const zCreateVirtualMemberInput = z.strictObject({
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     repo_key: z.string()
 });
 
-export const zCreatedGroupRow = z.object({
+export const zCreatedGroupRow = z.strictObject({
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
     external_source: z.string().nullish(),
@@ -1886,7 +1886,7 @@ export const zCreatedGroupRow = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zCurationCreateRuleRequest = z.object({
+export const zCurationCreateRuleRequest = z.strictObject({
     action: z.string(),
     architecture: z.string().optional(),
     config: z.record(z.string(), z.unknown()).optional(),
@@ -1900,7 +1900,7 @@ export const zCurationCreateRuleRequest = z.object({
     version_constraint: z.string().optional()
 });
 
-export const zCurationPackageResponse = z.object({
+export const zCurationPackageResponse = z.strictObject({
     architecture: z.string().nullish(),
     attestation_error: z.string().nullish(),
     attestation_identity: z.string().nullish(),
@@ -1926,7 +1926,7 @@ export const zCurationPackageResponse = z.object({
     version: z.string()
 });
 
-export const zCurationUpdateRuleRequest = z.object({
+export const zCurationUpdateRuleRequest = z.strictObject({
     action: z.string(),
     architecture: z.string().optional(),
     config: z.record(z.string(), z.unknown()).optional(),
@@ -1942,7 +1942,7 @@ export const zCurationUpdateRuleRequest = z.object({
  * One vulnerability as the dashboards count it: a distinct (artifact,
  * advisory) pair at its highest reported severity.
  */
-export const zCveFindingRow = z.object({
+export const zCveFindingRow = z.strictObject({
     acknowledged_at: z.iso.datetime().nullish(),
     acknowledged_by: z.string().nullish(),
     acknowledged_reason: z.string().nullish(),
@@ -1965,7 +1965,7 @@ export const zCveFindingRow = z.object({
 /**
  * CVE history entry for tracking vulnerability timeline.
  */
-export const zCveHistoryEntry = z.object({
+export const zCveHistoryEntry = z.strictObject({
     acknowledged_at: z.iso.datetime().nullish(),
     acknowledged_by: z.uuid().nullish(),
     acknowledged_reason: z.string().nullish(),
@@ -2002,7 +2002,7 @@ export const zCveStatus = z.enum([
 /**
  * CVE timeline entry for trending.
  */
-export const zCveTimelineEntry = z.object({
+export const zCveTimelineEntry = z.strictObject({
     affected_component: z.string(),
     cve_id: z.string(),
     cve_published_at: z.iso.datetime().nullish(),
@@ -2025,7 +2025,7 @@ export const zCveTimelineEntry = z.object({
  * `#[serde(default)]` keeps deserialization working when the alias fields
  * are absent (older payloads, tests that build the struct via field init).
  */
-export const zCveTrends = z.object({
+export const zCveTrends = z.strictObject({
     acknowledged_cves: z.int(),
     avg_days_to_fix: z.number().nullish(),
     critical: z.int().optional(),
@@ -2043,7 +2043,7 @@ export const zCveTrends = z.object({
     total_cves: z.int()
 });
 
-export const zDashboardResponse = z.object({
+export const zDashboardResponse = z.strictObject({
     critical_findings: z.int(),
     high_findings: z.int(),
     policy_violations_blocked: z.int(),
@@ -2059,7 +2059,7 @@ export const zDashboardResponse = z.object({
     total_scans: z.int()
 });
 
-export const zDateRangeQuery = z.object({
+export const zDateRangeQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish()
 });
@@ -2067,7 +2067,7 @@ export const zDateRangeQuery = z.object({
 /**
  * Database connection pool statistics.
  */
-export const zDbPoolStats = z.object({
+export const zDbPoolStats = z.strictObject({
     active_connections: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     idle_connections: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     max_connections: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -2079,7 +2079,7 @@ export const zDbPoolStats = z.object({
  * and unknown fields are rejected (the #3501 contract for write-capable
  * admin calls).
  */
-export const zDebianBackfillRequest = z.object({
+export const zDebianBackfillRequest = z.strictObject({
     after: z.uuid().nullish(),
     dry_run: z.boolean(),
     limit: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish()
@@ -2088,7 +2088,7 @@ export const zDebianBackfillRequest = z.object({
 /**
  * Result of one source-free Debian backfill call.
  */
-export const zDebianBackfillResult = z.object({
+export const zDebianBackfillResult = z.strictObject({
     artifacts_failed: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     artifacts_scanned: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     artifacts_skipped: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
@@ -2135,7 +2135,7 @@ export const zDebianPackageFetchStrategy = z.enum(['upstream_passthrough', 'eage
  * untouched web-UI form, equal to [`DebianConfigPatch::default`]) from a patch
  * that actually sets something.
  */
-export const zDebianConfigPatch = z.object({
+export const zDebianConfigPatch = z.strictObject({
     allow_encoded_separators: z.boolean().nullish(),
     architectures: z.array(z.string()).nullish(),
     components: z.array(z.string()).nullish(),
@@ -2157,7 +2157,7 @@ export const zDebianConfigPatch = z.object({
  * matches are selected. Architecture-independent (`all`) packages are always
  * permitted regardless of the `architectures` allowlist.
  */
-export const zDebianRepositoryConfig = z.object({
+export const zDebianRepositoryConfig = z.strictObject({
     allow_encoded_separators: z.boolean().optional(),
     architectures: z.array(z.string()).optional(),
     components: z.array(z.string()).optional(),
@@ -2183,7 +2183,7 @@ export const zDecision = z.enum([
 /**
  * Body of a decision.
  */
-export const zDecisionRequest = z.object({
+export const zDecisionRequest = z.strictObject({
     reason: z.string().nullish()
 });
 
@@ -2191,26 +2191,26 @@ export const zDecisionRequest = z.object({
  * The answer of a decision: the item it changed and whether the approval's
  * ingest is deferred to the next sync.
  */
-export const zDecisionResult = z.object({
+export const zDecisionResult = z.strictObject({
     ingestError: z.string().nullish(),
     item: zCatalogItem
 });
 
-export const zDeleteBuildFailure = z.object({
+export const zDeleteBuildFailure = z.strictObject({
     id: z.uuid(),
     reason: z.string()
 });
 
-export const zDeleteBuildsRequest = z.object({
+export const zDeleteBuildsRequest = z.strictObject({
     ids: z.array(z.uuid())
 });
 
-export const zDeleteBuildsResponse = z.object({
+export const zDeleteBuildsResponse = z.strictObject({
     deleted: z.array(z.uuid()),
     failed: z.array(zDeleteBuildFailure)
 });
 
-export const zDeliveryResponse = z.object({
+export const zDeliveryResponse = z.strictObject({
     attempts: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     created_at: z.iso.datetime(),
     delivered_at: z.iso.datetime().nullish(),
@@ -2223,7 +2223,7 @@ export const zDeliveryResponse = z.object({
     webhook_id: z.uuid()
 });
 
-export const zDeliveryListResponse = z.object({
+export const zDeliveryListResponse = z.strictObject({
     items: z.array(zDeliveryResponse),
     total: z.int()
 });
@@ -2236,7 +2236,7 @@ export const zDeliveryListResponse = z.object({
  * error text) is only included when `EXPOSE_DETAILED_HEALTH` is on, because
  * it can name internal hosts.
  */
-export const zDependencyStatus = z.object({
+export const zDependencyStatus = z.strictObject({
     message: z.string().nullish(),
     required: z.boolean(),
     status: z.string()
@@ -2247,7 +2247,7 @@ export const zDependencyStatus = z.object({
  * `application/x-www-form-urlencoded` by standard OAuth clients; a JSON body
  * with the same fields is also accepted.
  */
-export const zDeviceCodeRequest = z.object({
+export const zDeviceCodeRequest = z.strictObject({
     client_id: z.string(),
     scope: z.string().nullish(),
     scopes: z.array(z.string()).nullish()
@@ -2256,7 +2256,7 @@ export const zDeviceCodeRequest = z.object({
 /**
  * RFC 8628 §3.2 device authorization response.
  */
-export const zDeviceCodeResponse = z.object({
+export const zDeviceCodeResponse = z.strictObject({
     device_code: z.string(),
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     interval: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
@@ -2267,7 +2267,7 @@ export const zDeviceCodeResponse = z.object({
 /**
  * Outcome of an approve or deny.
  */
-export const zDeviceDecisionResponse = z.object({
+export const zDeviceDecisionResponse = z.strictObject({
     scopes: z.array(z.string()),
     status: z.string()
 });
@@ -2276,13 +2276,13 @@ export const zDeviceDecisionResponse = z.object({
  * RFC 8628 §3.4 device access token request
  * (`application/x-www-form-urlencoded`).
  */
-export const zDeviceTokenForm = z.object({
+export const zDeviceTokenForm = z.strictObject({
     client_id: z.string(),
     device_code: z.string(),
     grant_type: z.string()
 });
 
-export const zDiscoverablePeerResponse = z.object({
+export const zDiscoverablePeerResponse = z.strictObject({
     endpoint_url: z.string(),
     name: z.string(),
     peer_id: z.uuid(),
@@ -2293,7 +2293,7 @@ export const zDiscoverablePeerResponse = z.object({
 /**
  * One volume's `statvfs` figures, in bytes.
  */
-export const zDiskReading = z.object({
+export const zDiskReading = z.strictObject({
     free_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     total_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     used_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })
@@ -2312,7 +2312,7 @@ export const zDiskState = z.enum([
 /**
  * The `disk` object of `GET /api/v1/system/quota`.
  */
-export const zDiskStatus = z.object({
+export const zDiskStatus = z.strictObject({
     block_percent: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     enabled: z.boolean(),
     reading: zDiskReading.nullish(),
@@ -2335,7 +2335,7 @@ export const zDownloadSource = z.enum(['hosted', 'proxy']);
  * One attributed download event: a hosted artifact download or a proxy
  * pull-through serve (#4539).
  */
-export const zDownloadRecord = z.object({
+export const zDownloadRecord = z.strictObject({
     artifact_id: z.uuid().nullish(),
     downloaded_at: z.iso.datetime(),
     ip_address: z.string().nullish(),
@@ -2347,7 +2347,7 @@ export const zDownloadRecord = z.object({
     username: z.string().nullish()
 });
 
-export const zDownloadListResponse = z.object({
+export const zDownloadListResponse = z.strictObject({
     downloads: z.array(zDownloadRecord),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -2357,7 +2357,7 @@ export const zDownloadListResponse = z.object({
 /**
  * Download trend data point.
  */
-export const zDownloadTrend = z.object({
+export const zDownloadTrend = z.strictObject({
     date: z.iso.date(),
     download_count: z.int(),
     proxy_download_count: z.int().optional()
@@ -2377,7 +2377,7 @@ export const zDownloaderFilter = z.enum([
 /**
  * Analysis state for a finding
  */
-export const zDtAnalysis = z.object({
+export const zDtAnalysis = z.strictObject({
     details: z.string().nullish(),
     isSuppressed: z.boolean(),
     justification: z.string().nullish(),
@@ -2388,7 +2388,7 @@ export const zDtAnalysis = z.object({
 /**
  * Response from analysis update
  */
-export const zDtAnalysisResponse = z.object({
+export const zDtAnalysisResponse = z.strictObject({
     analysisDetails: z.string().nullish(),
     analysisJustification: z.string().nullish(),
     analysisState: z.string(),
@@ -2398,7 +2398,7 @@ export const zDtAnalysisResponse = z.object({
 /**
  * Attribution info
  */
-export const zDtAttribution = z.object({
+export const zDtAttribution = z.strictObject({
     analyzerIdentity: z.string().nullish(),
     attributedOn: z.int().nullish()
 });
@@ -2406,7 +2406,7 @@ export const zDtAttribution = z.object({
 /**
  * Component affected by a vulnerability
  */
-export const zDtComponent = z.object({
+export const zDtComponent = z.strictObject({
     group: z.string().nullish(),
     name: z.string(),
     purl: z.string().nullish(),
@@ -2417,7 +2417,7 @@ export const zDtComponent = z.object({
 /**
  * CWE reference
  */
-export const zDtCwe = z.object({
+export const zDtCwe = z.strictObject({
     cweId: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     name: z.string()
 });
@@ -2425,7 +2425,7 @@ export const zDtCwe = z.object({
 /**
  * License information from Dependency-Track
  */
-export const zDtLicense = z.object({
+export const zDtLicense = z.strictObject({
     licenseId: z.string().nullish(),
     name: z.string(),
     uuid: z.string().nullish()
@@ -2434,7 +2434,7 @@ export const zDtLicense = z.object({
 /**
  * Full component representation from Dependency-Track
  */
-export const zDtComponentFull = z.object({
+export const zDtComponentFull = z.strictObject({
     cpe: z.string().nullish(),
     group: z.string().nullish(),
     isInternal: z.boolean().nullish(),
@@ -2448,7 +2448,7 @@ export const zDtComponentFull = z.object({
 /**
  * Policy definition
  */
-export const zDtPolicy = z.object({
+export const zDtPolicy = z.strictObject({
     name: z.string(),
     uuid: z.string(),
     violationState: z.string()
@@ -2457,7 +2457,7 @@ export const zDtPolicy = z.object({
 /**
  * Policy condition that was violated
  */
-export const zDtPolicyCondition = z.object({
+export const zDtPolicyCondition = z.strictObject({
     operator: z.string(),
     policy: zDtPolicy,
     subject: z.string(),
@@ -2468,7 +2468,7 @@ export const zDtPolicyCondition = z.object({
 /**
  * Full policy condition with all fields
  */
-export const zDtPolicyConditionFull = z.object({
+export const zDtPolicyConditionFull = z.strictObject({
     operator: z.string(),
     subject: z.string(),
     uuid: z.string(),
@@ -2478,7 +2478,7 @@ export const zDtPolicyConditionFull = z.object({
 /**
  * Policy violation from Dependency-Track
  */
-export const zDtPolicyViolation = z.object({
+export const zDtPolicyViolation = z.strictObject({
     component: zDtComponent,
     policyCondition: zDtPolicyCondition,
     type: z.string(),
@@ -2488,7 +2488,7 @@ export const zDtPolicyViolation = z.object({
 /**
  * Portfolio-level metrics from Dependency-Track
  */
-export const zDtPortfolioMetrics = z.object({
+export const zDtPortfolioMetrics = z.strictObject({
     critical: z.int().optional(),
     findingsAudited: z.int().optional(),
     findingsTotal: z.int().optional(),
@@ -2510,7 +2510,7 @@ export const zDtPortfolioMetrics = z.object({
 /**
  * Project-level metrics from Dependency-Track
  */
-export const zDtProjectMetrics = z.object({
+export const zDtProjectMetrics = z.strictObject({
     critical: z.int().optional(),
     findingsAudited: z.int().optional(),
     findingsTotal: z.int().optional(),
@@ -2530,14 +2530,14 @@ export const zDtProjectMetrics = z.object({
     vulnerabilities: z.int().nullish()
 });
 
-export const zDtProjectParent = z.object({
+export const zDtProjectParent = z.strictObject({
     uuid: z.string()
 });
 
 /**
  * Dependency-Track project representation
  */
-export const zDtProject = z.object({
+export const zDtProject = z.strictObject({
     active: z.boolean().nullish(),
     collectionLogic: z.string().nullish(),
     description: z.string().nullish(),
@@ -2555,7 +2555,7 @@ export const zDtProject = z.object({
 /**
  * Full policy representation with conditions and projects
  */
-export const zDtPolicyFull = z.object({
+export const zDtPolicyFull = z.strictObject({
     includeChildren: z.boolean().nullish(),
     name: z.string(),
     policyConditions: z.array(zDtPolicyConditionFull),
@@ -2578,7 +2578,7 @@ export const zDtPolicyFull = z.object({
  * - `error_status = None`:     transport failure (DT pod unreachable)
  * - `error_message`:           operator-facing failure description
  */
-export const zDtStatusResponse = z.object({
+export const zDtStatusResponse = z.strictObject({
     enabled: z.boolean(),
     error_message: z.string().nullish(),
     error_status: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -2589,7 +2589,7 @@ export const zDtStatusResponse = z.object({
 /**
  * Vulnerability details
  */
-export const zDtVulnerability = z.object({
+export const zDtVulnerability = z.strictObject({
     cvssV3BaseScore: z.number().nullish(),
     cwe: zDtCwe.nullish(),
     description: z.string().nullish(),
@@ -2603,7 +2603,7 @@ export const zDtVulnerability = z.object({
 /**
  * Vulnerability finding from Dependency-Track
  */
-export const zDtFinding = z.object({
+export const zDtFinding = z.strictObject({
     analysis: zDtAnalysis.nullish(),
     attribution: zDtAttribution.nullish(),
     component: zDtComponent,
@@ -2619,7 +2619,7 @@ export const zDtFinding = z.object({
  * credentials, exactly as `upstream_auth_configured` does for upstream
  * credentials.
  */
-export const zEgressProxyRequest = z.object({
+export const zEgressProxyRequest = z.strictObject({
     mode: z.string(),
     no_proxy: z.string().nullish(),
     proxy_url: z.string().nullish()
@@ -2628,14 +2628,14 @@ export const zEgressProxyRequest = z.object({
 /**
  * Read-back of a repository's egress-proxy settings. Carries no secret.
  */
-export const zEgressProxyResponse = z.object({
+export const zEgressProxyResponse = z.strictObject({
     mode: z.string(),
     no_proxy: z.string().nullish(),
     proxy_credentials_configured: z.boolean(),
     proxy_url: z.string().nullish()
 });
 
-export const zEmailSubscriptionResponse = z.object({
+export const zEmailSubscriptionResponse = z.strictObject({
     created_at: z.iso.datetime(),
     enabled: z.boolean(),
     event_types: z.array(z.string()),
@@ -2645,19 +2645,19 @@ export const zEmailSubscriptionResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zEmailSubscriptionListResponse = z.object({
+export const zEmailSubscriptionListResponse = z.strictObject({
     subscriptions: z.array(zEmailSubscriptionResponse)
 });
 
 /**
  * Standard error response body returned by all endpoints on failure.
  */
-export const zErrorResponse = z.object({
+export const zErrorResponse = z.strictObject({
     code: z.string(),
     message: z.string()
 });
 
-export const zEvaluationResultResponse = z.object({
+export const zEvaluationResultResponse = z.strictObject({
     created: z.int().gte(0),
     policies_evaluated: z.int().gte(0),
     removed: z.int().gte(0),
@@ -2665,15 +2665,15 @@ export const zEvaluationResultResponse = z.object({
     updated: z.int().gte(0)
 });
 
-export const zEventsQuery = z.object({
+export const zEventsQuery = z.strictObject({
     limit: z.int().nullish()
 });
 
-export const zExchangeCodeRequest = z.object({
+export const zExchangeCodeRequest = z.strictObject({
     code: z.string()
 });
 
-export const zExchangeCodeResponse = z.object({
+export const zExchangeCodeResponse = z.strictObject({
     access_token: z.string(),
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     refresh_token: z.string(),
@@ -2689,7 +2689,7 @@ export const zExchangeCodeResponse = z.object({
  * server owns (ids, acknowledgment state, timestamps), so a scanner that can
  * read AK's findings can post findings back in the same vocabulary.
  */
-export const zExternalFindingInput = z.object({
+export const zExternalFindingInput = z.strictObject({
     affected_component: z.string().nullish(),
     affected_version: z.string().nullish(),
     cve_id: z.string().nullish(),
@@ -2701,22 +2701,22 @@ export const zExternalFindingInput = z.object({
     title: z.string()
 });
 
-export const zFacetValue = z.object({
+export const zFacetValue = z.strictObject({
     count: z.int(),
     value: z.string()
 });
 
-export const zFacetsResponse = z.object({
+export const zFacetsResponse = z.strictObject({
     content_types: z.array(zFacetValue),
     formats: z.array(zFacetValue),
     repositories: z.array(zFacetValue)
 });
 
-export const zFailBody = z.object({
+export const zFailBody = z.strictObject({
     error: z.string()
 });
 
-export const zFindingResponse = z.object({
+export const zFindingResponse = z.strictObject({
     acknowledged_at: z.iso.datetime().nullish(),
     acknowledged_by: z.uuid().nullish(),
     acknowledged_reason: z.string().nullish(),
@@ -2740,7 +2740,7 @@ export const zFindingResponse = z.object({
     title: z.string()
 });
 
-export const zFindingListResponse = z.object({
+export const zFindingListResponse = z.strictObject({
     items: z.array(zFindingResponse),
     total: z.int()
 });
@@ -2748,7 +2748,7 @@ export const zFindingListResponse = z.object({
 /**
  * Response for force password change
  */
-export const zForcePasswordChangeResponse = z.object({
+export const zForcePasswordChangeResponse = z.strictObject({
     message: z.string()
 });
 
@@ -2759,7 +2759,7 @@ export const zForcePasswordChangeResponse = z.object({
  */
 export const zFormatHandlerType = z.enum(['Core', 'Wasm']);
 
-export const zGateResponse = z.object({
+export const zGateResponse = z.strictObject({
     accepted_grade_status: zAcceptedGradeStatus,
     action: z.string(),
     created_at: z.iso.datetime(),
@@ -2784,20 +2784,20 @@ export const zGateResponse = z.object({
 /**
  * The outcome of one promotion gate rule.
  */
-export const zGateResult = z.object({
+export const zGateResult = z.strictObject({
     passed: z.boolean(),
     reason: z.string(),
     rule: z.string()
 });
 
-export const zGateViolationResponse = z.object({
+export const zGateViolationResponse = z.strictObject({
     actual: z.string(),
     expected: z.string(),
     message: z.string(),
     rule: z.string()
 });
 
-export const zGateEvaluationResponse = z.object({
+export const zGateEvaluationResponse = z.strictObject({
     action: z.string(),
     component_scores: z.record(z.string(), z.unknown()),
     gate_name: z.string(),
@@ -2807,30 +2807,30 @@ export const zGateEvaluationResponse = z.object({
     violations: z.array(zGateViolationResponse)
 });
 
-export const zGenerateSbomRequest = z.object({
+export const zGenerateSbomRequest = z.strictObject({
     artifact_id: z.uuid(),
     force_regenerate: z.boolean().optional(),
     format: z.string().optional()
 });
 
-export const zGetCveTrendsQuery = z.object({
+export const zGetCveTrendsQuery = z.strictObject({
     days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     repository_id: z.uuid().nullish()
 });
 
-export const zGroupMemberResponse = z.object({
+export const zGroupMemberResponse = z.strictObject({
     display_name: z.string().nullish(),
     joined_at: z.iso.datetime(),
     user_id: z.uuid(),
     username: z.string()
 });
 
-export const zGroupMemberListResponse = z.object({
+export const zGroupMemberListResponse = z.strictObject({
     members: z.array(zGroupMemberResponse),
     members_total: z.int()
 });
 
-export const zGroupResponse = z.object({
+export const zGroupResponse = z.strictObject({
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
     external_source: z.string().nullish(),
@@ -2840,12 +2840,12 @@ export const zGroupResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zGroupDetailResponse = zGroupResponse.and(z.object({
+export const zGroupDetailResponse = zGroupResponse.extend({
     members: z.array(zGroupMemberResponse),
     members_total: z.int()
-}));
+});
 
-export const zGroupRow = z.object({
+export const zGroupRow = z.strictObject({
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
     external_source: z.string().nullish(),
@@ -2870,7 +2870,7 @@ export const zGroupRow = z.object({
  * `storage_growth_percent` when the corrected accounting first lands; it is
  * a measurement correction, not real growth.
  */
-export const zGrowthSummary = z.object({
+export const zGrowthSummary = z.strictObject({
     artifacts_added: z.int(),
     artifacts_end: z.int(),
     artifacts_start: z.int(),
@@ -2894,7 +2894,7 @@ export const zGuestAccessSource = z.enum([
     'unavailable'
 ]);
 
-export const zHealthChecks = z.object({
+export const zHealthChecks = z.strictObject({
     database: zCheckStatus,
     ldap: zCheckStatus.nullish(),
     opensearch: zCheckStatus.nullish(),
@@ -2902,12 +2902,12 @@ export const zHealthChecks = z.object({
     storage: zCheckStatus
 });
 
-export const zHeartbeatRequest = z.object({
+export const zHeartbeatRequest = z.strictObject({
     cache_used_bytes: z.int(),
     status: z.string().nullish()
 });
 
-export const zHoldListQuery = z.object({
+export const zHoldListQuery = z.strictObject({
     hold_source: z.string().nullish(),
     kind: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -2915,19 +2915,19 @@ export const zHoldListQuery = z.object({
     repository_key: z.string().nullish()
 });
 
-export const zHoldsSummaryResponse = z.object({
+export const zHoldsSummaryResponse = z.strictObject({
     age_gate_pending: z.int(),
     quarantine_active: z.int(),
     quarantine_rejected: z.int()
 });
 
-export const zIdentityResponse = z.object({
+export const zIdentityResponse = z.strictObject({
     endpoint_url: z.string(),
     name: z.string(),
     peer_id: z.uuid()
 });
 
-export const zImageBuildResponse = z.object({
+export const zImageBuildResponse = z.strictObject({
     containerfile: z.string(),
     created_at: z.iso.datetime(),
     digest: z.string().nullish(),
@@ -2945,12 +2945,12 @@ export const zImageBuildResponse = z.object({
     tag: z.string()
 });
 
-export const zImageBuildListResponse = z.object({
+export const zImageBuildListResponse = z.strictObject({
     items: z.array(zImageBuildResponse),
     total: z.int().gte(0)
 });
 
-export const zImageBuildSettingsResponse = z.object({
+export const zImageBuildSettingsResponse = z.strictObject({
     admin_only: z.boolean(),
     allow_dockerfile: z.boolean(),
     allow_run: z.boolean(),
@@ -2965,7 +2965,7 @@ export const zImageBuildSettingsResponse = z.object({
     timeout_secs: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })
 });
 
-export const zImageConfig = z.object({
+export const zImageConfig = z.strictObject({
     cmd: z.array(z.string()),
     entrypoint: z.array(z.string()),
     env: z.record(z.string(), z.string()),
@@ -2981,7 +2981,7 @@ export const zImageConfig = z.object({
  * image gets to its Dockerfile when no provenance attestation carries the
  * real one.
  */
-export const zImageHistoryEntry = z.object({
+export const zImageHistoryEntry = z.strictObject({
     comment: z.string().nullish(),
     created: z.string().nullish(),
     created_by: z.string(),
@@ -2990,13 +2990,13 @@ export const zImageHistoryEntry = z.object({
     size_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish()
 });
 
-export const zImageLayer = z.object({
+export const zImageLayer = z.strictObject({
     digest: z.string(),
     media_type: z.string(),
     size_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })
 });
 
-export const zImagePlatform = z.object({
+export const zImagePlatform = z.strictObject({
     architecture: z.string(),
     os: z.string(),
     variant: z.string().nullish()
@@ -3007,7 +3007,7 @@ export const zImagePlatform = z.object({
  * was built. `dockerfile` is present only for `mode=max` attestations,
  * which embed the source; the image builder always emits those.
  */
-export const zImageProvenance = z.object({
+export const zImageProvenance = z.strictObject({
     attestation_digest: z.string(),
     build_type: z.string().nullish(),
     builder_id: z.string().nullish(),
@@ -3016,7 +3016,7 @@ export const zImageProvenance = z.object({
     predicate_type: z.string().nullish()
 });
 
-export const zImageInspect = z.object({
+export const zImageInspect = z.strictObject({
     config: zImageConfig,
     digest: z.string(),
     history: z.array(zImageHistoryEntry),
@@ -3032,14 +3032,14 @@ export const zImageInspect = z.object({
 /**
  * One external scanner's verdict on one artifact.
  */
-export const zIngestExternalFindingsRequest = z.object({
+export const zIngestExternalFindingsRequest = z.strictObject({
     artifact_id: z.uuid(),
     findings: z.array(zExternalFindingInput),
     scanner: z.string(),
     scanner_version: z.string().nullish()
 });
 
-export const zIngestExternalFindingsResponse = z.object({
+export const zIngestExternalFindingsResponse = z.strictObject({
     artifact_id: z.uuid(),
     findings_ingested: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     grade: z.string().nullish(),
@@ -3049,7 +3049,7 @@ export const zIngestExternalFindingsResponse = z.object({
     score: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zInitTransferBody = z.object({
+export const zInitTransferBody = z.strictObject({
     artifact_id: z.uuid(),
     chunk_size: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
@@ -3057,7 +3057,7 @@ export const zInitTransferBody = z.object({
 /**
  * Request to install a plugin from Git
  */
-export const zInstallFromGitRequest = z.object({
+export const zInstallFromGitRequest = z.strictObject({
     ref: z.string().nullish(),
     url: z.string()
 });
@@ -3065,14 +3065,14 @@ export const zInstallFromGitRequest = z.object({
 /**
  * Request for installing from local file path
  */
-export const zInstallFromLocalRequest = z.object({
+export const zInstallFromLocalRequest = z.strictObject({
     path: z.string()
 });
 
 /**
  * An install-time script and its static-analysis findings.
  */
-export const zInstallScriptResponse = z.object({
+export const zInstallScriptResponse = z.strictObject({
     analysis_skipped_reason: z.string().nullish(),
     content_available: z.boolean(),
     findings: z.unknown().optional(),
@@ -3082,17 +3082,17 @@ export const zInstallScriptResponse = z.object({
     size_bytes: z.int()
 });
 
-export const zInvalidateCacheQuery = z.object({
+export const zInvalidateCacheQuery = z.strictObject({
     path: z.string()
 });
 
-export const zInvalidateCacheResponse = z.object({
+export const zInvalidateCacheResponse = z.strictObject({
     invalidated: z.boolean(),
     path: z.string(),
     repository_key: z.string()
 });
 
-export const zIssueResponse = z.object({
+export const zIssueResponse = z.strictObject({
     artifact_id: z.uuid(),
     category: z.string(),
     check_result_id: z.uuid(),
@@ -3111,7 +3111,7 @@ export const zIssueResponse = z.object({
 /**
  * A public Ed25519 JSON Web Key (RFC 8037 `OKP`).
  */
-export const zJwk = z.object({
+export const zJwk = z.strictObject({
     alg: z.string(),
     crv: z.string(),
     kid: z.string(),
@@ -3123,16 +3123,16 @@ export const zJwk = z.object({
 /**
  * The JWKS document served at `GET /api/v1/webhooks/jwks`.
  */
-export const zJwksDocument = z.object({
+export const zJwksDocument = z.strictObject({
     keys: z.array(zJwk)
 });
 
-export const zLabelEntrySchema = z.object({
+export const zLabelEntrySchema = z.strictObject({
     key: z.string(),
     value: z.string().optional()
 });
 
-export const zLabelResponse = z.object({
+export const zLabelResponse = z.strictObject({
     created_at: z.iso.datetime(),
     id: z.uuid(),
     key: z.string(),
@@ -3140,7 +3140,7 @@ export const zLabelResponse = z.object({
     value: z.string()
 });
 
-export const zLabelsListResponse = z.object({
+export const zLabelsListResponse = z.strictObject({
     items: z.array(zLabelResponse),
     total: z.int().gte(0)
 });
@@ -3150,13 +3150,13 @@ export const zLabelsListResponse = z.object({
  * (#1758). Lets a client badge a staging artifact as "promoted -> target"
  * without cross-referencing the promotion-history view.
  */
-export const zLastPromotion = z.object({
+export const zLastPromotion = z.strictObject({
     promoted_at: z.iso.datetime(),
     status: z.string(),
     target_repo_key: z.string().nullish()
 });
 
-export const zArtifactResponse = z.object({
+export const zArtifactResponse = z.strictObject({
     analyzable: z.boolean(),
     cache_cached_at: z.iso.datetime().nullish(),
     cache_expires_at: z.iso.datetime().nullish(),
@@ -3194,7 +3194,7 @@ export const zArtifactResponse = z.object({
  * child manifests recorded in `oci_manifest_refs`, so an `amd64+arm64`
  * index reports the combined storage cost.
  */
-export const zDockerTagResponse = z.object({
+export const zDockerTagResponse = z.strictObject({
     id: z.uuid(),
     image: z.string(),
     is_index: z.boolean(),
@@ -3208,7 +3208,7 @@ export const zDockerTagResponse = z.object({
     total_size_bytes: z.int()
 });
 
-export const zLdapConfigResponse = z.object({
+export const zLdapConfigResponse = z.strictObject({
     admin_group_dn: z.string().nullish(),
     bind_dn: z.string().nullish(),
     created_at: z.iso.datetime(),
@@ -3232,12 +3232,12 @@ export const zLdapConfigResponse = z.object({
     username_attribute: z.string()
 });
 
-export const zLdapLoginRequest = z.object({
+export const zLdapLoginRequest = z.strictObject({
     password: z.string(),
     username: z.string()
 });
 
-export const zLdapTestResult = z.object({
+export const zLdapTestResult = z.strictObject({
     message: z.string(),
     response_time_ms: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     success: z.boolean()
@@ -3246,7 +3246,7 @@ export const zLdapTestResult = z.object({
 /**
  * One repository's before/after in a ledger backfill (#3650).
  */
-export const zLedgerBackfillRepository = z.object({
+export const zLedgerBackfillRepository = z.strictObject({
     after_hosted_bytes: z.int(),
     after_oci_bytes: z.int(),
     after_proxy_bytes: z.int(),
@@ -3260,7 +3260,7 @@ export const zLedgerBackfillRepository = z.object({
 /**
  * Result of `POST /api/v1/admin/storage/ledger/backfill` (#3650).
  */
-export const zLedgerBackfillResponse = z.object({
+export const zLedgerBackfillResponse = z.strictObject({
     after_total_storage_bytes: z.int(),
     before_total_storage_bytes: z.int(),
     repositories: z.array(zLedgerBackfillRepository),
@@ -3273,13 +3273,13 @@ export const zLedgerBackfillResponse = z.object({
 /**
  * Result of license compliance check.
  */
-export const zLicenseCheckResult = z.object({
+export const zLicenseCheckResult = z.strictObject({
     compliant: z.boolean(),
     violations: z.array(z.string()),
     warnings: z.array(z.string())
 });
 
-export const zLicensePolicyResponse = z.object({
+export const zLicensePolicyResponse = z.strictObject({
     action: z.string(),
     allow_unknown: z.boolean(),
     allowed_licenses: z.array(z.string()),
@@ -3293,14 +3293,14 @@ export const zLicensePolicyResponse = z.object({
     updated_at: z.iso.datetime().nullish()
 });
 
-export const zLifecycleCapabilities = z.object({
+export const zLifecycleCapabilities = z.strictObject({
     explicit_repository_assignment: z.boolean()
 });
 
 /**
  * A reusable policy with explicit global opt-in or repository assignments.
  */
-export const zLifecyclePolicy = z.object({
+export const zLifecyclePolicy = z.strictObject({
     applies_to_all: z.boolean(),
     config: z.record(z.string(), z.unknown()),
     created_at: z.iso.datetime(),
@@ -3318,7 +3318,7 @@ export const zLifecyclePolicy = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zListArtifactsQuery = z.object({
+export const zListArtifactsQuery = z.strictObject({
     count: z.string().nullish(),
     cursor: z.string().nullish(),
     group_by: z.string().nullish(),
@@ -3328,14 +3328,14 @@ export const zListArtifactsQuery = z.object({
     q: z.string().nullish()
 });
 
-export const zListBackupsQuery = z.object({
+export const zListBackupsQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     status: z.string().nullish(),
     type: z.string().nullish()
 });
 
-export const zListBuildsQuery = z.object({
+export const zListBuildsQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     search: z.string().nullish(),
@@ -3344,7 +3344,7 @@ export const zListBuildsQuery = z.object({
     status: z.string().nullish()
 });
 
-export const zListCveFindingsResponse = z.object({
+export const zListCveFindingsResponse = z.strictObject({
     artifacts: z.array(zAffectedArtifactRow),
     items: z.array(zCveFindingRow),
     total: z.int()
@@ -3353,7 +3353,7 @@ export const zListCveFindingsResponse = z.object({
 /**
  * Query parameters for the download-telemetry listing (#2365).
  */
-export const zListDownloadsQuery = z.object({
+export const zListDownloadsQuery = z.strictObject({
     artifact_id: z.uuid().nullish(),
     downloader: zDownloaderFilter.nullish(),
     from: z.string().nullish(),
@@ -3366,21 +3366,21 @@ export const zListDownloadsQuery = z.object({
     user_id: z.uuid().nullish()
 });
 
-export const zListFormatsQuery = z.object({
+export const zListFormatsQuery = z.strictObject({
     enabled: z.boolean().nullish(),
     type: z.string().nullish()
 });
 
-export const zListKeysQuery = z.object({
+export const zListKeysQuery = z.strictObject({
     repository_id: z.uuid().nullish()
 });
 
-export const zListPluginsQuery = z.object({
+export const zListPluginsQuery = z.strictObject({
     status: z.string().nullish(),
     type: z.string().nullish()
 });
 
-export const zListRepositoriesQuery = z.object({
+export const zListRepositoriesQuery = z.strictObject({
     format: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -3389,13 +3389,13 @@ export const zListRepositoriesQuery = z.object({
     type: z.string().nullish()
 });
 
-export const zListSbomsQuery = z.object({
+export const zListSbomsQuery = z.strictObject({
     artifact_id: z.uuid().nullish(),
     format: z.string().nullish(),
     repository_id: z.uuid().nullish()
 });
 
-export const zListUsersQuery = z.object({
+export const zListUsersQuery = z.strictObject({
     is_active: z.boolean().nullish(),
     is_admin: z.boolean().nullish(),
     is_service_account: z.boolean().nullish(),
@@ -3407,16 +3407,16 @@ export const zListUsersQuery = z.object({
 /**
  * Lightweight liveness response.
  */
-export const zLivezResponse = z.object({
+export const zLivezResponse = z.strictObject({
     status: z.string()
 });
 
-export const zLoginRequest = z.object({
+export const zLoginRequest = z.strictObject({
     password: z.string(),
     username: z.string()
 });
 
-export const zLoginResponse = z.object({
+export const zLoginResponse = z.strictObject({
     access_token: z.string(),
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     must_change_password: z.boolean(),
@@ -3430,14 +3430,14 @@ export const zLoginResponse = z.object({
 /**
  * Response body of `POST /api/v1/auth/logout`.
  */
-export const zLogoutResponse = z.object({
+export const zLogoutResponse = z.strictObject({
     end_session_url: z.string().nullish()
 });
 
 /**
  * Result of validating a `manifest.json`.
  */
-export const zManifestValidationReport = z.object({
+export const zManifestValidationReport = z.strictObject({
     bundle_id: z.uuid().nullish(),
     importable: z.boolean(),
     item_count: z.int().gte(0),
@@ -3454,7 +3454,7 @@ export const zManifestValidationReport = z.object({
     valid: z.boolean()
 });
 
-export const zMatchedPeerSchema = z.object({
+export const zMatchedPeerSchema = z.strictObject({
     id: z.uuid(),
     name: z.string(),
     region: z.string().nullish()
@@ -3463,13 +3463,13 @@ export const zMatchedPeerSchema = z.object({
 /**
  * A single matched repository in the preview response.
  */
-export const zMatchedRepoResponse = z.object({
+export const zMatchedRepoResponse = z.strictObject({
     format: z.string(),
     id: z.uuid(),
     key: z.string()
 });
 
-export const zMatchedRepoSchema = z.object({
+export const zMatchedRepoSchema = z.strictObject({
     format: z.string(),
     id: z.uuid(),
     key: z.string()
@@ -3481,7 +3481,7 @@ export const zMatchedRepoSchema = z.object({
  * Each component collects the individual files (jar, pom, checksums, etc.)
  * that share the same Maven coordinates.
  */
-export const zMavenComponentResponse = z.object({
+export const zMavenComponentResponse = z.strictObject({
     artifact_files: z.array(z.string()),
     artifact_id: z.string(),
     created_at: z.iso.datetime(),
@@ -3509,7 +3509,7 @@ export const zMediaProfile = z.enum([
 /**
  * Request to export repositories into a bundle.
  */
-export const zCreateBundleExportRequest = z.object({
+export const zCreateBundleExportRequest = z.strictObject({
     media_control_number: z.string().nullish(),
     media_profile: zMediaProfile.nullish(),
     repository_keys: z.array(z.string())
@@ -3518,7 +3518,7 @@ export const zCreateBundleExportRequest = z.object({
 /**
  * One media profile and its nominal capacity.
  */
-export const zMediaProfileInfo = z.object({
+export const zMediaProfileInfo = z.strictObject({
     capacity_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
     profile: zMediaProfile
 });
@@ -3526,7 +3526,7 @@ export const zMediaProfileInfo = z.object({
 /**
  * What this server reads and writes.
  */
-export const zBundleFormatResponse = z.object({
+export const zBundleFormatResponse = z.strictObject({
     container: z.string(),
     export_available: z.boolean(),
     file_extension: z.string(),
@@ -3539,11 +3539,11 @@ export const zBundleFormatResponse = z.object({
     schema_version: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zMembersRequest = z.object({
+export const zMembersRequest = z.strictObject({
     user_ids: z.array(z.uuid())
 });
 
-export const zMigrationItemResponse = z.object({
+export const zMigrationItemResponse = z.strictObject({
     checksum_source: z.string().nullish(),
     checksum_target: z.string().nullish(),
     completed_at: z.iso.datetime().nullish(),
@@ -3559,7 +3559,7 @@ export const zMigrationItemResponse = z.object({
     target_path: z.string().nullish()
 });
 
-export const zMigrationItemRow = z.object({
+export const zMigrationItemRow = z.strictObject({
     checksum_source: z.string().nullish(),
     checksum_target: z.string().nullish(),
     completed_at: z.iso.datetime().nullish(),
@@ -3576,7 +3576,7 @@ export const zMigrationItemRow = z.object({
     target_path: z.string().nullish()
 });
 
-export const zMigrationJobResponse = z.object({
+export const zMigrationJobResponse = z.strictObject({
     completed_items: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     config: z.record(z.string(), z.unknown()),
     created_at: z.iso.datetime(),
@@ -3596,7 +3596,7 @@ export const zMigrationJobResponse = z.object({
     transferred_bytes: z.int()
 });
 
-export const zMigrationJobRow = z.object({
+export const zMigrationJobRow = z.strictObject({
     completed_items: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     config: z.record(z.string(), z.unknown()),
     created_at: z.iso.datetime(),
@@ -3615,14 +3615,14 @@ export const zMigrationJobRow = z.object({
     transferred_bytes: z.int()
 });
 
-export const zMigrationPaginationInfo = z.object({
+export const zMigrationPaginationInfo = z.strictObject({
     page: z.int(),
     per_page: z.int(),
     total: z.int(),
     total_pages: z.int()
 });
 
-export const zMigrationReportResponse = z.object({
+export const zMigrationReportResponse = z.strictObject({
     errors: z.record(z.string(), z.unknown()),
     generated_at: z.iso.datetime(),
     id: z.uuid(),
@@ -3632,7 +3632,7 @@ export const zMigrationReportResponse = z.object({
     warnings: z.record(z.string(), z.unknown())
 });
 
-export const zMigrationReportRow = z.object({
+export const zMigrationReportRow = z.strictObject({
     errors: z.record(z.string(), z.unknown()),
     generated_at: z.iso.datetime(),
     id: z.uuid(),
@@ -3642,7 +3642,7 @@ export const zMigrationReportRow = z.object({
     warnings: z.record(z.string(), z.unknown())
 });
 
-export const zMissingArtifactsRequest = z.object({
+export const zMissingArtifactsRequest = z.strictObject({
     items: z.array(zArtifactPresenceItem)
 });
 
@@ -3656,18 +3656,18 @@ export const zMissingArtifactsRequest = z.object({
  */
 export const zMissingReason = z.enum(['not_found', 'checksum_mismatch']);
 
-export const zMissingArtifact = z.object({
+export const zMissingArtifact = z.strictObject({
     path: z.string(),
     reason: zMissingReason,
     sha256: z.string()
 });
 
-export const zMissingArtifactsResponse = z.object({
+export const zMissingArtifactsResponse = z.strictObject({
     checked: z.int().gte(0),
     missing: z.array(zMissingArtifact)
 });
 
-export const zNetworkProfileBody = z.object({
+export const zNetworkProfileBody = z.strictObject({
     concurrent_transfers_limit: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     max_bandwidth_bps: z.int().nullish(),
     sync_window_end: z.string().nullish(),
@@ -3675,7 +3675,7 @@ export const zNetworkProfileBody = z.object({
     sync_window_timezone: z.string().nullish()
 });
 
-export const zNpmScopePolicyResponse = z.object({
+export const zNpmScopePolicyResponse = z.strictObject({
     active: z.boolean(),
     allow_unscoped: z.boolean(),
     allowed_scopes: z.array(z.string()),
@@ -3693,7 +3693,7 @@ export const zNpmScopePolicyResponse = z.object({
  * shared database). Behind a load balancer, repeated calls may be answered
  * by different replicas.
  */
-export const zNpmUpstreamFeedStatus = z.object({
+export const zNpmUpstreamFeedStatus = z.strictObject({
     cluster_leader_active: z.boolean(),
     consumer_running: z.boolean(),
     cursor: z.string().nullish(),
@@ -3710,7 +3710,7 @@ export const zNpmUpstreamFeedStatus = z.object({
 /**
  * RFC 6749 §5.2 error response, used by both public device endpoints.
  */
-export const zOAuthErrorResponse = z.object({
+export const zOAuthErrorResponse = z.strictObject({
     error: z.string(),
     error_description: z.string()
 });
@@ -3718,7 +3718,7 @@ export const zOAuthErrorResponse = z.object({
 /**
  * Per-repository row in the OCI blob footprint report.
  */
-export const zOciBlobRepoFootprint = z.object({
+export const zOciBlobRepoFootprint = z.strictObject({
     blob_rows: z.int(),
     logical_bytes: z.int(),
     repository_id: z.uuid()
@@ -3742,7 +3742,7 @@ export const zOciBlobRepoFootprint = z.object({
  * independent copy under its own `storage_path`. The numbers here are
  * exact aggregates only.
  */
-export const zOciBlobFootprintReport = z.object({
+export const zOciBlobFootprintReport = z.strictObject({
     aged_distinct_digests: z.int(),
     aged_physical_bytes: z.int(),
     distinct_digests: z.int(),
@@ -3753,7 +3753,7 @@ export const zOciBlobFootprintReport = z.object({
     total_blob_rows: z.int()
 });
 
-export const zOidcConfigResponse = z.object({
+export const zOidcConfigResponse = z.strictObject({
     allow_legacy_rsa_keys: z.boolean(),
     attribute_mapping: z.record(z.string(), z.unknown()),
     auto_create_users: z.boolean(),
@@ -3770,7 +3770,7 @@ export const zOidcConfigResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zOidcManagedGroupResponse = z.object({
+export const zOidcManagedGroupResponse = z.strictObject({
     external_provider_id: z.uuid(),
     external_source: z.string(),
     id: z.uuid(),
@@ -3783,7 +3783,7 @@ export const zOidcManagedGroupResponse = z.object({
  */
 export const zOnUpstreamNotFound = z.enum(['keep', 'delete']);
 
-export const zOnUpstreamNotFoundResponse = z.object({
+export const zOnUpstreamNotFoundResponse = z.strictObject({
     on_upstream_not_found: zOnUpstreamNotFound,
     repository_key: z.string()
 });
@@ -3801,7 +3801,7 @@ export const zOnUpstreamNotFoundResponse = z.object({
  * not enforced. Lists are the organisation's own allow/deny values — the
  * product ships the mechanism, never a seeded list.
  */
-export const zOriginPolicyPredicates = z.object({
+export const zOriginPolicyPredicates = z.strictObject({
     allowed_kinds: z.array(z.string()).optional().default([]),
     allowed_repositories: z.array(z.string()).optional().default([]),
     allowed_upstreams: z.array(z.string()).optional().default([]),
@@ -3809,7 +3809,7 @@ export const zOriginPolicyPredicates = z.object({
     denied_upstreams: z.array(z.string()).optional().default([])
 });
 
-export const zPackageListQuery = z.object({
+export const zPackageListQuery = z.strictObject({
     limit: z.int().optional(),
     offset: z.int().optional(),
     staging_repo_id: z.uuid(),
@@ -3836,7 +3836,7 @@ export const zPackageManager = z.enum([
  * One install step: which manager, which packages, and for conda which
  * channels. Groups render in the order given.
  */
-export const zPackageGroup = z.object({
+export const zPackageGroup = z.strictObject({
     channels: z.array(z.string()).optional(),
     manager: zPackageManager,
     packages: z.array(z.string()).optional()
@@ -3847,7 +3847,7 @@ export const zPackageGroup = z.object({
  * package groups, env, labels, user, workdir) or, when the instance allows
  * it, a whole `dockerfile` the server only checks and stamps.
  */
-export const zImageBuildSpec = z.object({
+export const zImageBuildSpec = z.strictObject({
     apt: z.array(z.string()).optional(),
     base_image: z.string().optional(),
     conda: z.array(z.string()).optional(),
@@ -3863,13 +3863,13 @@ export const zImageBuildSpec = z.object({
     workdir: z.string().nullish()
 });
 
-export const zCreateImageBuildRequest = z.object({
+export const zCreateImageBuildRequest = z.strictObject({
     image: z.string(),
     spec: zImageBuildSpec,
     tag: z.string()
 });
 
-export const zPackageResponse = z.object({
+export const zPackageResponse = z.strictObject({
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
     download_count: z.int().nullish(),
@@ -3883,7 +3883,7 @@ export const zPackageResponse = z.object({
     version: z.string()
 });
 
-export const zPackageRow = z.object({
+export const zPackageRow = z.strictObject({
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
     download_count: z.int().nullish(),
@@ -3897,7 +3897,7 @@ export const zPackageRow = z.object({
     version: z.string()
 });
 
-export const zPackageSearchQuery = z.object({
+export const zPackageSearchQuery = z.strictObject({
     arch: z.string().nullish(),
     limit: z.int().optional(),
     offset: z.int().optional(),
@@ -3905,7 +3905,7 @@ export const zPackageSearchQuery = z.object({
     status: z.string().nullish()
 });
 
-export const zPackageVersionResponse = z.object({
+export const zPackageVersionResponse = z.strictObject({
     checksum_sha256: z.string(),
     created_at: z.iso.datetime(),
     download_count: z.int().nullish(),
@@ -3913,7 +3913,7 @@ export const zPackageVersionResponse = z.object({
     version: z.string()
 });
 
-export const zPackageVersionRow = z.object({
+export const zPackageVersionRow = z.strictObject({
     checksum_sha256: z.string(),
     created_at: z.iso.datetime(),
     download_count: z.int().nullish(),
@@ -3921,18 +3921,18 @@ export const zPackageVersionRow = z.object({
     version: z.string()
 });
 
-export const zPackageVersionsResponse = z.object({
+export const zPackageVersionsResponse = z.strictObject({
     versions: z.array(zPackageVersionResponse)
 });
 
 /**
  * Query parameters for `POST /api/v1/admin/packages/backfill`.
  */
-export const zPackagesBackfillQuery = z.object({
+export const zPackagesBackfillQuery = z.strictObject({
     repository_key: z.string().nullish()
 });
 
-export const zPackagesBackfillResponse = z.object({
+export const zPackagesBackfillResponse = z.strictObject({
     artifacts_failed: z.int(),
     artifacts_scanned: z.int(),
     artifacts_skipped: z.int(),
@@ -3946,24 +3946,24 @@ export const zPackagesBackfillResponse = z.object({
  * Used consistently across all paginated API endpoints to provide
  * standard pagination information to clients.
  */
-export const zPagination = z.object({
+export const zPagination = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     total: z.int(),
     total_pages: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zAgeGateReviewListResponse = z.object({
+export const zAgeGateReviewListResponse = z.strictObject({
     items: z.array(zAgeGateReviewResponse),
     pagination: zPagination
 });
 
-export const zApprovalListResponse = z.object({
+export const zApprovalListResponse = z.strictObject({
     items: z.array(zApprovalResponse),
     pagination: zPagination
 });
 
-export const zArtifactListResponse = z.object({
+export const zArtifactListResponse = z.strictObject({
     components: z.array(zMavenComponentResponse).nullish(),
     docker_tags: z.array(zDockerTagResponse).nullish(),
     has_more: z.boolean().nullish(),
@@ -3973,22 +3973,22 @@ export const zArtifactListResponse = z.object({
     total_is_exact: z.boolean().nullish()
 });
 
-export const zBuildListResponse = z.object({
+export const zBuildListResponse = z.strictObject({
     items: z.array(zBuildResponse),
     pagination: zPagination
 });
 
-export const zGroupListResponse = z.object({
+export const zGroupListResponse = z.strictObject({
     items: z.array(zGroupResponse),
     pagination: zPagination
 });
 
-export const zPackageListResponse = z.object({
+export const zPackageListResponse = z.strictObject({
     items: z.array(zPackageResponse),
     pagination: zPagination
 });
 
-export const zPaginationInfo = z.object({
+export const zPaginationInfo = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     total: z.int(),
@@ -4010,7 +4010,7 @@ export const zPayloadTemplate = z.enum([
     'mattermost'
 ]);
 
-export const zPeerInstanceResponse = z.object({
+export const zPeerInstanceResponse = z.strictObject({
     backoff_until: z.iso.datetime().nullish(),
     cache_size_bytes: z.int(),
     cache_usage_percent: z.number(),
@@ -4028,17 +4028,17 @@ export const zPeerInstanceResponse = z.object({
     transfer_failures_total: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zPeerInstanceListResponse = z.object({
+export const zPeerInstanceListResponse = z.strictObject({
     items: z.array(zPeerInstanceResponse),
     total: z.int()
 });
 
-export const zPeerLabelEntrySchema = z.object({
+export const zPeerLabelEntrySchema = z.strictObject({
     key: z.string(),
     value: z.string().optional()
 });
 
-export const zPeerLabelResponse = z.object({
+export const zPeerLabelResponse = z.strictObject({
     created_at: z.iso.datetime(),
     id: z.uuid(),
     key: z.string(),
@@ -4046,12 +4046,12 @@ export const zPeerLabelResponse = z.object({
     value: z.string()
 });
 
-export const zPeerLabelsListResponse = z.object({
+export const zPeerLabelsListResponse = z.strictObject({
     items: z.array(zPeerLabelResponse),
     total: z.int().gte(0)
 });
 
-export const zPeerResponse = z.object({
+export const zPeerResponse = z.strictObject({
     bandwidth_estimate_bps: z.int().nullish(),
     bytes_transferred_total: z.int(),
     id: z.uuid(),
@@ -4066,14 +4066,14 @@ export const zPeerResponse = z.object({
     transfer_success_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zPeerSelectorSchema = z.object({
+export const zPeerSelectorSchema = z.strictObject({
     all: z.boolean().optional(),
     match_labels: z.record(z.string(), z.string()).optional(),
     match_peers: z.array(z.uuid()).optional(),
     match_region: z.string().nullish()
 });
 
-export const zPendingQuery = z.object({
+export const zPendingQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     source_repository: z.string().nullish()
@@ -4082,7 +4082,7 @@ export const zPendingQuery = z.object({
 /**
  * One repository's share of [`PendingSummary`].
  */
-export const zPendingRepository = z.object({
+export const zPendingRepository = z.strictObject({
     drifted: z.int(),
     key: z.string(),
     pending: z.int(),
@@ -4093,7 +4093,7 @@ export const zPendingRepository = z.object({
  * The approval queue across the Remote MCP repositories the caller can
  * read (every one for an instance administrator).
  */
-export const zPendingSummary = z.object({
+export const zPendingSummary = z.strictObject({
     drifted: z.int(),
     pending: z.int(),
     repositories: z.array(zPendingRepository),
@@ -4127,13 +4127,13 @@ export const zPendingSummary = z.object({
  * wants a principal restricted to the CIDR must grant it ONLY through the
  * conditioned rule, not additionally via a role.
  */
-export const zPermissionConditions = z.object({
+export const zPermissionConditions = z.strictObject({
     allowed_cidrs: z.array(z.string()).nullish(),
     mcp_namespace_issuer: z.string().nullish(),
     mcp_namespaces: z.array(z.string()).nullish()
 });
 
-export const zCreatePermissionRequest = z.object({
+export const zCreatePermissionRequest = z.strictObject({
     actions: z.array(z.string()),
     conditions: zPermissionConditions.nullish(),
     principal_id: z.uuid(),
@@ -4142,7 +4142,7 @@ export const zCreatePermissionRequest = z.object({
     target_type: z.string()
 });
 
-export const zPermissionResponse = z.object({
+export const zPermissionResponse = z.strictObject({
     actions: z.array(z.string()),
     conditions: z.unknown(),
     created_at: z.iso.datetime(),
@@ -4156,12 +4156,12 @@ export const zPermissionResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zPermissionListResponse = z.object({
+export const zPermissionListResponse = z.strictObject({
     items: z.array(zPermissionResponse),
     pagination: zPagination
 });
 
-export const zPermissionRow = z.object({
+export const zPermissionRow = z.strictObject({
     actions: z.array(z.string()),
     conditions: z.unknown(),
     created_at: z.iso.datetime(),
@@ -4178,7 +4178,7 @@ export const zPermissionRow = z.object({
 /**
  * Fine-grained permissions enforcement status.
  */
-export const zPermissionsConfig = z.object({
+export const zPermissionsConfig = z.strictObject({
     enforcement_enabled: z.boolean(),
     rules_exist: z.boolean()
 });
@@ -4186,13 +4186,13 @@ export const zPermissionsConfig = z.object({
 /**
  * Body of a `name@version` pin.
  */
-export const zPinRequest = z.object({
+export const zPinRequest = z.strictObject({
     name: z.string(),
     reason: z.string().nullish(),
     version: z.string()
 });
 
-export const zPluginConfigResponse = z.object({
+export const zPluginConfigResponse = z.strictObject({
     config: z.record(z.string(), z.unknown()),
     plugin_id: z.uuid(),
     schema: z.record(z.string(), z.unknown())
@@ -4201,7 +4201,7 @@ export const zPluginConfigResponse = z.object({
 /**
  * Response for plugin installation
  */
-export const zPluginInstallResponse = z.object({
+export const zPluginInstallResponse = z.strictObject({
     format_key: z.string(),
     message: z.string(),
     name: z.string(),
@@ -4209,7 +4209,7 @@ export const zPluginInstallResponse = z.object({
     version: z.string()
 });
 
-export const zPluginResponse = z.object({
+export const zPluginResponse = z.strictObject({
     author: z.string().nullish(),
     config_schema: z.record(z.string(), z.unknown()),
     description: z.string().nullish(),
@@ -4224,7 +4224,7 @@ export const zPluginResponse = z.object({
     version: z.string()
 });
 
-export const zPluginListResponse = z.object({
+export const zPluginListResponse = z.strictObject({
     items: z.array(zPluginResponse)
 });
 
@@ -4235,7 +4235,7 @@ export const zPluginListResponse = z.object({
  * and operators can see whether unsigned plugin installs are rejected and
  * whether a trusted publisher key has been provisioned.
  */
-export const zPluginSigningConfig = z.object({
+export const zPluginSigningConfig = z.strictObject({
     required: z.boolean(),
     trusted_key_configured: z.boolean()
 });
@@ -4261,13 +4261,13 @@ export const zPluginType = z.enum([
     'custom'
 ]);
 
-export const zPolicyBlockListQuery = z.object({
+export const zPolicyBlockListQuery = z.strictObject({
     cursor: z.string().nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     repository_key: z.string().nullish()
 });
 
-export const zPolicyBlockResponse = z.object({
+export const zPolicyBlockResponse = z.strictObject({
     artifact_id: z.uuid().nullish(),
     checksum_sha256: z.string(),
     hold_source: z.string().nullish(),
@@ -4283,7 +4283,7 @@ export const zPolicyBlockResponse = z.object({
     violations: z.array(z.string())
 });
 
-export const zPolicyBlockListResponse = z.object({
+export const zPolicyBlockListResponse = z.strictObject({
     evaluated: z.int(),
     items: z.array(zPolicyBlockResponse),
     next_cursor: z.string().nullish()
@@ -4295,7 +4295,7 @@ export const zPolicyBlockListResponse = z.object({
  * `origin` block (#4050) sits at the top level because origin is a fact
  * every artifact carries, not a format's fact.
  */
-export const zPolicyPredicates = z.object({
+export const zPolicyPredicates = z.strictObject({
     conda: zCondaPolicyPredicates.optional().default({
         allowed_channels: [],
         block_install_scripts: false,
@@ -4314,7 +4314,7 @@ export const zPolicyPredicates = z.object({
     })
 });
 
-export const zCreatePolicyRequest = z.object({
+export const zCreatePolicyRequest = z.strictObject({
     block_on_fail: z.boolean(),
     block_uncataloged: z.boolean().optional().default(false),
     block_unscanned: z.boolean().optional(),
@@ -4327,7 +4327,7 @@ export const zCreatePolicyRequest = z.object({
     require_signature: z.boolean().optional()
 });
 
-export const zPolicyResponse = z.object({
+export const zPolicyResponse = z.strictObject({
     block_on_fail: z.boolean(),
     block_uncataloged: z.boolean(),
     block_unscanned: z.boolean(),
@@ -4344,17 +4344,17 @@ export const zPolicyResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zPolicyViolation = z.object({
+export const zPolicyViolation = z.strictObject({
     message: z.string(),
     rule: z.string(),
     severity: z.string()
 });
 
-export const zPreprovisionOidcGroupRequest = z.object({
+export const zPreprovisionOidcGroupRequest = z.strictObject({
     name: z.string()
 });
 
-export const zPreviewPolicyPayload = z.object({
+export const zPreviewPolicyPayload = z.strictObject({
     artifact_filter: z.record(z.string(), z.unknown()).optional(),
     description: z.string().optional(),
     enabled: z.boolean().optional(),
@@ -4369,18 +4369,18 @@ export const zPreviewPolicyPayload = z.object({
 /**
  * Request body for previewing which repositories a selector matches.
  */
-export const zPreviewRepoSelectorRequest = z.object({
+export const zPreviewRepoSelectorRequest = z.strictObject({
     repo_selector: z.record(z.string(), z.unknown()),
     service_account_id: z.uuid().nullish()
 });
 
-export const zPreviewResultResponse = z.object({
+export const zPreviewResultResponse = z.strictObject({
     matched_peers: z.array(zMatchedPeerSchema),
     matched_repositories: z.array(zMatchedRepoSchema),
     subscription_count: z.int().gte(0)
 });
 
-export const zProbeBody = z.object({
+export const zProbeBody = z.strictObject({
     bandwidth_estimate_bps: z.int().nullish(),
     latency_ms: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     target_peer_id: z.uuid()
@@ -4389,7 +4389,7 @@ export const zProbeBody = z.object({
 /**
  * Who produced the bundle.
  */
-export const zProducer = z.object({
+export const zProducer = z.strictObject({
     instance_id: z.uuid().nullish(),
     product: z.string(),
     version: z.string()
@@ -4398,7 +4398,7 @@ export const zProducer = z.object({
 /**
  * Project entity.
  */
-export const zProject = z.object({
+export const zProject = z.strictObject({
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
     id: z.uuid(),
@@ -4408,7 +4408,7 @@ export const zProject = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zProjectListResponse = z.object({
+export const zProjectListResponse = z.strictObject({
     items: z.array(zProject)
 });
 
@@ -4416,23 +4416,23 @@ export const zProjectListResponse = z.object({
  * One membership grant on a project: a `permissions` row with
  * `target_type = 'project'`.
  */
-export const zProjectMemberRow = z.object({
+export const zProjectMemberRow = z.strictObject({
     actions: z.array(z.string()),
     principal_id: z.uuid(),
     principal_type: z.string()
 });
 
-export const zProjectMemberListResponse = z.object({
+export const zProjectMemberListResponse = z.strictObject({
     items: z.array(zProjectMemberRow)
 });
 
-export const zPromoteArtifactRequest = z.object({
+export const zPromoteArtifactRequest = z.strictObject({
     notes: z.string().nullish(),
     skip_policy_check: z.boolean().optional(),
     target_repository: z.string().nullish()
 });
 
-export const zPromotionHistoryEntry = z.object({
+export const zPromotionHistoryEntry = z.strictObject({
     artifact_id: z.uuid(),
     artifact_path: z.string(),
     created_at: z.iso.datetime(),
@@ -4447,19 +4447,19 @@ export const zPromotionHistoryEntry = z.object({
     target_repo_key: z.string()
 });
 
-export const zPromotionHistoryQuery = z.object({
+export const zPromotionHistoryQuery = z.strictObject({
     artifact_id: z.uuid().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     status: z.string().nullish()
 });
 
-export const zPromotionHistoryResponse = z.object({
+export const zPromotionHistoryResponse = z.strictObject({
     items: z.array(zPromotionHistoryEntry),
     pagination: zPagination
 });
 
-export const zPromotionRuleResponse = z.object({
+export const zPromotionRuleResponse = z.strictObject({
     accepted_grade_status: zAcceptedGradeStatus,
     allowed_licenses: z.array(z.string()).nullish(),
     auto_promote: z.boolean(),
@@ -4477,7 +4477,7 @@ export const zPromotionRuleResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zPromotionRuleListResponse = z.object({
+export const zPromotionRuleListResponse = z.strictObject({
     items: z.array(zPromotionRuleResponse),
     total: z.int().gte(0)
 });
@@ -4485,7 +4485,7 @@ export const zPromotionRuleListResponse = z.object({
 /**
  * What a promotion carried into the target (#5153).
  */
-export const zPromotionScanState = z.object({
+export const zPromotionScanState = z.strictObject({
     acknowledgements_carried: z.int().gte(0),
     acknowledgements_left_behind: z.int().gte(0),
     scan_queued: z.boolean(),
@@ -4493,7 +4493,7 @@ export const zPromotionScanState = z.object({
     verdict_not_carried_reason: z.string().nullish()
 });
 
-export const zPromotionResponse = z.object({
+export const zPromotionResponse = z.strictObject({
     gate_results: z.array(zGateResult),
     message: z.string().nullish(),
     policy_violations: z.array(zPolicyViolation),
@@ -4504,7 +4504,7 @@ export const zPromotionResponse = z.object({
     target: z.string()
 });
 
-export const zBulkPromotionResponse = z.object({
+export const zBulkPromotionResponse = z.strictObject({
     failed: z.int().gte(0),
     promoted: z.int().gte(0),
     results: z.array(zPromotionResponse),
@@ -4528,7 +4528,7 @@ export const zBulkPromotionResponse = z.object({
  * existed there was no per-CVE detail for proxy content to attribute a
  * download to, which is why #3397 depended on #3395.
  */
-export const zProxyBlastRadius = z.object({
+export const zProxyBlastRadius = z.strictObject({
     affected_digest_count: z.int(),
     affected_repo_count: z.int(),
     anonymous_download_present: z.boolean(),
@@ -4540,7 +4540,7 @@ export const zProxyBlastRadius = z.object({
 /**
  * Full blast-radius report for a CVE or artifact.
  */
-export const zBlastRadiusResponse = z.object({
+export const zBlastRadiusResponse = z.strictObject({
     affected_repos: z.array(zAffectedRepo),
     downloaders: z.array(zBlastDownloader),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -4551,7 +4551,7 @@ export const zBlastRadiusResponse = z.object({
     total_downloaders: z.int()
 });
 
-export const zProxyBlockedItem = z.object({
+export const zProxyBlockedItem = z.strictObject({
     checksum_sha256: z.string(),
     critical_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     cve_ids: z.array(z.string()),
@@ -4569,7 +4569,7 @@ export const zProxyBlockedItem = z.object({
     scanned_at: z.iso.datetime()
 });
 
-export const zProxyBlockedQuery = z.object({
+export const zProxyBlockedQuery = z.strictObject({
     min_severity: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -4580,7 +4580,7 @@ export const zProxyBlockedQuery = z.object({
 /**
  * A Remote repository's proxy-cache cap and current usage.
  */
-export const zProxyCacheCapResponse = z.object({
+export const zProxyCacheCapResponse = z.strictObject({
     at_cap: z.string(),
     cap_bytes: z.int().nullish(),
     refusing_fills: z.boolean(),
@@ -4592,7 +4592,7 @@ export const zProxyCacheCapResponse = z.object({
  * Proxy-cache side of a policy run (#3734), reported separately from the
  * `artifacts` counters.
  */
-export const zProxyCacheExecutionResult = z.object({
+export const zProxyCacheExecutionResult = z.strictObject({
     bytes_freed: z.int(),
     bytes_matched: z.int(),
     entries_matched: z.int(),
@@ -4603,7 +4603,7 @@ export const zProxyCacheExecutionResult = z.object({
 /**
  * Result of a lifecycle policy dry-run or execution.
  */
-export const zPolicyExecutionResult = z.object({
+export const zPolicyExecutionResult = z.strictObject({
     artifacts_matched: z.int(),
     artifacts_removed: z.int(),
     bytes_freed: z.int(),
@@ -4615,7 +4615,7 @@ export const zPolicyExecutionResult = z.object({
     proxy_cache: zProxyCacheExecutionResult
 });
 
-export const zProxyCacheReleaseResponse = z.object({
+export const zProxyCacheReleaseResponse = z.strictObject({
     message: z.string(),
     path: z.string(),
     released: z.boolean(),
@@ -4638,7 +4638,7 @@ export const zProxyCacheReleaseResponse = z.object({
  * in — they still count toward `findings_count` on the verdict, which is
  * computed from the raw list before this projection runs.
  */
-export const zProxyFinding = z.object({
+export const zProxyFinding = z.strictObject({
     cve_id: z.string(),
     fixed_version: z.string().nullish(),
     package_name: z.string().nullish(),
@@ -4647,11 +4647,11 @@ export const zProxyFinding = z.object({
     title: z.string().nullish()
 });
 
-export const zProxyRescanRequest = z.object({
+export const zProxyRescanRequest = z.strictObject({
     path: z.string()
 });
 
-export const zProxyRescanResponse = z.object({
+export const zProxyRescanResponse = z.strictObject({
     critical_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     digest: z.string(),
     findings: z.array(zProxyFinding),
@@ -4666,7 +4666,7 @@ export const zProxyRescanResponse = z.object({
     state: z.string()
 });
 
-export const zProxyScanEntry = z.object({
+export const zProxyScanEntry = z.strictObject({
     cached_at: z.iso.datetime(),
     components_cataloged: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     critical_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -4688,7 +4688,7 @@ export const zProxyScanEntry = z.object({
  * Per-state counts over **distinct digests**, not paths: one repository can
  * cache the same digest at many paths, and the UI label must say so.
  */
-export const zProxyScanSummary = z.object({
+export const zProxyScanSummary = z.strictObject({
     clean: z.int(),
     not_scanned: z.int(),
     pending_ingest: z.int(),
@@ -4700,7 +4700,7 @@ export const zProxyScanSummary = z.object({
  * One stored `proxy_scan_results` row, as returned by the admin
  * inspect/invalidate endpoints (#3244).
  */
-export const zProxyScanVerdictItem = z.object({
+export const zProxyScanVerdictItem = z.strictObject({
     checksum_sha256: z.string(),
     critical_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     findings_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -4717,12 +4717,12 @@ export const zProxyScanVerdictItem = z.object({
 /**
  * Response for the admin proxy-scan-verdict endpoints (#3244).
  */
-export const zProxyScanVerdictListResponse = z.object({
+export const zProxyScanVerdictListResponse = z.strictObject({
     digest: z.string(),
     verdicts: z.array(zProxyScanVerdictItem)
 });
 
-export const zProxyScansResponse = z.object({
+export const zProxyScansResponse = z.strictObject({
     items: z.array(zProxyScanEntry),
     page: z.int(),
     per_page: z.int(),
@@ -4738,14 +4738,14 @@ export const zProxyScansResponse = z.object({
  * like the dashboard and the `proxy-scans` summary; `pagination.total` counts
  * paths.
  */
-export const zProxyWouldBlockSummary = z.object({
+export const zProxyWouldBlockSummary = z.strictObject({
     clean_graded_nothing: z.int(),
     no_verdict: z.int(),
     stale_verdict: z.int(),
     would_block_digests: z.int()
 });
 
-export const zProxyBlockedResponse = z.object({
+export const zProxyBlockedResponse = z.strictObject({
     items: z.array(zProxyBlockedItem),
     pagination: zPagination,
     would_block_summary: zProxyWouldBlockSummary.nullish()
@@ -4754,7 +4754,7 @@ export const zProxyBlockedResponse = z.object({
 /**
  * A banner as shown to readers: no authorship or enable flag.
  */
-export const zPublicBanner = z.object({
+export const zPublicBanner = z.strictObject({
     ends_at: z.iso.datetime().nullish(),
     id: z.uuid(),
     link_url: z.string().nullish(),
@@ -4765,14 +4765,14 @@ export const zPublicBanner = z.object({
     title: z.string()
 });
 
-export const zActiveBannersResponse = z.object({
+export const zActiveBannersResponse = z.strictObject({
     banners: z.array(zPublicBanner)
 });
 
 /**
  * A purged artifact, and whether its stored object went with it.
  */
-export const zPurgedArtifact = z.object({
+export const zPurgedArtifact = z.strictObject({
     checksum_sha256: z.string(),
     id: z.uuid(),
     name: z.string(),
@@ -4787,14 +4787,14 @@ export const zPurgedArtifact = z.object({
 /**
  * Body for declaring that a locally-owned PyPI project tracks an upstream one.
  */
-export const zPypiTrackRequest = z.object({
+export const zPypiTrackRequest = z.strictObject({
     tracks_url: z.string()
 });
 
 /**
  * A single PEP 708 `tracks` declaration.
  */
-export const zPypiTrackResponse = z.object({
+export const zPypiTrackResponse = z.strictObject({
     normalized_name: z.string(),
     repository_key: z.string(),
     tracks_url: z.string()
@@ -4803,21 +4803,21 @@ export const zPypiTrackResponse = z.object({
 /**
  * All `tracks` declarations on a repository.
  */
-export const zPypiTracksListResponse = z.object({
+export const zPypiTracksListResponse = z.strictObject({
     items: z.array(zPypiTrackResponse)
 });
 
 /**
  * Paginated admin quality-check list response (#2419).
  */
-export const zQualityCheckListResponse = z.object({
+export const zQualityCheckListResponse = z.strictObject({
     items: z.array(zCheckResponse),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     total: z.int()
 });
 
-export const zQuarantineActionResponse = z.object({
+export const zQuarantineActionResponse = z.strictObject({
     artifact_id: z.uuid(),
     held_artifact_id: z.uuid().nullish(),
     held_digest: z.string().nullish(),
@@ -4829,7 +4829,7 @@ export const zQuarantineActionResponse = z.object({
     release_files_unchanged: z.array(z.uuid()).nullish()
 });
 
-export const zQuarantineHoldResponse = z.object({
+export const zQuarantineHoldResponse = z.strictObject({
     artifact_id: z.uuid().nullish(),
     created_at: z.iso.datetime(),
     hold_source: z.string().nullish(),
@@ -4847,17 +4847,17 @@ export const zQuarantineHoldResponse = z.object({
     version: z.string().nullish()
 });
 
-export const zQuarantineHoldListResponse = z.object({
+export const zQuarantineHoldListResponse = z.strictObject({
     items: z.array(zQuarantineHoldResponse),
     pagination: zPagination
 });
 
-export const zQuarantineNowRequest = z.object({
+export const zQuarantineNowRequest = z.strictObject({
     expected_digest: z.string().nullish(),
     reason: z.string().nullish()
 });
 
-export const zQuarantineStatusResponse = z.object({
+export const zQuarantineStatusResponse = z.strictObject({
     artifact_id: z.uuid(),
     digest: z.string(),
     is_blocked: z.boolean(),
@@ -4867,12 +4867,12 @@ export const zQuarantineStatusResponse = z.object({
     quarantined_digest: z.string().nullish()
 });
 
-export const zReEvaluateRequest = z.object({
+export const zReEvaluateRequest = z.strictObject({
     default_action: z.string(),
     staging_repo_id: z.uuid()
 });
 
-export const zReadyzChecks = z.object({
+export const zReadyzChecks = z.strictObject({
     database: zCheckStatus,
     migrations: zCheckStatus,
     setup_complete: zCheckStatus
@@ -4881,7 +4881,7 @@ export const zReadyzChecks = z.object({
 /**
  * The dependencies `/readyz` reports (#4610).
  */
-export const zReadyzDependencies = z.object({
+export const zReadyzDependencies = z.strictObject({
     ldap: zDependencyStatus,
     opensearch: zDependencyStatus,
     scanner: zDependencyStatus,
@@ -4891,7 +4891,7 @@ export const zReadyzDependencies = z.object({
 /**
  * Readiness response with per-check detail.
  */
-export const zReadyzResponse = z.object({
+export const zReadyzResponse = z.strictObject({
     checks: zReadyzChecks,
     degraded: z.array(z.string()).optional(),
     dependencies: zReadyzDependencies,
@@ -4911,7 +4911,7 @@ export const zRebuildStatus = z.enum([
 /**
  * Result of a repodata rebuild request.
  */
-export const zRebuildRepodataResponse = z.object({
+export const zRebuildRepodataResponse = z.strictObject({
     packages: z.int().optional(),
     revision: z.int().optional(),
     root: z.string(),
@@ -4921,7 +4921,7 @@ export const zRebuildRepodataResponse = z.object({
 /**
  * A detached signature over one record's [`record_digest`] (P3, reserved).
  */
-export const zRecordSignature = z.object({
+export const zRecordSignature = z.strictObject({
     algorithm: z.string(),
     key_id: z.string(),
     value: z.string()
@@ -4930,7 +4930,7 @@ export const zRecordSignature = z.object({
 /**
  * One artifact record.
  */
-export const zItemEntry = z.object({
+export const zItemEntry = z.strictObject({
     blob_path: z.string(),
     content_type: z.string().nullish(),
     logical_path: z.string(),
@@ -4941,11 +4941,11 @@ export const zItemEntry = z.object({
     volume: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zRefreshTokenRequest = z.object({
+export const zRefreshTokenRequest = z.strictObject({
     refresh_token: z.string().nullish()
 });
 
-export const zRegisterPeerRequest = z.object({
+export const zRegisterPeerRequest = z.strictObject({
     api_key: z.string(),
     cache_size_bytes: z.int().nullish(),
     endpoint_url: z.string(),
@@ -4954,23 +4954,23 @@ export const zRegisterPeerRequest = z.object({
     sync_filter: z.record(z.string(), z.unknown())
 });
 
-export const zReindexResponse = z.object({
+export const zReindexResponse = z.strictObject({
     artifacts_indexed: z.int(),
     message: z.string(),
     repositories_indexed: z.int()
 });
 
-export const zRejectArtifactRequest = z.object({
+export const zRejectArtifactRequest = z.strictObject({
     notes: z.string().nullish(),
     reason: z.string()
 });
 
-export const zRejectRequest = z.object({
+export const zRejectRequest = z.strictObject({
     expected_digest: z.string().nullish(),
     reason: z.string().nullish()
 });
 
-export const zRejectionResponse = z.object({
+export const zRejectionResponse = z.strictObject({
     artifact_id: z.uuid(),
     reason: z.string(),
     rejected: z.boolean(),
@@ -4978,15 +4978,15 @@ export const zRejectionResponse = z.object({
     source: z.string()
 });
 
-export const zReleaseProxyCacheRequest = z.object({
+export const zReleaseProxyCacheRequest = z.strictObject({
     path: z.string()
 });
 
-export const zReleaseRequest = z.object({
+export const zReleaseRequest = z.strictObject({
     expected_digest: z.string().nullish()
 });
 
-export const zReleaseTargetResponse = z.object({
+export const zReleaseTargetResponse = z.strictObject({
     linked: z.boolean(),
     release_repository_id: z.uuid().nullish(),
     release_repository_key: z.string().nullish()
@@ -4995,27 +4995,27 @@ export const zReleaseTargetResponse = z.object({
 /**
  * Options for reloading a plugin
  */
-export const zReloadQuery = z.object({
+export const zReloadQuery = z.strictObject({
     allow_downgrade: z.boolean().nullish()
 });
 
-export const zRemoteInstanceResponse = z.object({
+export const zRemoteInstanceResponse = z.strictObject({
     created_at: z.iso.datetime(),
     id: z.uuid(),
     name: z.string(),
     url: z.string()
 });
 
-export const zRemoveProjectMemberRequest = z.object({
+export const zRemoveProjectMemberRequest = z.strictObject({
     principal_id: z.uuid(),
     principal_type: z.string()
 });
 
-export const zRenderImageBuildRequest = z.object({
+export const zRenderImageBuildRequest = z.strictObject({
     spec: zImageBuildSpec
 });
 
-export const zRenderImageBuildResponse = z.object({
+export const zRenderImageBuildResponse = z.strictObject({
     containerfile: z.string(),
     warnings: z.array(z.string())
 });
@@ -5023,7 +5023,7 @@ export const zRenderImageBuildResponse = z.object({
 /**
  * Repository exposure descriptor echoed in the response.
  */
-export const zRepoExposure = z.object({
+export const zRepoExposure = z.strictObject({
     access_scope: z.string(),
     repository_id: z.uuid(),
     repository_key: z.string()
@@ -5033,7 +5033,7 @@ export const zRepoExposure = z.object({
  * Full accessible-but-not-downloaded report for a CVE or artifact, scoped to
  * one restricted repository.
  */
-export const zAccessibleUsersResponse = z.object({
+export const zAccessibleUsersResponse = z.strictObject({
     accessible_not_downloaded: z.array(zAccessibleUser),
     exposure: z.string(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -5043,7 +5043,7 @@ export const zAccessibleUsersResponse = z.object({
     total: z.int().nullish()
 });
 
-export const zRepoHealthResponse = z.object({
+export const zRepoHealthResponse = z.strictObject({
     artifacts_evaluated: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     artifacts_failing: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     artifacts_passing: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -5058,7 +5058,7 @@ export const zRepoHealthResponse = z.object({
     repository_key: z.string()
 });
 
-export const zHealthDashboardResponse = z.object({
+export const zHealthDashboardResponse = z.strictObject({
     avg_health_score: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     repos_grade_a: z.int(),
     repos_grade_b: z.int(),
@@ -5075,7 +5075,7 @@ export const zHealthDashboardResponse = z.object({
  * `block_unscanned` would refuse in it. A repository rescan runs in the
  * background: read the rest once `rescan_pending` and `scans_running` are both 0.
  */
-export const zRepoOsReleaseResponse = z.object({
+export const zRepoOsReleaseResponse = z.strictObject({
     graded_on_another_release: z.int(),
     not_regraded: z.int(),
     not_scanned: z.int(),
@@ -5088,7 +5088,7 @@ export const zRepoOsReleaseResponse = z.object({
     would_refuse: z.int()
 });
 
-export const zRepoSelectorSchema = z.object({
+export const zRepoSelectorSchema = z.strictObject({
     match_formats: z.array(z.string()).optional(),
     match_labels: z.record(z.string(), z.string()).optional(),
     match_pattern: z.string().nullish(),
@@ -5098,7 +5098,7 @@ export const zRepoSelectorSchema = z.object({
 /**
  * Summary of a repository-scoped token.
  */
-export const zRepoTokenResponse = z.object({
+export const zRepoTokenResponse = z.strictObject({
     created_at: z.iso.datetime(),
     created_by: z.string().nullish(),
     description: z.string().nullish(),
@@ -5115,7 +5115,7 @@ export const zRepoTokenResponse = z.object({
 /**
  * List of tokens configured on a repository.
  */
-export const zRepoTokenListResponse = z.object({
+export const zRepoTokenListResponse = z.strictObject({
     items: z.array(zRepoTokenResponse)
 });
 
@@ -5124,7 +5124,7 @@ export const zRepoTokenListResponse = z.object({
  */
 export const zRepodataMode = z.enum(['precomputed', 'on_request']);
 
-export const zRepositoryAssessment = z.object({
+export const zRepositoryAssessment = z.strictObject({
     artifact_count: z.int(),
     artifact_count_exact: z.boolean(),
     compatibility: z.string(),
@@ -5135,7 +5135,7 @@ export const zRepositoryAssessment = z.object({
     warnings: z.array(z.string())
 });
 
-export const zAssessmentResult = z.object({
+export const zAssessmentResult = z.strictObject({
     blockers: z.array(z.string()),
     estimated_duration_seconds: z.int(),
     groups_count: z.int(),
@@ -5154,7 +5154,7 @@ export const zAssessmentResult = z.object({
  * A repository delete job, in the shape of a migration job
  * (`GET /api/v1/migrations/{id}`).
  */
-export const zRepositoryDeleteJobResponse = z.object({
+export const zRepositoryDeleteJobResponse = z.strictObject({
     completed_items: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     created_at: z.iso.datetime(),
     error_summary: z.string().nullish(),
@@ -5178,7 +5178,7 @@ export const zRepositoryDeleteJobResponse = z.object({
 /**
  * One repository carried by the bundle.
  */
-export const zRepositoryEntry = z.object({
+export const zRepositoryEntry = z.strictObject({
     artifacts_path: z.string(),
     format: z.string(),
     key: z.string(),
@@ -5190,7 +5190,7 @@ export const zRepositoryEntry = z.object({
 /**
  * Repository signing configuration.
  */
-export const zRepositorySigningConfig = z.object({
+export const zRepositorySigningConfig = z.strictObject({
     created_at: z.iso.datetime(),
     id: z.uuid(),
     repository_id: z.uuid(),
@@ -5204,7 +5204,7 @@ export const zRepositorySigningConfig = z.object({
 /**
  * Per-repository metrics snapshot.
  */
-export const zRepositorySnapshot = z.object({
+export const zRepositorySnapshot = z.strictObject({
     artifact_count: z.int(),
     download_count: z.int(),
     repository_id: z.uuid(),
@@ -5217,7 +5217,7 @@ export const zRepositorySnapshot = z.object({
 /**
  * Current per-repository storage breakdown.
  */
-export const zRepositoryStorageBreakdown = z.object({
+export const zRepositoryStorageBreakdown = z.strictObject({
     artifact_count: z.int(),
     download_count: z.int(),
     format: z.string(),
@@ -5248,7 +5248,7 @@ export const zRepositoryStorageBreakdown = z.object({
  * the manifest's true size. Manifests are a few KB each, so every figure below
  * under-reports by roughly that much per tag (#3618).
  */
-export const zRepositoryStorageStatsResponse = z.object({
+export const zRepositoryStorageStatsResponse = z.strictObject({
     blob_count: z.int(),
     computed_at: z.iso.datetime().nullish(),
     dedup_ratio: z.number().nullish(),
@@ -5289,11 +5289,11 @@ export const zRepositoryVisibility = z.enum([
     'private'
 ]);
 
-export const zRescanForInventoryRequest = z.object({
+export const zRescanForInventoryRequest = z.strictObject({
     limit: z.int().nullish()
 });
 
-export const zRescanForInventoryResponse = z.object({
+export const zRescanForInventoryResponse = z.strictObject({
     artifacts_enqueued: z.int(),
     limit: z.int()
 });
@@ -5301,11 +5301,11 @@ export const zRescanForInventoryResponse = z.object({
 /**
  * Response for password reset
  */
-export const zResetPasswordResponse = z.object({
+export const zResetPasswordResponse = z.strictObject({
     temporary_password: z.string()
 });
 
-export const zRestoreRequest = z.object({
+export const zRestoreRequest = z.strictObject({
     allow_unverified_archive: z.boolean().optional(),
     rebind_identities_by_name: z.boolean().optional(),
     restore_artifacts: z.boolean().nullish(),
@@ -5317,14 +5317,14 @@ export const zRestoreRequest = z.object({
  * The rows of one table a restore left out, and the usernames and group
  * names they were archived under.
  */
-export const zRestoreSkippedRows = z.object({
+export const zRestoreSkippedRows = z.strictObject({
     groups: z.array(z.string()),
     rows: z.int().gte(0),
     table: z.string(),
     usernames: z.array(z.string())
 });
 
-export const zRestoreResponse = z.object({
+export const zRestoreResponse = z.strictObject({
     artifacts_restored: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     errors: z.array(z.string()),
     excluded: z.array(z.string()),
@@ -5334,7 +5334,7 @@ export const zRestoreResponse = z.object({
     tables_restored: z.array(z.string())
 });
 
-export const zReviewActionRequest = z.object({
+export const zReviewActionRequest = z.strictObject({
     reason: z.string().nullish(),
     upstream_published_at: z.iso.datetime().nullish()
 });
@@ -5352,14 +5352,14 @@ export const zReviewDecision = z.enum([
     'reopen'
 ]);
 
-export const zReviewListQuery = z.object({
+export const zReviewListQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     repository_key: z.string().nullish(),
     status: z.string().nullish()
 });
 
-export const zReviewRequest = z.object({
+export const zReviewRequest = z.strictObject({
     expected_checksum_sha256: z.string().nullish(),
     notes: z.string().nullish(),
     skip_policy_check: z.boolean().optional()
@@ -5368,19 +5368,19 @@ export const zReviewRequest = z.object({
 /**
  * What a revoke did (#5153).
  */
-export const zRevokeResponse = z.object({
+export const zRevokeResponse = z.strictObject({
     left_effective: z.int(),
     revoked: z.int().gte(0)
 });
 
-export const zRoleResponse = z.object({
+export const zRoleResponse = z.strictObject({
     description: z.string().nullish(),
     id: z.uuid(),
     name: z.string(),
     permissions: z.array(z.string())
 });
 
-export const zRoleListResponse = z.object({
+export const zRoleListResponse = z.strictObject({
     items: z.array(zRoleResponse)
 });
 
@@ -5395,7 +5395,7 @@ export const zRoleListResponse = z.object({
  *
  * `Debug` is written by hand so that logging this struct cannot print it.
  */
-export const zRotateWebhookSecretResponse = z.object({
+export const zRotateWebhookSecretResponse = z.strictObject({
     id: z.uuid(),
     previous_secret_expires_at: z.iso.datetime(),
     secret: z.string(),
@@ -5405,17 +5405,17 @@ export const zRotateWebhookSecretResponse = z.object({
 /**
  * A single routing rule that maps an incoming path to a rewritten path.
  */
-export const zRoutingRule = z.object({
+export const zRoutingRule = z.strictObject({
     path_pattern: z.string(),
     rewrite_to: z.string()
 });
 
-export const zRoutingRulesResponse = z.object({
+export const zRoutingRulesResponse = z.strictObject({
     repository_key: z.string(),
     rules: z.array(zRoutingRule)
 });
 
-export const zRpmRepodataDepthCapability = z.object({
+export const zRpmRepodataDepthCapability = z.strictObject({
     default: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     max: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     min: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -5426,24 +5426,24 @@ export const zRpmRepodataDepthCapability = z.object({
  * Precomputed RPM repodata (#4544): `repodata_mode` and
  * `POST /api/v1/repositories/{key}/rpm/repodata/rebuild`.
  */
-export const zRpmRepodataModeCapability = z.object({
+export const zRpmRepodataModeCapability = z.strictObject({
     default: zRepodataMode,
     supported: z.boolean()
 });
 
-export const zRepositoryCapabilities = z.object({
+export const zRepositoryCapabilities = z.strictObject({
     rpm_repodata_depth: zRpmRepodataDepthCapability,
     rpm_repodata_mode: zRpmRepodataModeCapability
 });
 
-export const zRuleEvaluationResponse = z.object({
+export const zRuleEvaluationResponse = z.strictObject({
     passed: z.boolean(),
     rule_id: z.uuid(),
     rule_name: z.string(),
     violations: z.array(z.string())
 });
 
-export const zRuleResponse = z.object({
+export const zRuleResponse = z.strictObject({
     action: z.string(),
     architecture: z.string(),
     config: z.record(z.string(), z.unknown()),
@@ -5465,17 +5465,17 @@ export const zRuleResponse = z.object({
 /**
  * Result of `POST /:id/repositories/:repo_id/sync` (run-now trigger).
  */
-export const zRunNowResponse = z.object({
+export const zRunNowResponse = z.strictObject({
     status: z.string(),
     tasks_queued: z.int()
 });
 
-export const zSamlAcsForm = z.object({
+export const zSamlAcsForm = z.strictObject({
     RelayState: z.string().nullish(),
     SAMLResponse: z.string()
 });
 
-export const zSamlConfigResponse = z.object({
+export const zSamlConfigResponse = z.strictObject({
     admin_group: z.string().nullish(),
     attribute_mapping: z.record(z.string(), z.unknown()),
     created_at: z.iso.datetime(),
@@ -5496,7 +5496,7 @@ export const zSamlConfigResponse = z.object({
     use_absolute_acs_url: z.boolean()
 });
 
-export const zSbomResponse = z.object({
+export const zSbomResponse = z.strictObject({
     artifact_id: z.uuid(),
     component_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     content_hash: z.string(),
@@ -5514,11 +5514,11 @@ export const zSbomResponse = z.object({
     spec_version: z.string().nullish()
 });
 
-export const zSbomContentResponse = zSbomResponse.and(z.object({
+export const zSbomContentResponse = zSbomResponse.extend({
     content: z.record(z.string(), z.unknown())
-}));
+});
 
-export const zScanConfigResponse = z.object({
+export const zScanConfigResponse = z.strictObject({
     block_on_policy_violation: z.boolean(),
     created_at: z.iso.datetime(),
     id: z.uuid(),
@@ -5537,7 +5537,7 @@ export const zScanConfigResponse = z.object({
  * reviewer, at most a reason to reprioritise a local rescan; it is imported
  * into `bundle_scan_evidence` and NEVER into `scan_results`.
  */
-export const zScanEvidenceEntry = z.object({
+export const zScanEvidenceEntry = z.strictObject({
     artifact_sha256: z.string(),
     critical_count: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     evidence_path: z.string().nullish(),
@@ -5567,7 +5567,7 @@ export const zScanOnProxySupport = z.enum([
 /**
  * Format handler response with additional computed fields.
  */
-export const zFormatHandlerResponse = z.object({
+export const zFormatHandlerResponse = z.strictObject({
     capabilities: z.record(z.string(), z.unknown()).nullish(),
     created_at: z.iso.datetime(),
     description: z.string().nullish(),
@@ -5588,7 +5588,7 @@ export const zFormatHandlerResponse = z.object({
 /**
  * Depth for one `(kind, state)`, the scaling signal.
  */
-export const zScanQueueDepth = z.object({
+export const zScanQueueDepth = z.strictObject({
     jobs: z.int(),
     kind: z.string(),
     oldest_pending_secs: z.number().nullish(),
@@ -5598,7 +5598,7 @@ export const zScanQueueDepth = z.object({
 /**
  * One live queue row, for the operator-facing queue view.
  */
-export const zScanQueueJobRow = z.object({
+export const zScanQueueJobRow = z.strictObject({
     artifact_id: z.uuid().nullish(),
     attempts: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     claim_expires_at: z.iso.datetime().nullish(),
@@ -5619,14 +5619,14 @@ export const zScanQueueJobRow = z.object({
 /**
  * Outstanding scan jobs plus the queue depth behind them.
  */
-export const zScanQueueResponse = z.object({
+export const zScanQueueResponse = z.strictObject({
     depth: z.array(zScanQueueDepth),
     enabled: z.boolean(),
     items: z.array(zScanQueueJobRow),
     total: z.int()
 });
 
-export const zScanResponse = z.object({
+export const zScanResponse = z.strictObject({
     artifact_id: z.uuid(),
     artifact_name: z.string().nullish(),
     artifact_version: z.string().nullish(),
@@ -5657,7 +5657,7 @@ export const zScanResponse = z.object({
     vuln_db_version: z.string().nullish()
 });
 
-export const zScanListResponse = z.object({
+export const zScanListResponse = z.strictObject({
     items: z.array(zScanResponse),
     total: z.int()
 });
@@ -5665,7 +5665,7 @@ export const zScanListResponse = z.object({
 /**
  * Scanner availability flags.
  */
-export const zScannersConfig = z.object({
+export const zScannersConfig = z.strictObject({
     dependency_track_enabled: z.boolean(),
     openscap_enabled: z.boolean(),
     trivy_enabled: z.boolean()
@@ -5675,7 +5675,7 @@ export const zScannersConfig = z.object({
  * What a repository's scans assessed (#4336), counted per live artifact by
  * the latest scan of each scanner.
  */
-export const zScoreCoverageResponse = z.object({
+export const zScoreCoverageResponse = z.strictObject({
     artifacts: z.int(),
     cataloged: z.int(),
     coverage_pct: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -5685,7 +5685,7 @@ export const zScoreCoverageResponse = z.object({
     uncataloged: z.int()
 });
 
-export const zScoreResponse = z.object({
+export const zScoreResponse = z.strictObject({
     acknowledged_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     calculated_at: z.iso.datetime(),
     coverage: zScoreCoverageResponse.nullish(),
@@ -5704,7 +5704,7 @@ export const zScoreResponse = z.object({
     total_findings: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zScoredPeerResponse = z.object({
+export const zScoredPeerResponse = z.strictObject({
     available_chunks: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     bandwidth_estimate_bps: z.int().nullish(),
     endpoint_url: z.string(),
@@ -5721,7 +5721,7 @@ export const zScrubObjectKind = z.enum(['artifact', 'oci_blob']);
 /**
  * One corrupt, missing, or repaired object.
  */
-export const zScrubFinding = z.object({
+export const zScrubFinding = z.strictObject({
     actual_sha256: z.string().nullish(),
     actual_size: z.int().nullish(),
     detail: z.string().nullish(),
@@ -5739,7 +5739,7 @@ export const zScrubFinding = z.object({
 /**
  * Summary of one scrub run.
  */
-export const zScrubResult = z.object({
+export const zScrubResult = z.strictObject({
     bytes_read: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     corrupt: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     cycle_completed: z.boolean(),
@@ -5756,7 +5756,7 @@ export const zScrubResult = z.object({
 /**
  * Response returned when a reindex is triggered.
  */
-export const zSearchReindexResponse = z.object({
+export const zSearchReindexResponse = z.strictObject({
     message: z.string(),
     status: z.string()
 });
@@ -5764,7 +5764,7 @@ export const zSearchReindexResponse = z.object({
 /**
  * A unified search result matching the frontend `SearchResult` interface.
  */
-export const zSearchResultItem = z.object({
+export const zSearchResultItem = z.strictObject({
     created_at: z.iso.datetime(),
     format: z.string().nullish(),
     highlights: z.array(z.string()).nullish(),
@@ -5779,20 +5779,20 @@ export const zSearchResultItem = z.object({
     version: z.string().nullish()
 });
 
-export const zAdvancedSearchResponse = z.object({
+export const zAdvancedSearchResponse = z.strictObject({
     facets: zFacetsResponse,
     items: z.array(zSearchResultItem),
     pagination: zPaginationInfo
 });
 
-export const zQuickSearchResponse = z.object({
+export const zQuickSearchResponse = z.strictObject({
     results: z.array(zSearchResultItem)
 });
 
 /**
  * `202` answer of a seed request.
  */
-export const zSeedAccepted = z.object({
+export const zSeedAccepted = z.strictObject({
     jobId: z.uuid(),
     repository: z.string(),
     status: z.string(),
@@ -5803,7 +5803,7 @@ export const zSeedAccepted = z.object({
 /**
  * One item of a seed job.
  */
-export const zSeedItem = z.object({
+export const zSeedItem = z.strictObject({
     catalogId: z.uuid().nullish(),
     name: z.string(),
     reason: z.string().nullish(),
@@ -5814,7 +5814,7 @@ export const zSeedItem = z.object({
 /**
  * A seed job and its items, in request order.
  */
-export const zSeedJob = z.object({
+export const zSeedJob = z.strictObject({
     createdAt: z.iso.datetime(),
     error: z.string().nullish(),
     finishedAt: z.iso.datetime().nullish(),
@@ -5828,7 +5828,7 @@ export const zSeedJob = z.object({
 /**
  * One requested server version.
  */
-export const zSeedServer = z.object({
+export const zSeedServer = z.strictObject({
     name: z.string(),
     version: z.string()
 });
@@ -5836,7 +5836,7 @@ export const zSeedServer = z.object({
 /**
  * Body of `POST .../mcp/seed`.
  */
-export const zSeedRequest = z.object({
+export const zSeedRequest = z.strictObject({
     reason: z.string().nullish(),
     servers: z.array(zSeedServer)
 });
@@ -5846,13 +5846,13 @@ export const zSeedRequest = z.object({
  * receiver keeps a per-stream high-water mark and refuses a set at or below
  * it; content is cumulative since the baseline so gaps are recoverable.
  */
-export const zSequenceInfo = z.object({
+export const zSequenceInfo = z.strictObject({
     baseline_sequence_number: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     sequence_number: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     stream_id: z.uuid()
 });
 
-export const zServiceAccountResponse = z.object({
+export const zServiceAccountResponse = z.strictObject({
     created_at: z.iso.datetime(),
     display_name: z.string().nullish(),
     id: z.uuid(),
@@ -5861,7 +5861,7 @@ export const zServiceAccountResponse = z.object({
     username: z.string()
 });
 
-export const zServiceAccountSummaryResponse = z.object({
+export const zServiceAccountSummaryResponse = z.strictObject({
     created_at: z.iso.datetime(),
     display_name: z.string().nullish(),
     id: z.uuid(),
@@ -5871,14 +5871,14 @@ export const zServiceAccountSummaryResponse = z.object({
     username: z.string()
 });
 
-export const zServiceAccountListResponse = z.object({
+export const zServiceAccountListResponse = z.strictObject({
     items: z.array(zServiceAccountSummaryResponse)
 });
 
 /**
  * A health check result for a single service.
  */
-export const zServiceHealthEntry = z.object({
+export const zServiceHealthEntry = z.strictObject({
     checked_at: z.iso.datetime(),
     message: z.string().nullish(),
     previous_status: z.string().nullish(),
@@ -5887,7 +5887,7 @@ export const zServiceHealthEntry = z.object({
     status: z.string()
 });
 
-export const zSessionStatusResponse = z.object({
+export const zSessionStatusResponse = z.strictObject({
     artifact_id: z.uuid().nullish(),
     artifact_path: z.string(),
     bytes_received: z.int(),
@@ -5902,47 +5902,47 @@ export const zSessionStatusResponse = z.object({
     total_size: z.int()
 });
 
-export const zSetArtifactLabelsRequest = z.object({
+export const zSetArtifactLabelsRequest = z.strictObject({
     labels: z.array(zArtifactLabelEntrySchema)
 });
 
-export const zSetCacheTtlRequest = z.object({
+export const zSetCacheTtlRequest = z.strictObject({
     cache_ttl_seconds: z.int()
 });
 
-export const zSetLabelsRequest = z.object({
+export const zSetLabelsRequest = z.strictObject({
     labels: z.array(zLabelEntrySchema)
 });
 
-export const zSetNpmScopePolicyRequest = z.object({
+export const zSetNpmScopePolicyRequest = z.strictObject({
     allow_unscoped: z.boolean().optional(),
     allowed_scopes: z.array(z.string())
 });
 
-export const zSetOnUpstreamNotFoundRequest = z.object({
+export const zSetOnUpstreamNotFoundRequest = z.strictObject({
     on_upstream_not_found: zOnUpstreamNotFound
 });
 
-export const zSetPeerLabelsRequest = z.object({
+export const zSetPeerLabelsRequest = z.strictObject({
     labels: z.array(zPeerLabelEntrySchema)
 });
 
 /**
  * Body of `PUT .../proxy-cache-cap`.
  */
-export const zSetProxyCacheCapRequest = z.object({
+export const zSetProxyCacheCapRequest = z.strictObject({
     cap_bytes: z.int()
 });
 
-export const zSetReleaseTargetRequest = z.object({
+export const zSetReleaseTargetRequest = z.strictObject({
     release_repository_key: z.string().nullish()
 });
 
-export const zSetRoutingRulesRequest = z.object({
+export const zSetRoutingRulesRequest = z.strictObject({
     rules: z.array(zRoutingRule)
 });
 
-export const zSetStaleIfErrorGraceRequest = z.object({
+export const zSetStaleIfErrorGraceRequest = z.strictObject({
     stale_if_error_grace_seconds: z.int()
 });
 
@@ -5951,7 +5951,7 @@ export const zSetStaleIfErrorGraceRequest = z.object({
  * replaces both limits: a field that is omitted, `null` or `0` clears that
  * limit, so send both to change one.
  */
-export const zSetUpstreamLimitsRequest = z.object({
+export const zSetUpstreamLimitsRequest = z.strictObject({
     bytes_per_day: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
     max_object_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish()
 });
@@ -5959,7 +5959,7 @@ export const zSetUpstreamLimitsRequest = z.object({
 /**
  * Response body for the setup status endpoint.
  */
-export const zSetupStatusResponse = z.object({
+export const zSetupStatusResponse = z.strictObject({
     setup_password_hint: z.string().nullish(),
     setup_required: z.boolean()
 });
@@ -5967,7 +5967,7 @@ export const zSetupStatusResponse = z.object({
 /**
  * Response from a deliberate per-artifact signing action (#2535).
  */
-export const zSignArtifactResponse = z.object({
+export const zSignArtifactResponse = z.strictObject({
     algorithm: z.string(),
     artifact_id: z.uuid(),
     key_id: z.uuid(),
@@ -5979,7 +5979,7 @@ export const zSignArtifactResponse = z.object({
  * signed `signed_at`, not import time, and revocation against a key status
  * list carried on the media (`key_status_list_path`).
  */
-export const zSigningInfo = z.object({
+export const zSigningInfo = z.strictObject({
     algorithm: z.string(),
     key_status_list_path: z.string().nullish(),
     signed_at: z.iso.datetime(),
@@ -5990,7 +5990,7 @@ export const zSigningInfo = z.object({
 /**
  * Public view of a signing key (no private material).
  */
-export const zSigningKeyPublic = z.object({
+export const zSigningKeyPublic = z.strictObject({
     algorithm: z.string(),
     created_at: z.iso.datetime(),
     expires_at: z.iso.datetime().nullish(),
@@ -6007,12 +6007,12 @@ export const zSigningKeyPublic = z.object({
     uid_name: z.string().nullish()
 });
 
-export const zKeyListResponse = z.object({
+export const zKeyListResponse = z.strictObject({
     keys: z.array(zSigningKeyPublic),
     total: z.int().gte(0)
 });
 
-export const zSigningConfigResponse = z.object({
+export const zSigningConfigResponse = z.strictObject({
     key: zSigningKeyPublic.nullish(),
     repository_id: z.uuid(),
     require_signatures: z.boolean(),
@@ -6025,7 +6025,7 @@ export const zSigningConfigResponse = z.object({
  * A cryptographic attestation that links a repository signing key to an
  * external issuer key (for example a root key kept on a hardware token).
  */
-export const zSigningKeyTrustAttestation = z.object({
+export const zSigningKeyTrustAttestation = z.strictObject({
     created_at: z.iso.datetime(),
     created_by: z.uuid().nullish(),
     id: z.uuid(),
@@ -6057,7 +6057,7 @@ export const zSigningMode = z.enum([
     'both'
 ]);
 
-export const zCreateWebhookRequest = z.object({
+export const zCreateWebhookRequest = z.strictObject({
     event_schema_version: z.string().nullish(),
     events: z.array(z.string()),
     headers: z.record(z.string(), z.unknown()).nullish(),
@@ -6072,7 +6072,7 @@ export const zCreateWebhookRequest = z.object({
 /**
  * One storage backend that was configured but skipped at startup (#4530).
  */
-export const zSkippedStorageBackend = z.object({
+export const zSkippedStorageBackend = z.strictObject({
     backend: z.string(),
     error: z.string()
 });
@@ -6080,19 +6080,19 @@ export const zSkippedStorageBackend = z.object({
 /**
  * Request body for the SMTP test endpoint.
  */
-export const zSmtpTestRequest = z.object({
+export const zSmtpTestRequest = z.strictObject({
     to: z.string()
 });
 
 /**
  * Response from the SMTP test endpoint.
  */
-export const zSmtpTestResponse = z.object({
+export const zSmtpTestResponse = z.strictObject({
     message: z.string(),
     success: z.boolean()
 });
 
-export const zSourceConnectionRow = z.object({
+export const zSourceConnectionRow = z.strictObject({
     auth_type: z.string(),
     created_at: z.iso.datetime(),
     created_by: z.uuid().nullish(),
@@ -6104,7 +6104,7 @@ export const zSourceConnectionRow = z.object({
     verified_at: z.iso.datetime().nullish()
 });
 
-export const zSourceRepository = z.object({
+export const zSourceRepository = z.strictObject({
     description: z.string().nullish(),
     key: z.string(),
     package_type: z.string(),
@@ -6112,7 +6112,7 @@ export const zSourceRepository = z.object({
     url: z.string()
 });
 
-export const zSsoProviderInfo = z.object({
+export const zSsoProviderInfo = z.strictObject({
     id: z.uuid(),
     login_url: z.string(),
     name: z.string(),
@@ -6122,7 +6122,7 @@ export const zSsoProviderInfo = z.object({
 /**
  * Artifact aging report entry.
  */
-export const zStaleArtifact = z.object({
+export const zStaleArtifact = z.strictObject({
     artifact_id: z.uuid(),
     created_at: z.iso.datetime(),
     days_since_download: z.int(),
@@ -6134,14 +6134,14 @@ export const zStaleArtifact = z.object({
     size_bytes: z.int()
 });
 
-export const zStaleIfErrorGraceResponse = z.object({
+export const zStaleIfErrorGraceResponse = z.strictObject({
     last_stale_served_at: z.iso.datetime().nullish(),
     override_seconds: z.int().nullish(),
     repository_key: z.string(),
     stale_if_error_grace_seconds: z.int()
 });
 
-export const zStaleQuery = z.object({
+export const zStaleQuery = z.strictObject({
     days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     limit: z.int().nullish()
 });
@@ -6149,21 +6149,21 @@ export const zStaleQuery = z.object({
 /**
  * Body of [`start_warm`].
  */
-export const zStartWarmRequest = z.object({
+export const zStartWarmRequest = z.strictObject({
     environmentId: z.uuid(),
     platform: z.string().nullish()
 });
 
-export const zStatsQuery = z.object({
+export const zStatsQuery = z.strictObject({
     staging_repo_id: z.uuid()
 });
 
-export const zStatusCount = z.object({
+export const zStatusCount = z.strictObject({
     count: z.int(),
     status: z.string()
 });
 
-export const zStatsResponse = z.object({
+export const zStatsResponse = z.strictObject({
     counts: z.array(zStatusCount),
     staging_repo_id: z.uuid()
 });
@@ -6181,14 +6181,14 @@ export const zStatsResponse = z.object({
  * delete; anything else is refused with an error naming the missing or
  * unknown field (axum's `Json` rejection, HTTP 422), and nothing is deleted.
  */
-export const zStorageGcRequest = z.object({
+export const zStorageGcRequest = z.strictObject({
     dry_run: z.boolean()
 });
 
 /**
  * Result of a storage GC run.
  */
-export const zStorageGcResult = z.object({
+export const zStorageGcResult = z.strictObject({
     artifacts_removed: z.int(),
     budget_exhausted: z.string().nullish(),
     bytes_freed: z.int(),
@@ -6202,7 +6202,7 @@ export const zStorageGcResult = z.object({
  * Request body for a storage reindex. `dry_run` is required and unknown
  * fields are rejected (the #3501 contract for write-capable admin calls).
  */
-export const zStorageReindexRequest = z.object({
+export const zStorageReindexRequest = z.strictObject({
     dry_run: z.boolean(),
     limit: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish()
 });
@@ -6210,7 +6210,7 @@ export const zStorageReindexRequest = z.object({
 /**
  * Result of one reindex call.
  */
-export const zStorageReindexResult = z.object({
+export const zStorageReindexResult = z.strictObject({
     dry_run: z.boolean(),
     errors: z.array(z.string()),
     missing_object_paths: z.array(z.string()),
@@ -6231,7 +6231,7 @@ export const zStorageReindexResult = z.object({
  * storage-GC request contract (#3501): the caller states whether the run may
  * write to storage.
  */
-export const zStorageScrubRequest = z.object({
+export const zStorageScrubRequest = z.strictObject({
     max_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
     max_objects: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
     repair: z.boolean(),
@@ -6241,7 +6241,7 @@ export const zStorageScrubRequest = z.object({
 /**
  * A single day's storage metrics snapshot.
  */
-export const zStorageSnapshot = z.object({
+export const zStorageSnapshot = z.strictObject({
     proxy_artifact_count: z.int().optional(),
     proxy_download_count: z.int().optional(),
     proxy_storage_bytes: z.int().optional(),
@@ -6266,7 +6266,7 @@ export const zStorageState = z.enum([
 /**
  * The `storage_quota` object of `GET /api/v1/system/quota`.
  */
-export const zStorageQuotaStatus = z.object({
+export const zStorageQuotaStatus = z.strictObject({
     enabled: z.boolean(),
     percent: z.number().nullish(),
     quota_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
@@ -6278,7 +6278,7 @@ export const zStorageQuotaStatus = z.object({
 /**
  * One folder node in the per-prefix storage rollup (#2601).
  */
-export const zStorageTreeNode = z.object({
+export const zStorageTreeNode = z.strictObject({
     blob_count: z.int(),
     depth: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     file_count: z.int(),
@@ -6298,7 +6298,7 @@ export const zStorageTreeNode = z.object({
  * unlike the repo-level endpoint's cross-tenant-derivable dedup breakdown
  * (#2560) nothing here needs an admin restriction beyond repo visibility.
  */
-export const zRepositoryStorageTreeResponse = z.object({
+export const zRepositoryStorageTreeResponse = z.strictObject({
     children: z.array(zStorageTreeNode),
     computed_at: z.iso.datetime().nullish(),
     max_materialized_depth: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
@@ -6311,24 +6311,24 @@ export const zRepositoryStorageTreeResponse = z.object({
 /**
  * Query parameters for the per-prefix storage tree (#2601).
  */
-export const zStorageTreeQuery = z.object({
+export const zStorageTreeQuery = z.strictObject({
     depth: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     limit: z.int().nullish(),
     prefix: z.string().nullish()
 });
 
-export const zSubmitCrashesRequest = z.object({
+export const zSubmitCrashesRequest = z.strictObject({
     ids: z.array(z.uuid())
 });
 
-export const zSubmitResponse = z.object({
+export const zSubmitResponse = z.strictObject({
     marked_submitted: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })
 });
 
 /**
  * Detailed subscription view (mode, schedule, filter) for a single (peer, repo) pair.
  */
-export const zSubscriptionResponse = z.object({
+export const zSubscriptionResponse = z.strictObject({
     created_at: z.iso.datetime(),
     effective: z.string(),
     id: z.uuid(),
@@ -6341,15 +6341,15 @@ export const zSubscriptionResponse = z.object({
     sync_enabled: z.boolean()
 });
 
-export const zSuggestResponse = z.object({
+export const zSuggestResponse = z.strictObject({
     suggestions: z.array(z.string())
 });
 
-export const zSuppressIssueRequest = z.object({
+export const zSuppressIssueRequest = z.strictObject({
     reason: z.string()
 });
 
-export const zSuppressRequest = z.object({
+export const zSuppressRequest = z.strictObject({
     service_name: z.string(),
     until: z.iso.datetime()
 });
@@ -6357,13 +6357,13 @@ export const zSuppressRequest = z.object({
 /**
  * `202` answer of a manual sync: the pass runs in the background (#5404).
  */
-export const zSyncAcceptedResponse = z.object({
+export const zSyncAcceptedResponse = z.strictObject({
     repository: z.string(),
     status: z.string(),
     statusUrl: z.string()
 });
 
-export const zSyncPolicyResponse = z.object({
+export const zSyncPolicyResponse = z.strictObject({
     artifact_filter: z.record(z.string(), z.unknown()),
     created_at: z.iso.datetime(),
     description: z.string(),
@@ -6379,12 +6379,12 @@ export const zSyncPolicyResponse = z.object({
     updated_at: z.iso.datetime()
 });
 
-export const zSyncPolicyListResponse = z.object({
+export const zSyncPolicyListResponse = z.strictObject({
     items: z.array(zSyncPolicyResponse),
     total: z.int().gte(0)
 });
 
-export const zSyncTaskResponse = z.object({
+export const zSyncTaskResponse = z.strictObject({
     artifact_id: z.uuid(),
     artifact_size: z.int(),
     created_at: z.iso.datetime(),
@@ -6395,7 +6395,7 @@ export const zSyncTaskResponse = z.object({
     storage_key: z.string()
 });
 
-export const zSyncTriggerResponse = z.object({
+export const zSyncTriggerResponse = z.strictObject({
     repository: z.string(),
     status_url: z.string().nullish(),
     succeeded: z.boolean(),
@@ -6406,7 +6406,7 @@ export const zSyncTriggerResponse = z.object({
  * `GET /api/v1/admin/settings` (#5652): the settings in force. Every field is
  * the value the server applies, not merely what was last stored.
  */
-export const zSystemSettings = z.object({
+export const zSystemSettings = z.strictObject({
     audit_retention_days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     backup_retention_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     build_retention_days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
@@ -6422,7 +6422,7 @@ export const zSystemSettings = z.object({
 /**
  * Telemetry configuration.
  */
-export const zTelemetrySettings = z.object({
+export const zTelemetrySettings = z.strictObject({
     enabled: z.boolean(),
     include_logs: z.boolean(),
     review_before_send: z.boolean(),
@@ -6432,7 +6432,7 @@ export const zTelemetrySettings = z.object({
 /**
  * Request for testing a format handler
  */
-export const zTestFormatRequest = z.object({
+export const zTestFormatRequest = z.strictObject({
     base64: z.boolean().optional(),
     content: z.string(),
     path: z.string()
@@ -6441,7 +6441,7 @@ export const zTestFormatRequest = z.object({
 /**
  * Metadata returned from testing
  */
-export const zTestMetadata = z.object({
+export const zTestMetadata = z.strictObject({
     content_type: z.string(),
     path: z.string(),
     size_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
@@ -6451,21 +6451,21 @@ export const zTestMetadata = z.object({
 /**
  * Response from format handler test
  */
-export const zTestFormatResponse = z.object({
+export const zTestFormatResponse = z.strictObject({
     metadata: zTestMetadata.nullish(),
     parse_error: z.string().nullish(),
     valid: z.boolean(),
     validation_error: z.string().nullish()
 });
 
-export const zTestWebhookResponse = z.object({
+export const zTestWebhookResponse = z.strictObject({
     error: z.string().nullish(),
     response_body: z.string().nullish(),
     status_code: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     success: z.boolean()
 });
 
-export const zTicketResponse = z.object({
+export const zTicketResponse = z.strictObject({
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     ticket: z.string()
 });
@@ -6473,7 +6473,7 @@ export const zTicketResponse = z.object({
 /**
  * One TLS stack and what it offers.
  */
-export const zTlsPath = z.object({
+export const zTlsPath = z.strictObject({
     error: z.string().nullish(),
     kx_groups: z.array(z.string()).nullish(),
     library: z.string(),
@@ -6485,13 +6485,13 @@ export const zTlsPath = z.object({
 /**
  * Per-path TLS key exchange report, as served under `/health` `crypto`.
  */
-export const zCryptoReport = z.object({
+export const zCryptoReport = z.strictObject({
     native_tls: zTlsPath,
     postgres: zTlsPath,
     rustls: zTlsPath
 });
 
-export const zHealthResponse = z.object({
+export const zHealthResponse = z.strictObject({
     checks: zHealthChecks,
     commit: z.string().nullish(),
     crypto: zCryptoReport.nullish(),
@@ -6503,11 +6503,11 @@ export const zHealthResponse = z.object({
     version: z.string()
 });
 
-export const zTogglePolicyPayload = z.object({
+export const zTogglePolicyPayload = z.strictObject({
     enabled: z.boolean()
 });
 
-export const zToggleRequest = z.object({
+export const zToggleRequest = z.strictObject({
     enabled: z.boolean()
 });
 
@@ -6523,7 +6523,7 @@ export const zTokenPolicySource = z.enum(['environment', 'database']);
  * no expiration. Enabling the policy never touches those rows — they are
  * surfaced here so an administrator can rotate them deliberately.
  */
-export const zTokenPolicyResponse = z.object({
+export const zTokenPolicyResponse = z.strictObject({
     editable: z.boolean(),
     non_expiring_service_account_tokens: z.int(),
     non_expiring_user_tokens: z.int(),
@@ -6534,7 +6534,7 @@ export const zTokenPolicyResponse = z.object({
 /**
  * RFC 6749 §5.1 access token response.
  */
-export const zTokenResponse = z.object({
+export const zTokenResponse = z.strictObject({
     access_token: z.string(),
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     refresh_token: z.string(),
@@ -6548,7 +6548,7 @@ export const zTokenScopeError = z.enum([
     'deleted_pinned_repositories'
 ]);
 
-export const zTokenInfoResponse = z.object({
+export const zTokenInfoResponse = z.strictObject({
     created_at: z.iso.datetime(),
     expires_at: z.iso.datetime().nullish(),
     id: z.uuid(),
@@ -6563,27 +6563,27 @@ export const zTokenInfoResponse = z.object({
     unreachable_member_count: z.int().gte(0)
 });
 
-export const zTokenListResponse = z.object({
+export const zTokenListResponse = z.strictObject({
     items: z.array(zTokenInfoResponse)
 });
 
-export const zTotpCodeRequest = z.object({
+export const zTotpCodeRequest = z.strictObject({
     code: z.string()
 });
 
-export const zTotpDisableRequest = z.object({
+export const zTotpDisableRequest = z.strictObject({
     code: z.string(),
     password: z.string().optional()
 });
 
-export const zTotpEnableResponse = z.object({
+export const zTotpEnableResponse = z.strictObject({
     backup_codes: z.array(z.string())
 });
 
 /**
  * Request body completing forced enrollment.
  */
-export const zTotpEnrollCompleteRequest = z.object({
+export const zTotpEnrollCompleteRequest = z.strictObject({
     code: z.string(),
     totp_token: z.string()
 });
@@ -6595,7 +6595,7 @@ export const zTotpEnrollCompleteRequest = z.object({
  * enrollment, so a user subject to the policy is never left holding a valid
  * password and no way in.
  */
-export const zTotpEnrollCompleteResponse = z.object({
+export const zTotpEnrollCompleteResponse = z.strictObject({
     access_token: z.string(),
     backup_codes: z.array(z.string()),
     expires_in: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
@@ -6607,7 +6607,7 @@ export const zTotpEnrollCompleteResponse = z.object({
 /**
  * Request body carrying an enrollment ticket issued by `POST /auth/login`.
  */
-export const zTotpEnrollSetupRequest = z.object({
+export const zTotpEnrollSetupRequest = z.strictObject({
     totp_token: z.string()
 });
 
@@ -6630,7 +6630,7 @@ export const zTotpPolicySource = z.enum(['environment', 'database']);
  * Current 2FA enforcement policy plus the context an operator needs before
  * tightening it.
  */
-export const zTotpPolicyResponse = z.object({
+export const zTotpPolicyResponse = z.strictObject({
     caller_totp_enabled: z.boolean(),
     editable: z.boolean(),
     local_admins: z.int(),
@@ -6641,17 +6641,17 @@ export const zTotpPolicyResponse = z.object({
     source: zTotpPolicySource
 });
 
-export const zTotpSetupResponse = z.object({
+export const zTotpSetupResponse = z.strictObject({
     qr_code_url: z.string(),
     secret: z.string()
 });
 
-export const zTotpVerifyRequest = z.object({
+export const zTotpVerifyRequest = z.strictObject({
     code: z.string(),
     totp_token: z.string()
 });
 
-export const zTransferSessionResponse = z.object({
+export const zTransferSessionResponse = z.strictObject({
     artifact_checksum: z.string(),
     artifact_id: z.uuid(),
     checksum_algo: z.string(),
@@ -6679,7 +6679,7 @@ export const zTransferState = z.enum([
 /**
  * The `transfer_quota` object of `GET /api/v1/system/quota`.
  */
-export const zTransferQuotaStatus = z.object({
+export const zTransferQuotaStatus = z.strictObject({
     enabled: z.boolean(),
     grace_percent: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     hard_limit_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
@@ -6696,7 +6696,7 @@ export const zTransferQuotaStatus = z.object({
  * The quota figures `GET /api/v1/system/quota` answers and
  * `GET /api/v1/admin/stats` embeds.
  */
-export const zQuotaOverview = z.object({
+export const zQuotaOverview = z.strictObject({
     disk: zDiskStatus,
     max_upload_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     quota_help_url: z.string().nullish(),
@@ -6704,7 +6704,7 @@ export const zQuotaOverview = z.object({
     transfer_quota: zTransferQuotaStatus
 });
 
-export const zSystemStats = z.object({
+export const zSystemStats = z.strictObject({
     active_peers: z.int(),
     max_upload_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     pending_sync_tasks: z.int(),
@@ -6724,7 +6724,7 @@ export const zSystemStats = z.object({
 /**
  * One artifact in the trash.
  */
-export const zTrashedArtifact = z.object({
+export const zTrashedArtifact = z.strictObject({
     checksum_sha256: z.string(),
     deleted_at: z.iso.datetime().nullish(),
     id: z.uuid(),
@@ -6742,13 +6742,13 @@ export const zTrashedArtifact = z.object({
 /**
  * One page of the trash listing.
  */
-export const zTrashPage = z.object({
+export const zTrashPage = z.strictObject({
     items: z.array(zTrashedArtifact),
     pagination: zPagination,
     retention_days: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zTreeNodeResponse = z.object({
+export const zTreeNodeResponse = z.strictObject({
     children_count: z.int().nullish(),
     created_at: z.string().nullish(),
     has_children: z.boolean(),
@@ -6760,33 +6760,33 @@ export const zTreeNodeResponse = z.object({
     type: z.string()
 });
 
-export const zTreeResponse = z.object({
+export const zTreeResponse = z.strictObject({
     nodes: z.array(zTreeNodeResponse)
 });
 
-export const zTriggerChecksRequest = z.object({
+export const zTriggerChecksRequest = z.strictObject({
     artifact_id: z.uuid().nullish(),
     repository_id: z.uuid().nullish()
 });
 
-export const zTriggerChecksResponse = z.object({
+export const zTriggerChecksResponse = z.strictObject({
     artifacts_queued: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     message: z.string()
 });
 
-export const zTriggerScanRequest = z.object({
+export const zTriggerScanRequest = z.strictObject({
     artifact_id: z.uuid().nullish(),
     bypass_dedup: z.boolean().nullish(),
     repository_id: z.uuid().nullish()
 });
 
-export const zTriggerScanResponse = z.object({
+export const zTriggerScanResponse = z.strictObject({
     artifacts_queued: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     message: z.string(),
     scan_result_ids: z.array(z.uuid()).optional()
 });
 
-export const zTrustAttestationChallengeResponse = z.object({
+export const zTrustAttestationChallengeResponse = z.strictObject({
     algorithm: z.string(),
     key_fingerprint: z.string().nullish(),
     key_public_key_armored: z.string(),
@@ -6798,7 +6798,7 @@ export const zTrustAttestationChallengeResponse = z.object({
 /**
  * The public, serializable description of a configured key.
  */
-export const zTrustedKeyInfo = z.object({
+export const zTrustedKeyInfo = z.strictObject({
     algorithm: z.string(),
     fingerprint: z.string(),
     id: z.string(),
@@ -6808,7 +6808,7 @@ export const zTrustedKeyInfo = z.object({
 /**
  * The response body of `GET /api/v1/attestations/policy`.
  */
-export const zAttestationPolicyResponse = z.object({
+export const zAttestationPolicyResponse = z.strictObject({
     identities: z.array(z.string()),
     issuers: z.array(z.string()),
     keys: z.array(zTrustedKeyInfo),
@@ -6818,7 +6818,7 @@ export const zAttestationPolicyResponse = z.object({
 /**
  * Web UI presentation settings an administrator chose for every user.
  */
-export const zUiConfig = z.object({
+export const zUiConfig = z.strictObject({
     hidden_nav_items: z.array(z.string())
 });
 
@@ -6840,7 +6840,7 @@ export const zUiConfig = z.object({
  * omitted for anonymous / non-admin callers, so the deployment's security
  * posture cannot be fingerprinted by an unauthenticated attacker.
  */
-export const zSystemConfigResponse = z.object({
+export const zSystemConfigResponse = z.strictObject({
     auth: zAuthConfig,
     demo_mode: z.boolean(),
     guest_access_enabled: z.boolean(),
@@ -6869,7 +6869,7 @@ export const zSystemConfigResponse = z.object({
  */
 export const zUncatalogedPolicy = z.enum(['fail', 'warn']);
 
-export const zRepoSecurityResponse = z.object({
+export const zRepoSecurityResponse = z.strictObject({
     config: zScanConfigResponse.nullish(),
     score: zScoreResponse.nullish(),
     uncataloged_policy: zUncatalogedPolicy
@@ -6878,7 +6878,7 @@ export const zRepoSecurityResponse = z.object({
 /**
  * Body of `PUT /api/v1/repositories/{key}/security/uncataloged-policy`.
  */
-export const zUncatalogedPolicyRequest = z.object({
+export const zUncatalogedPolicyRequest = z.strictObject({
     uncataloged_policy: zUncatalogedPolicy
 });
 
@@ -6886,7 +6886,7 @@ export const zUncatalogedPolicyRequest = z.object({
  * Response of `PUT /api/v1/repositories/{key}/security/uncataloged-policy`:
  * the policy and the score recalculated under it.
  */
-export const zUncatalogedPolicyResponse = z.object({
+export const zUncatalogedPolicyResponse = z.strictObject({
     score: zScoreResponse,
     uncataloged_policy: zUncatalogedPolicy
 });
@@ -6894,7 +6894,7 @@ export const zUncatalogedPolicyResponse = z.object({
 /**
  * Request for uninstalling a plugin
  */
-export const zUninstallQuery = z.object({
+export const zUninstallQuery = z.strictObject({
     force: z.boolean().nullish()
 });
 
@@ -6907,7 +6907,7 @@ export const zUnreachableReason = z.enum(['out_of_token_scope', 'no_grant']);
 /**
  * One member the token cannot read through its virtual parent.
  */
-export const zUnreachableMember = z.object({
+export const zUnreachableMember = z.strictObject({
     reason: zUnreachableReason,
     repo_key: z.string()
 });
@@ -6916,7 +6916,7 @@ export const zUnreachableMember = z.object({
  * One virtual repository, with the members that are out of reach through it.
  * A virtual whose members are all reachable is not reported at all.
  */
-export const zUnreachableVirtual = z.object({
+export const zUnreachableVirtual = z.strictObject({
     members: z.array(zUnreachableMember),
     virtual_repo_key: z.string()
 });
@@ -6924,7 +6924,7 @@ export const zUnreachableVirtual = z.object({
 /**
  * Response for the repo selector preview endpoint.
  */
-export const zPreviewRepoSelectorResponse = z.object({
+export const zPreviewRepoSelectorResponse = z.strictObject({
     matched_repositories: z.array(zMatchedRepoResponse),
     total: z.int().gte(0),
     unreachable: z.array(zUnreachableVirtual).optional()
@@ -6933,20 +6933,20 @@ export const zPreviewRepoSelectorResponse = z.object({
 /**
  * Response for the per-token scope analysis (#4215).
  */
-export const zTokenScopeAnalysisResponse = z.object({
+export const zTokenScopeAnalysisResponse = z.strictObject({
     scope_error: zTokenScopeError.nullish(),
     unreachable: z.array(zUnreachableVirtual),
     unreachable_member_count: z.int().gte(0)
 });
 
-export const zUpdateAgeGateConfigRequest = z.object({
+export const zUpdateAgeGateConfigRequest = z.strictObject({
     enabled: z.boolean(),
     instance_locked: z.boolean().nullish(),
     min_age_days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     mode: z.string().nullish()
 });
 
-export const zUpdateAnalysisBody = z.object({
+export const zUpdateAnalysisBody = z.strictObject({
     component_uuid: z.string(),
     details: z.string().nullish(),
     justification: z.string().nullish(),
@@ -6956,17 +6956,17 @@ export const zUpdateAnalysisBody = z.object({
     vulnerability_uuid: z.string()
 });
 
-export const zUpdateBuildRequest = z.object({
+export const zUpdateBuildRequest = z.strictObject({
     finished_at: z.iso.datetime().nullish(),
     status: z.string()
 });
 
-export const zUpdateChunkAvailabilityBody = z.object({
+export const zUpdateChunkAvailabilityBody = z.strictObject({
     chunk_bitmap: z.array(z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     total_chunks: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zUpdateCiOidcMappingRequest = z.object({
+export const zUpdateCiOidcMappingRequest = z.strictObject({
     allowed_repo_ids: z.array(z.uuid()).nullish(),
     claim_filters: z.unknown().optional(),
     group_binding_ids: z.array(z.uuid()).nullish(),
@@ -6975,7 +6975,7 @@ export const zUpdateCiOidcMappingRequest = z.object({
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
 
-export const zUpdateCiOidcProviderRequest = z.object({
+export const zUpdateCiOidcProviderRequest = z.strictObject({
     audience: z.string().nullish(),
     is_enabled: z.boolean().nullish(),
     issuer_url: z.string().nullish(),
@@ -6986,12 +6986,12 @@ export const zUpdateCiOidcProviderRequest = z.object({
     token_ttl_secs: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
 
-export const zUpdateCveStatusRequest = z.object({
+export const zUpdateCveStatusRequest = z.strictObject({
     reason: z.string().nullish(),
     status: z.string()
 });
 
-export const zUpdateGateRequest = z.object({
+export const zUpdateGateRequest = z.strictObject({
     accepted_grade_status: zAcceptedGradeStatus.nullish(),
     action: z.string().nullish(),
     description: z.string().nullish(),
@@ -7009,7 +7009,7 @@ export const zUpdateGateRequest = z.object({
     required_checks: z.array(z.string()).nullish()
 });
 
-export const zUpdateLdapConfigRequest = z.object({
+export const zUpdateLdapConfigRequest = z.strictObject({
     admin_group_dn: z.string().nullish(),
     bind_dn: z.string().nullish(),
     bind_password: z.string().nullish(),
@@ -7033,7 +7033,7 @@ export const zUpdateLdapConfigRequest = z.object({
 /**
  * Request to update a lifecycle policy.
  */
-export const zUpdateLifecyclePolicyRequest = z.object({
+export const zUpdateLifecyclePolicyRequest = z.strictObject({
     applies_to_all: z.boolean().nullish(),
     config: z.record(z.string(), z.unknown()).nullish(),
     cron_schedule: z.string().nullish(),
@@ -7044,7 +7044,7 @@ export const zUpdateLifecyclePolicyRequest = z.object({
     repository_ids: z.array(z.uuid()).nullish()
 });
 
-export const zUpdateOidcConfigRequest = z.object({
+export const zUpdateOidcConfigRequest = z.strictObject({
     admin_group: z.string().nullish(),
     allow_legacy_rsa_keys: z.boolean().nullish(),
     attribute_mapping: z.record(z.string(), z.unknown()).nullish(),
@@ -7060,7 +7060,7 @@ export const zUpdateOidcConfigRequest = z.object({
     scopes: z.array(z.string()).nullish()
 });
 
-export const zUpdatePluginConfigRequest = z.object({
+export const zUpdatePluginConfigRequest = z.strictObject({
     config: z.record(z.string(), z.unknown())
 });
 
@@ -7082,7 +7082,7 @@ export const zUpdatePluginConfigRequest = z.object({
  * gate only mutates the bool/enum fields, so the narrower semantics are
  * sufficient and we avoid an ambiguous JSON contract.
  */
-export const zUpdatePolicyRequest = z.object({
+export const zUpdatePolicyRequest = z.strictObject({
     block_on_fail: z.boolean().nullish(),
     block_uncataloged: z.boolean().nullish(),
     block_unscanned: z.boolean().nullish(),
@@ -7100,21 +7100,21 @@ export const zUpdatePolicyRequest = z.object({
  * refused (400) rather than dropped, so a client that sends `email` or
  * `is_admin` learns that it was not applied.
  */
-export const zUpdateProfileRequest = z.object({
+export const zUpdateProfileRequest = z.strictObject({
     display_name: z.string()
 });
 
-export const zUpdateProjectRequest = z.object({
+export const zUpdateProjectRequest = z.strictObject({
     description: z.string().nullish(),
     name: z.string().nullish(),
     quota_bytes: z.int().nullish()
 });
 
-export const zUpdateRepoOsReleaseRequest = z.object({
+export const zUpdateRepoOsReleaseRequest = z.strictObject({
     os_release: z.string().nullish()
 });
 
-export const zUpdateRuleRequest = z.object({
+export const zUpdateRuleRequest = z.strictObject({
     accepted_grade_status: zAcceptedGradeStatus.nullish(),
     allowed_licenses: z.array(z.string()).nullish(),
     auto_promote: z.boolean().nullish(),
@@ -7131,13 +7131,13 @@ export const zUpdateRuleRequest = z.object({
  * Request body for `PATCH /admin/settings/system`. Omitted fields are left
  * unchanged; unknown fields are rejected so a typo is not a silent no-op.
  */
-export const zUpdateRuntimeSettingsRequest = z.object({
+export const zUpdateRuntimeSettingsRequest = z.strictObject({
     guest_access_enabled: z.boolean().nullish(),
     hidden_nav_items: z.array(z.string()).nullish(),
     upstream_jobs_paused: z.boolean().nullish()
 });
 
-export const zUpdateSamlConfigRequest = z.object({
+export const zUpdateSamlConfigRequest = z.strictObject({
     admin_group: z.string().nullish(),
     attribute_mapping: z.record(z.string(), z.unknown()).nullish(),
     certificate: z.string().nullish(),
@@ -7155,19 +7155,19 @@ export const zUpdateSamlConfigRequest = z.object({
     use_absolute_acs_url: z.boolean().nullish()
 });
 
-export const zUpdateServiceAccountRequest = z.object({
+export const zUpdateServiceAccountRequest = z.strictObject({
     display_name: z.string().nullish(),
     is_active: z.boolean().nullish()
 });
 
-export const zUpdateSigningConfigPayload = z.object({
+export const zUpdateSigningConfigPayload = z.strictObject({
     require_signatures: z.boolean().nullish(),
     sign_metadata: z.boolean().nullish(),
     sign_packages: z.boolean().nullish(),
     signing_key_id: z.uuid().nullish()
 });
 
-export const zUpdateSyncPolicyPayload = z.object({
+export const zUpdateSyncPolicyPayload = z.strictObject({
     artifact_filter: z.record(z.string(), z.unknown()).optional(),
     description: z.string().nullish(),
     enabled: z.boolean().nullish(),
@@ -7186,7 +7186,7 @@ export const zUpdateSyncPolicyPayload = z.object({
  * value is refused with `400`. `allow_anonymous_download` was never enforced
  * and has been removed: sending it is a `400` (use the guest-access setting).
  */
-export const zUpdateSystemSettingsRequest = z.object({
+export const zUpdateSystemSettingsRequest = z.strictObject({
     audit_retention_days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     backup_retention_count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     build_retention_days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -7199,25 +7199,25 @@ export const zUpdateSystemSettingsRequest = z.object({
 /**
  * Request body for `PUT /admin/settings/token-policy`.
  */
-export const zUpdateTokenPolicyRequest = z.object({
+export const zUpdateTokenPolicyRequest = z.strictObject({
     policy: zApiTokenExpiryPolicy
 });
 
 /**
  * Request body for `PUT /admin/settings/totp-policy`.
  */
-export const zUpdateTotpPolicyRequest = z.object({
+export const zUpdateTotpPolicyRequest = z.strictObject({
     policy: zTotpPolicy
 });
 
-export const zUpdateUserRequest = z.object({
+export const zUpdateUserRequest = z.strictObject({
     display_name: z.string().nullish(),
     email: z.string().nullish(),
     is_active: z.boolean().nullish(),
     is_admin: z.boolean().nullish()
 });
 
-export const zUpsertLicensePolicyRequest = z.object({
+export const zUpsertLicensePolicyRequest = z.strictObject({
     action: z.string().optional(),
     allow_unknown: z.boolean().optional(),
     allowed_licenses: z.array(z.string()),
@@ -7243,7 +7243,7 @@ export const zUpsertLicensePolicyRequest = z.object({
  * merges the patch over the existing row, so multiple fields persist together
  * and an omitted field is never clobbered. See #1374 / B11.
  */
-export const zUpsertScanConfigRequest = z.object({
+export const zUpsertScanConfigRequest = z.strictObject({
     block_on_policy_violation: z.boolean().nullish(),
     proxy_scan_action: z.string().nullish(),
     scan_enabled: z.boolean().nullish(),
@@ -7256,11 +7256,11 @@ export const zUpsertScanConfigRequest = z.object({
  * Body of `PUT /api/v1/repositories/{key}/security`: the scan-config fields
  * plus the instance lock (#4363).
  */
-export const zUpdateRepoSecurityRequest = zUpsertScanConfigRequest.and(z.object({
+export const zUpdateRepoSecurityRequest = zUpsertScanConfigRequest.extend({
     instance_locked: z.boolean().nullish()
-}));
+});
 
-export const zUpstreamAuthRequest = z.object({
+export const zUpstreamAuthRequest = z.strictObject({
     allow_public_with_upstream_credentials: z.boolean().nullish(),
     auth_type: z.string(),
     aws: zAwsUpstreamAuthRequest.nullish(),
@@ -7272,12 +7272,12 @@ export const zUpstreamAuthRequest = z.object({
  * Upstream filter of a Remote repository, as stored and as exchanged over
  * the API.
  */
-export const zUpstreamFilter = z.object({
+export const zUpstreamFilter = z.strictObject({
     exclude_patterns: z.array(z.string()).optional(),
     include_patterns: z.array(z.string()).optional()
 });
 
-export const zUpstreamFilterResponse = z.object({
+export const zUpstreamFilterResponse = z.strictObject({
     active: z.boolean(),
     error: z.string().nullish(),
     exclude_patterns: z.array(z.string()),
@@ -7285,7 +7285,7 @@ export const zUpstreamFilterResponse = z.object({
     repository_key: z.string()
 });
 
-export const zUpstreamLimitsResponse = z.object({
+export const zUpstreamLimitsResponse = z.strictObject({
     bytes_per_day: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
     bytes_today: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
     max_object_bytes: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish(),
@@ -7301,7 +7301,7 @@ export const zUpstreamMode = z.enum(['online', 'cache_only']);
 /**
  * One repository and its per-repository settings, keyed by `key`.
  */
-export const zConfigRepository = z.object({
+export const zConfigRepository = z.strictObject({
     allow_public_with_upstream_credentials: z.boolean().optional(),
     cache_ttl_seconds: z.int().nullish(),
     curation_default_action: z.string().optional(),
@@ -7334,7 +7334,7 @@ export const zConfigRepository = z.object({
 /**
  * The whole document.
  */
-export const zConfigDocument = z.object({
+export const zConfigDocument = z.strictObject({
     exported_at: z.iso.datetime().nullish(),
     producer: z.string().nullish(),
     repositories: z.array(zConfigRepository).optional(),
@@ -7345,16 +7345,16 @@ export const zConfigDocument = z.object({
  * Import body. A bare document (no `document` key) is accepted too, with
  * no secrets. Deliberately not `Debug`: `secrets` holds credentials.
  */
-export const zConfigImportRequest = z.object({
+export const zConfigImportRequest = z.strictObject({
     document: zConfigDocument,
     secrets: z.record(z.string(), z.string()).optional()
 });
 
-export const zSetUpstreamModeRequest = z.object({
+export const zSetUpstreamModeRequest = z.strictObject({
     upstream_mode: zUpstreamMode
 });
 
-export const zUpstreamModeResponse = z.object({
+export const zUpstreamModeResponse = z.strictObject({
     effective_upstream_mode: zUpstreamMode,
     repository_key: z.string(),
     upstream_mode: zUpstreamMode
@@ -7374,7 +7374,7 @@ export const zUpstreamPauseSource = z.enum([
  * Runtime-managed system settings: guest access and the web UI navigation
  * entries hidden for every user.
  */
-export const zRuntimeSettingsResponse = z.object({
+export const zRuntimeSettingsResponse = z.strictObject({
     guest_access_editable: z.boolean(),
     guest_access_enabled: z.boolean(),
     guest_access_source: zGuestAccessSource,
@@ -7388,16 +7388,16 @@ export const zRuntimeSettingsResponse = z.object({
 /**
  * A user code typed by the signed-in user. Case and hyphens are ignored.
  */
-export const zUserCodeRequest = z.object({
+export const zUserCodeRequest = z.strictObject({
     user_code: z.string()
 });
 
-export const zUserListResponse = z.object({
+export const zUserListResponse = z.strictObject({
     items: z.array(zAdminUserResponse),
     pagination: zPagination
 });
 
-export const zUserResponse = z.object({
+export const zUserResponse = z.strictObject({
     display_name: z.string().nullish(),
     email: z.string(),
     id: z.uuid(),
@@ -7409,7 +7409,7 @@ export const zUserResponse = z.object({
 /**
  * A native library compiled into the package, as declared by its recipe.
  */
-export const zVendoredComponentResponse = z.object({
+export const zVendoredComponentResponse = z.strictObject({
     abi_version: z.string().nullish(),
     advisories: z.array(zAdvisoryResponse).nullish(),
     applied_patches: z.unknown(),
@@ -7430,7 +7430,7 @@ export const zVendoredComponentResponse = z.object({
 /**
  * Everything we learned by reading an artifact's own bytes.
  */
-export const zPackageAnalysisResponse = z.object({
+export const zPackageAnalysisResponse = z.strictObject({
     advisory_scan: zAdvisoryScanResponse.nullish(),
     analyzed_at: z.string().nullish(),
     completeness: zCompletenessResponse,
@@ -7439,7 +7439,7 @@ export const zPackageAnalysisResponse = z.object({
     vendored_components: z.array(zVendoredComponentResponse)
 });
 
-export const zVerifyTrustAttestationPayload = z.object({
+export const zVerifyTrustAttestationPayload = z.strictObject({
     issuer_name: z.string().nullish(),
     issuer_public_key_armored: z.string(),
     signature_armored: z.string()
@@ -7448,7 +7448,7 @@ export const zVerifyTrustAttestationPayload = z.object({
 /**
  * What the user is about to approve.
  */
-export const zVerifyUserCodeResponse = z.object({
+export const zVerifyUserCodeResponse = z.strictObject({
     expires_in: z.int(),
     requested_from: z.string().nullish(),
     requested_seconds_ago: z.int(),
@@ -7456,7 +7456,7 @@ export const zVerifyUserCodeResponse = z.object({
     withheld_scopes: z.array(z.string())
 });
 
-export const zVersionResponse = z.object({
+export const zVersionResponse = z.strictObject({
     package_count: z.int(),
     published: z.boolean(),
     repository: z.string(),
@@ -7473,7 +7473,7 @@ export const zVersionResponse = z.object({
  */
 export const zVirtualMemberFallback = z.enum(['available', 'strict']);
 
-export const zCreateRepositoryRequest = z.object({
+export const zCreateRepositoryRequest = z.strictObject({
     allow_anonymous_access: z.boolean().nullish(),
     allow_public_with_upstream_credentials: z.boolean().nullish(),
     apt_description: z.string().nullish(),
@@ -7528,7 +7528,7 @@ export const zCreateRepositoryRequest = z.object({
     visibility: zRepositoryVisibility.nullish()
 });
 
-export const zRepositoryResponse = z.object({
+export const zRepositoryResponse = z.strictObject({
     allow_anonymous_access: z.boolean(),
     allow_public_with_upstream_credentials: z.boolean(),
     apt_description: z.string().nullish(),
@@ -7585,12 +7585,12 @@ export const zRepositoryResponse = z.object({
     visibility: zRepositoryVisibility
 });
 
-export const zRepositoryListResponse = z.object({
+export const zRepositoryListResponse = z.strictObject({
     items: z.array(zRepositoryResponse),
     pagination: zPagination
 });
 
-export const zUpdateRepositoryRequest = z.object({
+export const zUpdateRepositoryRequest = z.strictObject({
     allow_anonymous_access: z.boolean().nullish(),
     allow_public_with_upstream_credentials: z.boolean().nullish(),
     apt_description: z.string().nullish(),
@@ -7635,7 +7635,7 @@ export const zUpdateRepositoryRequest = z.object({
     visibility: zRepositoryVisibility.nullish()
 });
 
-export const zVirtualMemberPriority = z.object({
+export const zVirtualMemberPriority = z.strictObject({
     member_key: z.string(),
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
@@ -7655,11 +7655,11 @@ export const zVirtualMemberPriority = z.object({
  * WARNING: sending a partial list to reorder priorities deletes the omitted
  * members. Clients must always send the full member list.
  */
-export const zUpdateVirtualMembersRequest = z.object({
+export const zUpdateVirtualMembersRequest = z.strictObject({
     members: z.array(zVirtualMemberPriority)
 });
 
-export const zVirtualMemberResponse = z.object({
+export const zVirtualMemberResponse = z.strictObject({
     created_at: z.iso.datetime(),
     id: z.uuid(),
     member_repo_id: z.uuid(),
@@ -7669,7 +7669,7 @@ export const zVirtualMemberResponse = z.object({
     priority: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zVirtualMembersListResponse = z.object({
+export const zVirtualMembersListResponse = z.strictObject({
     members: z.array(zVirtualMemberResponse)
 });
 
@@ -7678,7 +7678,7 @@ export const zVirtualMembersListResponse = z.object({
  * manifest so a missing volume is detectable; the media control number is
  * for the custodian's records.
  */
-export const zVolumeSet = z.object({
+export const zVolumeSet = z.strictObject({
     media_control_number: z.string().nullish(),
     media_profile: zMediaProfile,
     set_id: z.uuid(),
@@ -7688,7 +7688,7 @@ export const zVolumeSet = z.object({
 /**
  * `manifest.json`, schema version 1.
  */
-export const zBundleManifest = z.object({
+export const zBundleManifest = z.strictObject({
     bundle_id: z.uuid(),
     created_at: z.iso.datetime(),
     format: z.string(),
@@ -7724,7 +7724,7 @@ export const zVulnDbState = z.enum([
 /**
  * One engine's vulnerability database.
  */
-export const zVulnDbEngineStatus = z.object({
+export const zVulnDbEngineStatus = z.strictObject({
     age_seconds: z.int().nullish(),
     engine: z.string(),
     next_update: z.iso.datetime().nullish(),
@@ -7739,7 +7739,7 @@ export const zVulnDbEngineStatus = z.object({
 /**
  * `GET /api/v1/admin/security/vuln-db`.
  */
-export const zVulnDbStatusReport = z.object({
+export const zVulnDbStatusReport = z.strictObject({
     affects_verdicts: z.boolean(),
     any_stale: z.boolean(),
     checked_at: z.iso.datetime(),
@@ -7750,7 +7750,7 @@ export const zVulnDbStatusReport = z.object({
 /**
  * WASM plugin response with extended fields
  */
-export const zWasmPluginResponse = z.object({
+export const zWasmPluginResponse = z.strictObject({
     author: z.string().nullish(),
     capabilities: z.record(z.string(), z.unknown()),
     description: z.string().nullish(),
@@ -7790,7 +7790,7 @@ export const zWebhookEvent = z.enum([
     'age_gate_reopened'
 ]);
 
-export const zWebhookResponse = z.object({
+export const zWebhookResponse = z.strictObject({
     created_at: z.iso.datetime(),
     event_schema_version: z.string(),
     events: z.array(z.string()),
@@ -7807,7 +7807,7 @@ export const zWebhookResponse = z.object({
     url: z.string()
 });
 
-export const zWebhookListResponse = z.object({
+export const zWebhookListResponse = z.strictObject({
     items: z.array(zWebhookResponse),
     total: z.int()
 });
@@ -7816,15 +7816,15 @@ export const zWebhookListResponse = z.object({
  * Response returned exactly once when a webhook is created or its secret
  * is rotated. The raw `secret` value is not retrievable afterwards.
  */
-export const zWebhookSecretCreatedResponse = zWebhookResponse.and(z.object({
+export const zWebhookSecretCreatedResponse = zWebhookResponse.extend({
     secret: z.string().nullish()
-}));
+});
 
 /**
  * Unknown fields are refused (400) rather than dropped (#4226): a misspelled
  * `repo_selector` used to mint an unrestricted token.
  */
-export const zCreateTokenRequestWritable = z.object({
+export const zCreateTokenRequestWritable = z.strictObject({
     description: z.string().nullish(),
     expires_in_days: z.int().nullish(),
     name: z.string(),
@@ -7834,7 +7834,7 @@ export const zCreateTokenRequestWritable = z.object({
     token: z.string().nullish()
 });
 
-export const zListReviewsQuery = z.object({
+export const zListReviewsQuery = z.strictObject({
     repository_key: z.string().optional(),
     status: z.string().optional(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
@@ -7843,7 +7843,7 @@ export const zListReviewsQuery = z.object({
 
 export const zListReviewsResponse = zAgeGateReviewListResponse;
 
-export const zGetReviewPath = z.object({
+export const zGetReviewPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -7851,7 +7851,7 @@ export const zGetReviewResponse = zAgeGateReviewResponse;
 
 export const zApproveReviewBody = zReviewActionRequest;
 
-export const zApproveReviewPath = z.object({
+export const zApproveReviewPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -7859,7 +7859,7 @@ export const zApproveReviewResponse = zAgeGateReviewResponse;
 
 export const zRejectReviewBody = zReviewActionRequest;
 
-export const zRejectReviewPath = z.object({
+export const zRejectReviewPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -7867,13 +7867,13 @@ export const zRejectReviewResponse = zAgeGateReviewResponse;
 
 export const zReopenReviewBody = zReviewActionRequest;
 
-export const zReopenReviewPath = z.object({
+export const zReopenReviewPath = z.strictObject({
     id: z.uuid()
 });
 
 export const zReopenReviewResponse = zAgeGateReviewResponse;
 
-export const zGetStaleArtifactsQuery = z.object({
+export const zGetStaleArtifactsQuery = z.strictObject({
     days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     limit: z.int().nullish()
 });
@@ -7883,7 +7883,7 @@ export const zGetStaleArtifactsQuery = z.object({
  */
 export const zGetStaleArtifactsResponse = z.array(zStaleArtifact);
 
-export const zGetDownloadTrendsQuery = z.object({
+export const zGetDownloadTrendsQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish()
 });
@@ -7893,11 +7893,11 @@ export const zGetDownloadTrendsQuery = z.object({
  */
 export const zGetDownloadTrendsResponse = z.array(zDownloadTrend);
 
-export const zGetRepositoryTrendPath = z.object({
+export const zGetRepositoryTrendPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetRepositoryTrendQuery = z.object({
+export const zGetRepositoryTrendQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish()
 });
@@ -7917,7 +7917,7 @@ export const zCaptureSnapshotResponse = zStorageSnapshot;
  */
 export const zGetStorageBreakdownResponse = z.array(zRepositoryStorageBreakdown);
 
-export const zGetGrowthSummaryQuery = z.object({
+export const zGetGrowthSummaryQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish()
 });
@@ -7927,7 +7927,7 @@ export const zGetGrowthSummaryQuery = z.object({
  */
 export const zGetGrowthSummaryResponse = zGrowthSummary;
 
-export const zGetStorageTrendQuery = z.object({
+export const zGetStorageTrendQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish()
 });
@@ -7937,7 +7937,7 @@ export const zGetStorageTrendQuery = z.object({
  */
 export const zGetStorageTrendResponse = z.array(zStorageSnapshot);
 
-export const zListAuditLogsQuery = z.object({
+export const zListAuditLogsQuery = z.strictObject({
     user_id: z.uuid().nullish(),
     action: z.string().nullish(),
     resource_type: z.string().nullish(),
@@ -7954,7 +7954,7 @@ export const zListAuditLogsQuery = z.object({
  */
 export const zListAuditLogsResponse = zAuditLogListResponse;
 
-export const zListBackupsQuery2 = z.object({
+export const zListBackupsQuery2 = z.strictObject({
     status: z.string().nullish(),
     type: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -7973,11 +7973,11 @@ export const zCreateBackupBody = zCreateBackupRequest;
  */
 export const zCreateBackupResponse = zBackupResponse;
 
-export const zDeleteBackupPath = z.object({
+export const zDeleteBackupPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetBackupPath = z.object({
+export const zGetBackupPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -7986,11 +7986,11 @@ export const zGetBackupPath = z.object({
  */
 export const zGetBackupResponse = zBackupResponse;
 
-export const zCancelBackupPath = z.object({
+export const zCancelBackupPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zExecuteBackupPath = z.object({
+export const zExecuteBackupPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8001,7 +8001,7 @@ export const zExecuteBackupResponse = zBackupResponse;
 
 export const zRestoreBackupBody = zRestoreRequest;
 
-export const zRestoreBackupPath = z.object({
+export const zRestoreBackupPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8022,7 +8022,7 @@ export const zCreateBannerBody = zBannerInput;
  */
 export const zCreateBannerResponse = zAdminBanner;
 
-export const zDeleteBannerPath = z.object({
+export const zDeleteBannerPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8031,7 +8031,7 @@ export const zDeleteBannerPath = z.object({
  */
 export const zDeleteBannerResponse = z.void();
 
-export const zGetBannerPath = z.object({
+export const zGetBannerPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8042,7 +8042,7 @@ export const zGetBannerResponse = zAdminBanner;
 
 export const zUpdateBannerBody = zBannerInput;
 
-export const zUpdateBannerPath = z.object({
+export const zUpdateBannerPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8063,11 +8063,11 @@ export const zCreateProviderBody = zCreateCiOidcProviderRequest;
  */
 export const zCreateProviderResponse = zCiOidcProviderResponse;
 
-export const zDeleteProviderPath = z.object({
+export const zDeleteProviderPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetProviderPath = z.object({
+export const zGetProviderPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8078,7 +8078,7 @@ export const zGetProviderResponse = zCiOidcProviderResponse;
 
 export const zUpdateProviderBody = zUpdateCiOidcProviderRequest;
 
-export const zUpdateProviderPath = z.object({
+export const zUpdateProviderPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8087,7 +8087,7 @@ export const zUpdateProviderPath = z.object({
  */
 export const zUpdateProviderResponse = zCiOidcProviderResponse;
 
-export const zListMappingsPath = z.object({
+export const zListMappingsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8098,7 +8098,7 @@ export const zListMappingsResponse = z.array(zCiOidcMappingResponse);
 
 export const zCreateMappingBody = zCreateCiOidcMappingRequest;
 
-export const zCreateMappingPath = z.object({
+export const zCreateMappingPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8107,12 +8107,12 @@ export const zCreateMappingPath = z.object({
  */
 export const zCreateMappingResponse = zCiOidcMappingResponse;
 
-export const zDeleteMappingPath = z.object({
+export const zDeleteMappingPath = z.strictObject({
     id: z.uuid(),
     mid: z.uuid()
 });
 
-export const zGetMappingPath = z.object({
+export const zGetMappingPath = z.strictObject({
     id: z.uuid(),
     mid: z.uuid()
 });
@@ -8124,7 +8124,7 @@ export const zGetMappingResponse = zCiOidcMappingResponse;
 
 export const zUpdateMappingBody = zUpdateCiOidcMappingRequest;
 
-export const zUpdateMappingPath = z.object({
+export const zUpdateMappingPath = z.strictObject({
     id: z.uuid(),
     mid: z.uuid()
 });
@@ -8136,7 +8136,7 @@ export const zUpdateMappingResponse = zCiOidcMappingResponse;
 
 export const zToggleMappingBody = zCiOidcToggleRequest;
 
-export const zToggleMappingPath = z.object({
+export const zToggleMappingPath = z.strictObject({
     id: z.uuid(),
     mid: z.uuid()
 });
@@ -8148,7 +8148,7 @@ export const zToggleMappingResponse = zCiOidcMappingResponse;
 
 export const zToggleProviderBody = zCiOidcToggleRequest;
 
-export const zToggleProviderPath = z.object({
+export const zToggleProviderPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8164,7 +8164,7 @@ export const zRunCleanupBody = zCleanupRequest;
  */
 export const zRunCleanupResponse = zCleanupResponse;
 
-export const zExportConfigQuery = z.object({
+export const zExportConfigQuery = z.strictObject({
     repositories: z.string().nullish()
 });
 
@@ -8175,7 +8175,7 @@ export const zExportConfigResponse = zConfigDocument;
 
 export const zImportConfigBody = zConfigImportRequest;
 
-export const zImportConfigQuery = z.object({
+export const zImportConfigQuery = z.strictObject({
     mode: zConfigImportMode,
     prune: z.boolean().optional()
 });
@@ -8185,7 +8185,7 @@ export const zImportConfigQuery = z.object({
  */
 export const zImportConfigResponse = zConfigPlan;
 
-export const zListDownloadsQuery2 = z.object({
+export const zListDownloadsQuery2 = z.strictObject({
     artifact_id: z.uuid().nullish(),
     user_id: z.uuid().nullish(),
     downloader: zDownloaderFilter.nullish(),
@@ -8203,11 +8203,11 @@ export const zListDownloadsQuery2 = z.object({
  */
 export const zListDownloadsResponse = zDownloadListResponse;
 
-export const zListDownloadsByIpPath = z.object({
+export const zListDownloadsByIpPath = z.strictObject({
     ip: z.string()
 });
 
-export const zListDownloadsByIpQuery = z.object({
+export const zListDownloadsByIpQuery = z.strictObject({
     artifact_id: z.uuid().optional(),
     source: zDownloadSource.optional(),
     repository_id: z.uuid().optional(),
@@ -8224,11 +8224,11 @@ export const zListDownloadsByIpQuery = z.object({
  */
 export const zListDownloadsByIpResponse = zDownloadListResponse;
 
-export const zListDownloadsByUserPath = z.object({
+export const zListDownloadsByUserPath = z.strictObject({
     user_id: z.uuid()
 });
 
-export const zListDownloadsByUserQuery = z.object({
+export const zListDownloadsByUserQuery = z.strictObject({
     artifact_id: z.uuid().optional(),
     source: zDownloadSource.optional(),
     repository_id: z.uuid().optional(),
@@ -8245,7 +8245,7 @@ export const zListDownloadsByUserQuery = z.object({
  */
 export const zListDownloadsByUserResponse = zDownloadListResponse;
 
-export const zListPolicyBlocksQuery = z.object({
+export const zListPolicyBlocksQuery = z.strictObject({
     repository_key: z.string().nullish(),
     cursor: z.string().nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
@@ -8253,7 +8253,7 @@ export const zListPolicyBlocksQuery = z.object({
 
 export const zListPolicyBlocksResponse = zPolicyBlockListResponse;
 
-export const zListQuarantineQuery = z.object({
+export const zListQuarantineQuery = z.strictObject({
     repository_key: z.string().nullish(),
     kind: z.string().nullish(),
     hold_source: z.string().nullish(),
@@ -8265,7 +8265,7 @@ export const zListQuarantineResponse = zQuarantineHoldListResponse;
 
 export const zHoldsSummaryResponse2 = zHoldsSummaryResponse;
 
-export const zListLifecyclePoliciesQuery = z.object({
+export const zListLifecyclePoliciesQuery = z.strictObject({
     repository_id: z.uuid().nullish()
 });
 
@@ -8291,11 +8291,11 @@ export const zGetLifecycleCapabilitiesResponse = zLifecycleCapabilities;
  */
 export const zExecuteAllPoliciesResponse = z.array(zPolicyExecutionResult);
 
-export const zDeleteLifecyclePolicyPath = z.object({
+export const zDeleteLifecyclePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetLifecyclePolicyPath = z.object({
+export const zGetLifecyclePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8306,7 +8306,7 @@ export const zGetLifecyclePolicyResponse = zLifecyclePolicy;
 
 export const zUpdateLifecyclePolicyBody = zUpdateLifecyclePolicyRequest;
 
-export const zUpdateLifecyclePolicyPath = z.object({
+export const zUpdateLifecyclePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8315,7 +8315,7 @@ export const zUpdateLifecyclePolicyPath = z.object({
  */
 export const zUpdateLifecyclePolicyResponse = zLifecyclePolicy;
 
-export const zExecutePolicyPath = z.object({
+export const zExecutePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8324,7 +8324,7 @@ export const zExecutePolicyPath = z.object({
  */
 export const zExecutePolicyResponse = zPolicyExecutionResult;
 
-export const zPreviewPolicyPath = z.object({
+export const zPreviewPolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8333,7 +8333,7 @@ export const zPreviewPolicyPath = z.object({
  */
 export const zPreviewPolicyResponse = zPolicyExecutionResult;
 
-export const zDetachLifecycleRepositoryPath = z.object({
+export const zDetachLifecycleRepositoryPath = z.strictObject({
     id: z.uuid(),
     repository_id: z.uuid()
 });
@@ -8343,7 +8343,7 @@ export const zDetachLifecycleRepositoryPath = z.object({
  */
 export const zDetachLifecycleRepositoryResponse = zLifecyclePolicy;
 
-export const zAttachLifecycleRepositoryPath = z.object({
+export const zAttachLifecycleRepositoryPath = z.strictObject({
     id: z.uuid(),
     repository_id: z.uuid()
 });
@@ -8365,11 +8365,11 @@ export const zMcpCreateNamespaceProofBody = zCreateProof;
  */
 export const zMcpCreateNamespaceProofResponse = z.record(z.string(), z.unknown());
 
-export const zMcpDeleteNamespaceProofPath = z.object({
+export const zMcpDeleteNamespaceProofPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zMcpGetNamespaceProofPath = z.object({
+export const zMcpGetNamespaceProofPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8378,7 +8378,7 @@ export const zMcpGetNamespaceProofPath = z.object({
  */
 export const zMcpGetNamespaceProofResponse = z.record(z.string(), z.unknown());
 
-export const zMcpVerifyNamespaceProofPath = z.object({
+export const zMcpVerifyNamespaceProofPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8399,7 +8399,7 @@ export const zSuppressAlertBody = zSuppressRequest;
  */
 export const zRunHealthCheckResponse = z.array(zServiceHealthEntry);
 
-export const zGetHealthLogQuery = z.object({
+export const zGetHealthLogQuery = z.strictObject({
     service: z.string().nullish(),
     limit: z.int().nullish()
 });
@@ -8414,7 +8414,7 @@ export const zGetHealthLogResponse = z.array(zServiceHealthEntry);
  */
 export const zGetNpmUpstreamFeedStatusResponse = zNpmUpstreamFeedStatus;
 
-export const zBackfillPackagesQuery = z.object({
+export const zBackfillPackagesQuery = z.strictObject({
     repository_key: z.string().nullish()
 });
 
@@ -8423,7 +8423,7 @@ export const zBackfillPackagesQuery = z.object({
  */
 export const zBackfillPackagesResponse = zPackagesBackfillResponse;
 
-export const zDeleteProxyScanVerdictsPath = z.object({
+export const zDeleteProxyScanVerdictsPath = z.strictObject({
     digest: z.string()
 });
 
@@ -8432,7 +8432,7 @@ export const zDeleteProxyScanVerdictsPath = z.object({
  */
 export const zDeleteProxyScanVerdictsResponse = zProxyScanVerdictListResponse;
 
-export const zGetProxyScanVerdictsPath = z.object({
+export const zGetProxyScanVerdictsPath = z.strictObject({
     digest: z.string()
 });
 
@@ -8441,7 +8441,7 @@ export const zGetProxyScanVerdictsPath = z.object({
  */
 export const zGetProxyScanVerdictsResponse = zProxyScanVerdictListResponse;
 
-export const zAdminListChecksQuery = z.object({
+export const zAdminListChecksQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     artifact_id: z.uuid().nullish(),
     status: z.string().nullish(),
@@ -8461,7 +8461,7 @@ export const zTriggerReindexResponse = zReindexResponse;
 
 export const zBackfillDebianPackagesBody = zDebianBackfillRequest;
 
-export const zBackfillDebianPackagesPath = z.object({
+export const zBackfillDebianPackagesPath = z.strictObject({
     key: z.string()
 });
 
@@ -8472,7 +8472,7 @@ export const zBackfillDebianPackagesResponse = zDebianBackfillResult;
 
 export const zReindexRepositoryStorageBody = zStorageReindexRequest;
 
-export const zReindexRepositoryStoragePath = z.object({
+export const zReindexRepositoryStoragePath = z.strictObject({
     key: z.string()
 });
 
@@ -8496,11 +8496,11 @@ export const zRescanForInventoryResponse2 = zRescanForInventoryResponse;
  */
 export const zTriggerSearchReindexResponse = zSearchReindexResponse;
 
-export const zArtifactAccessibleUsersPath = z.object({
+export const zArtifactAccessibleUsersPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
-export const zArtifactAccessibleUsersQuery = z.object({
+export const zArtifactAccessibleUsersQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
@@ -8511,11 +8511,11 @@ export const zArtifactAccessibleUsersQuery = z.object({
  */
 export const zArtifactAccessibleUsersResponse = zAccessibleUsersResponse;
 
-export const zArtifactBlastRadiusPath = z.object({
+export const zArtifactBlastRadiusPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
-export const zArtifactBlastRadiusQuery = z.object({
+export const zArtifactBlastRadiusQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -8537,11 +8537,11 @@ export const zGetCondaAliasMapStatusResponse = zAliasMapStatus;
  */
 export const zReloadCondaAliasMapResponse = zAliasMapStatus;
 
-export const zCveAccessibleUsersPath = z.object({
+export const zCveAccessibleUsersPath = z.strictObject({
     cve_id: z.string()
 });
 
-export const zCveAccessibleUsersQuery = z.object({
+export const zCveAccessibleUsersQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
@@ -8552,11 +8552,11 @@ export const zCveAccessibleUsersQuery = z.object({
  */
 export const zCveAccessibleUsersResponse = zAccessibleUsersResponse;
 
-export const zCveBlastRadiusPath = z.object({
+export const zCveBlastRadiusPath = z.strictObject({
     cve_id: z.string()
 });
 
-export const zCveBlastRadiusQuery = z.object({
+export const zCveBlastRadiusQuery = z.strictObject({
     from: z.string().nullish(),
     to: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -8568,7 +8568,7 @@ export const zCveBlastRadiusQuery = z.object({
  */
 export const zCveBlastRadiusResponse = zBlastRadiusResponse;
 
-export const zListCveFindingsQuery = z.object({
+export const zListCveFindingsQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     severity: z.string().nullish(),
     state: z.string().nullish(),
@@ -8582,7 +8582,7 @@ export const zListCveFindingsQuery = z.object({
  */
 export const zListCveFindingsResponse2 = zListCveFindingsResponse;
 
-export const zGetScanQueueQuery = z.object({
+export const zGetScanQueueQuery = z.strictObject({
     state: z.string().nullish(),
     kind: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -8666,11 +8666,11 @@ export const zCreateLdapBody = zCreateLdapConfigRequest;
  */
 export const zCreateLdapResponse = zLdapConfigResponse;
 
-export const zDeleteLdapPath = z.object({
+export const zDeleteLdapPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetLdapPath = z.object({
+export const zGetLdapPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8681,7 +8681,7 @@ export const zGetLdapResponse = zLdapConfigResponse;
 
 export const zUpdateLdapBody = zUpdateLdapConfigRequest;
 
-export const zUpdateLdapPath = z.object({
+export const zUpdateLdapPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8690,7 +8690,7 @@ export const zUpdateLdapPath = z.object({
  */
 export const zUpdateLdapResponse = zLdapConfigResponse;
 
-export const zTestLdapPath = z.object({
+export const zTestLdapPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8701,7 +8701,7 @@ export const zTestLdapResponse = zLdapTestResult;
 
 export const zToggleLdapBody = zToggleRequest;
 
-export const zToggleLdapPath = z.object({
+export const zToggleLdapPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8717,11 +8717,11 @@ export const zCreateOidcBody = zCreateOidcConfigRequest;
  */
 export const zCreateOidcResponse = zOidcConfigResponse;
 
-export const zDeleteOidcPath = z.object({
+export const zDeleteOidcPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetOidcPath = z.object({
+export const zGetOidcPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8732,7 +8732,7 @@ export const zGetOidcResponse = zOidcConfigResponse;
 
 export const zUpdateOidcBody = zUpdateOidcConfigRequest;
 
-export const zUpdateOidcPath = z.object({
+export const zUpdateOidcPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8743,13 +8743,13 @@ export const zUpdateOidcResponse = zOidcConfigResponse;
 
 export const zToggleOidcBody = zToggleRequest;
 
-export const zToggleOidcPath = z.object({
+export const zToggleOidcPath = z.strictObject({
     id: z.uuid()
 });
 
 export const zPreprovisionOidcGroupBody = zPreprovisionOidcGroupRequest;
 
-export const zPreprovisionOidcGroupPath = z.object({
+export const zPreprovisionOidcGroupPath = z.strictObject({
     provider_id: z.uuid()
 });
 
@@ -8775,11 +8775,11 @@ export const zCreateSamlBody = zCreateSamlConfigRequest;
  */
 export const zCreateSamlResponse = zSamlConfigResponse;
 
-export const zDeleteSamlPath = z.object({
+export const zDeleteSamlPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetSamlPath = z.object({
+export const zGetSamlPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8790,7 +8790,7 @@ export const zGetSamlResponse = zSamlConfigResponse;
 
 export const zUpdateSamlBody = zUpdateSamlConfigRequest;
 
-export const zUpdateSamlPath = z.object({
+export const zUpdateSamlPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8801,7 +8801,7 @@ export const zUpdateSamlResponse = zSamlConfigResponse;
 
 export const zToggleSamlBody = zToggleRequest;
 
-export const zToggleSamlPath = z.object({
+export const zToggleSamlPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8822,7 +8822,7 @@ export const zRunStorageGcBody = zStorageGcRequest;
  */
 export const zRunStorageGcResponse = zStorageGcResult;
 
-export const zOciBlobReportQuery = z.object({
+export const zOciBlobReportQuery = z.strictObject({
     grace_hours: z.int().nullish()
 });
 
@@ -8838,7 +8838,7 @@ export const zRunStorageScrubBody = zStorageScrubRequest;
  */
 export const zRunStorageScrubResponse = zScrubResult;
 
-export const zListStorageScrubFindingsQuery = z.object({
+export const zListStorageScrubFindingsQuery = z.strictObject({
     status: z.string().nullish(),
     limit: z.int().nullish()
 });
@@ -8853,7 +8853,7 @@ export const zListStorageScrubFindingsResponse = z.array(zScrubFinding);
  */
 export const zBackfillStorageLedgerResponse = zLedgerBackfillResponse;
 
-export const zListCrashesQuery = z.object({
+export const zListCrashesQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
@@ -8875,11 +8875,11 @@ export const zSubmitCrashesBody = zSubmitCrashesRequest;
  */
 export const zSubmitCrashesResponse = zSubmitResponse;
 
-export const zDeleteCrashPath = z.object({
+export const zDeleteCrashPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetCrashPath = z.object({
+export const zGetCrashPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8900,7 +8900,7 @@ export const zUpdateTelemetrySettingsBody = zTelemetrySettings;
  */
 export const zUpdateTelemetrySettingsResponse = zTelemetrySettings;
 
-export const zListTrashQuery = z.object({
+export const zListTrashQuery = z.strictObject({
     repository: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
@@ -8911,7 +8911,7 @@ export const zListTrashQuery = z.object({
  */
 export const zListTrashResponse = zTrashPage;
 
-export const zPurgeTrashedArtifactPath = z.object({
+export const zPurgeTrashedArtifactPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8920,7 +8920,7 @@ export const zPurgeTrashedArtifactPath = z.object({
  */
 export const zPurgeTrashedArtifactResponse = zPurgedArtifact;
 
-export const zRestoreTrashedArtifactPath = z.object({
+export const zRestoreTrashedArtifactPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8929,7 +8929,7 @@ export const zRestoreTrashedArtifactPath = z.object({
  */
 export const zRestoreTrashedArtifactResponse = zTrashedArtifact;
 
-export const zListApprovalHistoryQuery = z.object({
+export const zListApprovalHistoryQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     status: z.string().optional(),
@@ -8941,7 +8941,7 @@ export const zListApprovalHistoryQuery = z.object({
  */
 export const zListApprovalHistoryResponse = zApprovalListResponse;
 
-export const zListPendingApprovalsQuery = z.object({
+export const zListPendingApprovalsQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     source_repository: z.string().optional()
@@ -8959,7 +8959,7 @@ export const zRequestApprovalBody = zApprovalRequest;
  */
 export const zRequestApprovalResponse = zApprovalResponse;
 
-export const zGetApprovalPath = z.object({
+export const zGetApprovalPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8970,7 +8970,7 @@ export const zGetApprovalResponse = zApprovalResponse;
 
 export const zApprovePromotionBody = zReviewRequest;
 
-export const zApprovePromotionPath = z.object({
+export const zApprovePromotionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8981,7 +8981,7 @@ export const zApprovePromotionResponse = zApprovalResponse;
 
 export const zRejectPromotionBody = zReviewRequest;
 
-export const zRejectPromotionPath = z.object({
+export const zRejectPromotionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8990,7 +8990,7 @@ export const zRejectPromotionPath = z.object({
  */
 export const zRejectPromotionResponse = zApprovalResponse;
 
-export const zGetArtifactPath = z.object({
+export const zGetArtifactPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -8999,7 +8999,7 @@ export const zGetArtifactPath = z.object({
  */
 export const zGetArtifactResponse = zArtifactResponse;
 
-export const zListArtifactLabelsPath = z.object({
+export const zListArtifactLabelsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9010,7 +9010,7 @@ export const zListArtifactLabelsResponse = zArtifactLabelsListResponse;
 
 export const zSetArtifactLabelsBody = zSetArtifactLabelsRequest;
 
-export const zSetArtifactLabelsPath = z.object({
+export const zSetArtifactLabelsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9019,7 +9019,7 @@ export const zSetArtifactLabelsPath = z.object({
  */
 export const zSetArtifactLabelsResponse = zArtifactLabelsListResponse;
 
-export const zDeleteArtifactLabelPath = z.object({
+export const zDeleteArtifactLabelPath = z.strictObject({
     id: z.uuid(),
     label_key: z.string()
 });
@@ -9031,7 +9031,7 @@ export const zDeleteArtifactLabelResponse = z.void();
 
 export const zAddArtifactLabelBody = zAddArtifactLabelRequest;
 
-export const zAddArtifactLabelPath = z.object({
+export const zAddArtifactLabelPath = z.strictObject({
     id: z.uuid(),
     label_key: z.string()
 });
@@ -9041,7 +9041,7 @@ export const zAddArtifactLabelPath = z.object({
  */
 export const zAddArtifactLabelResponse = zArtifactLabelResponse;
 
-export const zGetArtifactMetadataPath = z.object({
+export const zGetArtifactMetadataPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9050,7 +9050,7 @@ export const zGetArtifactMetadataPath = z.object({
  */
 export const zGetArtifactMetadataResponse = zArtifactMetadataResponse;
 
-export const zGetPackageAnalysisPath = z.object({
+export const zGetPackageAnalysisPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9059,7 +9059,7 @@ export const zGetPackageAnalysisPath = z.object({
  */
 export const zGetPackageAnalysisResponse = zPackageAnalysisResponse;
 
-export const zGetArtifactStatsPath = z.object({
+export const zGetArtifactStatsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9129,7 +9129,7 @@ export const zRefreshTokenBody = zRefreshTokenRequest;
  */
 export const zRefreshTokenResponse = zLoginResponse;
 
-export const zSsoCompleteQuery = z.object({
+export const zSsoCompleteQuery = z.strictObject({
     code: z.string()
 });
 
@@ -9142,15 +9142,15 @@ export const zExchangeCodeResponse2 = zExchangeCodeResponse;
 
 export const zLdapLoginBody = zLdapLoginRequest;
 
-export const zLdapLoginPath = z.object({
+export const zLdapLoginPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zOidcCallbackPath = z.object({
+export const zOidcCallbackPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zOidcCallbackQuery = z.object({
+export const zOidcCallbackQuery = z.strictObject({
     code: z.string().nullish(),
     state: z.string().nullish(),
     error: z.string().nullish(),
@@ -9158,11 +9158,11 @@ export const zOidcCallbackQuery = z.object({
     error_uri: z.string().nullish()
 });
 
-export const zOidcLoginPath = z.object({
+export const zOidcLoginPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zOidcLoginQuery = z.object({
+export const zOidcLoginQuery = z.strictObject({
     prompt: z.string().nullish(),
     client: z.string().nullish()
 });
@@ -9174,15 +9174,15 @@ export const zListProvidersResponse = z.array(zSsoProviderInfo);
 
 export const zSamlAcsBody = zSamlAcsForm;
 
-export const zSamlAcsPath = z.object({
+export const zSamlAcsPath = z.strictObject({
     id: z.string()
 });
 
-export const zSamlLoginPath = z.object({
+export const zSamlLoginPath = z.strictObject({
     id: z.string()
 });
 
-export const zSamlLoginQuery = z.object({
+export const zSamlLoginQuery = z.strictObject({
     client: z.string().nullish()
 });
 
@@ -9200,7 +9200,7 @@ export const zCreateApiTokenBody = zCreateApiTokenRequest;
  */
 export const zCreateApiTokenResponse2 = zCreateApiTokenResponse;
 
-export const zRevokeApiTokenPath = z.object({
+export const zRevokeApiTokenPath = z.strictObject({
     token_id: z.uuid()
 });
 
@@ -9239,7 +9239,7 @@ export const zVerifyTotpBody = zTotpVerifyRequest;
  */
 export const zVerifyTotpResponse = zLoginResponse;
 
-export const zListActiveBannersQuery = z.object({
+export const zListActiveBannersQuery = z.strictObject({
     target: zBannerTarget.nullish()
 });
 
@@ -9248,7 +9248,7 @@ export const zListActiveBannersQuery = z.object({
  */
 export const zListActiveBannersResponse = zActiveBannersResponse;
 
-export const zListBuildsQuery2 = z.object({
+export const zListBuildsQuery2 = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     status: z.string().nullish(),
@@ -9276,7 +9276,7 @@ export const zDeleteBuildsBody = zDeleteBuildsRequest;
  */
 export const zDeleteBuildsResponse2 = zDeleteBuildsResponse;
 
-export const zGetBuildDiffQuery = z.object({
+export const zGetBuildDiffQuery = z.strictObject({
     build_a: z.uuid(),
     build_b: z.uuid()
 });
@@ -9286,7 +9286,7 @@ export const zGetBuildDiffQuery = z.object({
  */
 export const zGetBuildDiffResponse = zBuildDiffResponse;
 
-export const zDeleteBuildPath = z.object({
+export const zDeleteBuildPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9295,7 +9295,7 @@ export const zDeleteBuildPath = z.object({
  */
 export const zDeleteBuildResponse = z.void();
 
-export const zGetBuildPath = z.object({
+export const zGetBuildPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9306,7 +9306,7 @@ export const zGetBuildResponse = zBuildResponse;
 
 export const zUpdateBuildBody = zUpdateBuildRequest;
 
-export const zUpdateBuildPath = z.object({
+export const zUpdateBuildPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9317,7 +9317,7 @@ export const zUpdateBuildResponse = zBuildResponse;
 
 export const zAddBuildArtifactsBody = zAddBuildArtifactsRequest;
 
-export const zAddBuildArtifactsPath = z.object({
+export const zAddBuildArtifactsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9333,7 +9333,7 @@ export const zCreateBundleExportBody = zCreateBundleExportRequest;
  */
 export const zGetBundleFormatResponse = zBundleFormatResponse;
 
-export const zListBundleJobsQuery = z.object({
+export const zListBundleJobsQuery = z.strictObject({
     direction: z.string().nullish(),
     status: z.string().nullish(),
     page: z.int().nullish(),
@@ -9345,7 +9345,7 @@ export const zListBundleJobsQuery = z.object({
  */
 export const zListBundleJobsResponse = zBundleJobListResponse;
 
-export const zGetBundleJobPath = z.object({
+export const zGetBundleJobPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9354,11 +9354,11 @@ export const zGetBundleJobPath = z.object({
  */
 export const zGetBundleJobResponse = zBundleJob;
 
-export const zListBundleJobItemsPath = z.object({
+export const zListBundleJobItemsPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListBundleJobItemsQuery = z.object({
+export const zListBundleJobItemsQuery = z.strictObject({
     status: z.string().nullish(),
     page: z.int().nullish(),
     per_page: z.int().nullish()
@@ -9376,11 +9376,11 @@ export const zValidateBundleManifestBody = zBundleManifest;
  */
 export const zValidateBundleManifestResponse = zManifestValidationReport;
 
-export const zListWarmsPath = z.object({
+export const zListWarmsPath = z.strictObject({
     key: z.string()
 });
 
-export const zListWarmsQuery = z.object({
+export const zListWarmsQuery = z.strictObject({
     limit: z.int().nullish()
 });
 
@@ -9391,7 +9391,7 @@ export const zListWarmsResponse = z.record(z.string(), z.unknown());
 
 export const zStartWarmBody = zStartWarmRequest;
 
-export const zStartWarmPath = z.object({
+export const zStartWarmPath = z.strictObject({
     key: z.string()
 });
 
@@ -9400,7 +9400,7 @@ export const zStartWarmResponse = z.union([
     z.record(z.string(), z.unknown())
 ]);
 
-export const zCancelWarmPath = z.object({
+export const zCancelWarmPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -9410,7 +9410,7 @@ export const zCancelWarmPath = z.object({
  */
 export const zCancelWarmResponse = z.void();
 
-export const zGetWarmPath = z.object({
+export const zGetWarmPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -9420,7 +9420,7 @@ export const zGetWarmPath = z.object({
  */
 export const zGetWarmResponse = z.record(z.string(), z.unknown());
 
-export const zListCurationPackagesQuery = z.object({
+export const zListCurationPackagesQuery = z.strictObject({
     staging_repo_id: z.uuid(),
     status: z.string().nullish(),
     limit: z.int().optional(),
@@ -9441,29 +9441,29 @@ export const zReEvaluateBody = zReEvaluateRequest;
 
 export const zReEvaluateResponse = z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' });
 
-export const zGetCurationPackagePath = z.object({
+export const zGetCurationPackagePath = z.strictObject({
     id: z.uuid()
 });
 
 export const zGetCurationPackageResponse = zCurationPackageResponse;
 
-export const zApprovePackagePath = z.object({
+export const zApprovePackagePath = z.strictObject({
     id: z.uuid()
 });
 
 export const zApprovePackageResponse = zCurationPackageResponse;
 
-export const zBlockPackagePath = z.object({
+export const zBlockPackagePath = z.strictObject({
     id: z.uuid()
 });
 
 export const zBlockPackageResponse = zCurationPackageResponse;
 
-export const zSearchCurationPackagesPath = z.object({
+export const zSearchCurationPackagesPath = z.strictObject({
     repo_key: z.string()
 });
 
-export const zSearchCurationPackagesQuery = z.object({
+export const zSearchCurationPackagesQuery = z.strictObject({
     q: z.string().nullish(),
     arch: z.string().nullish(),
     status: z.string().nullish(),
@@ -9473,7 +9473,7 @@ export const zSearchCurationPackagesQuery = z.object({
 
 export const zSearchCurationPackagesResponse = z.array(zCurationPackageResponse);
 
-export const zTriggerCurationSyncPath = z.object({
+export const zTriggerCurationSyncPath = z.strictObject({
     repo_key: z.string()
 });
 
@@ -9482,20 +9482,20 @@ export const zTriggerCurationSyncPath = z.object({
  */
 export const zTriggerCurationSyncResponse = zSyncTriggerResponse;
 
-export const zCreateCurationVersionPath = z.object({
+export const zCreateCurationVersionPath = z.strictObject({
     repo_key: z.string()
 });
 
 export const zCreateCurationVersionResponse = zVersionResponse;
 
-export const zPublishCurationVersionPath = z.object({
+export const zPublishCurationVersionPath = z.strictObject({
     repo_key: z.string(),
     n: z.int()
 });
 
 export const zPublishCurationVersionResponse = zVersionResponse;
 
-export const zListCurationRulesQuery = z.object({
+export const zListCurationRulesQuery = z.strictObject({
     staging_repo_id: z.uuid().optional(),
     scope: z.string().optional()
 });
@@ -9506,13 +9506,13 @@ export const zCreateCurationRuleBody = zCurationCreateRuleRequest;
 
 export const zCreateCurationRuleResponse = zRuleResponse;
 
-export const zDeleteCurationRulePath = z.object({
+export const zDeleteCurationRulePath = z.strictObject({
     id: z.uuid()
 });
 
 export const zDeleteCurationRuleResponse = z.void();
 
-export const zGetCurationRulePath = z.object({
+export const zGetCurationRulePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9520,13 +9520,13 @@ export const zGetCurationRuleResponse = zRuleResponse;
 
 export const zUpdateCurationRuleBody = zCurationUpdateRuleRequest;
 
-export const zUpdateCurationRulePath = z.object({
+export const zUpdateCurationRulePath = z.strictObject({
     id: z.uuid()
 });
 
 export const zUpdateCurationRuleResponse = zRuleResponse;
 
-export const zStatsQuery2 = z.object({
+export const zStatsQuery2 = z.strictObject({
     staging_repo_id: z.uuid()
 });
 
@@ -9554,7 +9554,7 @@ export const zListDependencyTrackPoliciesResponse = z.array(zDtPolicyFull);
  */
 export const zListProjectsResponse = z.array(zDtProject);
 
-export const zGetProjectPath = z.object({
+export const zGetProjectPath = z.strictObject({
     project_uuid: z.string()
 });
 
@@ -9563,7 +9563,7 @@ export const zGetProjectPath = z.object({
  */
 export const zGetProjectResponse = z.array(zDtFinding);
 
-export const zGetProjectComponentsPath = z.object({
+export const zGetProjectComponentsPath = z.strictObject({
     project_uuid: z.string()
 });
 
@@ -9572,7 +9572,7 @@ export const zGetProjectComponentsPath = z.object({
  */
 export const zGetProjectComponentsResponse = z.array(zDtComponentFull);
 
-export const zGetProjectFindingsPath = z.object({
+export const zGetProjectFindingsPath = z.strictObject({
     project_uuid: z.string()
 });
 
@@ -9581,7 +9581,7 @@ export const zGetProjectFindingsPath = z.object({
  */
 export const zGetProjectFindingsResponse = z.array(zDtFinding);
 
-export const zGetProjectMetricsPath = z.object({
+export const zGetProjectMetricsPath = z.strictObject({
     project_uuid: z.string()
 });
 
@@ -9590,11 +9590,11 @@ export const zGetProjectMetricsPath = z.object({
  */
 export const zGetProjectMetricsResponse = zDtProjectMetrics;
 
-export const zGetProjectMetricsHistoryPath = z.object({
+export const zGetProjectMetricsHistoryPath = z.strictObject({
     project_uuid: z.string()
 });
 
-export const zGetProjectMetricsHistoryQuery = z.object({
+export const zGetProjectMetricsHistoryQuery = z.strictObject({
     days: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional()
 });
 
@@ -9603,7 +9603,7 @@ export const zGetProjectMetricsHistoryQuery = z.object({
  */
 export const zGetProjectMetricsHistoryResponse = z.array(zDtProjectMetrics);
 
-export const zGetProjectViolationsPath = z.object({
+export const zGetProjectViolationsPath = z.strictObject({
     project_uuid: z.string()
 });
 
@@ -9617,7 +9617,7 @@ export const zGetProjectViolationsResponse = z.array(zDtPolicyViolation);
  */
 export const zDtStatusResponse2 = zDtStatusResponse;
 
-export const zListAdvisoryTransitionsQuery = z.object({
+export const zListAdvisoryTransitionsQuery = z.strictObject({
     advisory: z.string().nullish(),
     kind: z.string().nullish(),
     since: z.iso.datetime().nullish(),
@@ -9630,7 +9630,7 @@ export const zListAdvisoryTransitionsQuery = z.object({
  */
 export const zListAdvisoryTransitionsResponse = z.record(z.string(), z.unknown());
 
-export const zLookupEnvironmentsQuery = z.object({
+export const zLookupEnvironmentsQuery = z.strictObject({
     purl: z.string(),
     max_paths: z.int().gte(0).max(9223372036854775807, { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).nullish()
 });
@@ -9640,7 +9640,7 @@ export const zLookupEnvironmentsQuery = z.object({
  */
 export const zLookupEnvironmentsResponse = z.record(z.string(), z.unknown());
 
-export const zListFormatHandlersQuery = z.object({
+export const zListFormatHandlersQuery = z.strictObject({
     type: z.string().nullish(),
     enabled: z.boolean().nullish()
 });
@@ -9650,7 +9650,7 @@ export const zListFormatHandlersQuery = z.object({
  */
 export const zListFormatHandlersResponse = z.array(zFormatHandlerResponse);
 
-export const zGetFormatHandlerPath = z.object({
+export const zGetFormatHandlerPath = z.strictObject({
     format_key: z.string()
 });
 
@@ -9659,7 +9659,7 @@ export const zGetFormatHandlerPath = z.object({
  */
 export const zGetFormatHandlerResponse = zFormatHandlerResponse;
 
-export const zDisableFormatHandlerPath = z.object({
+export const zDisableFormatHandlerPath = z.strictObject({
     format_key: z.string()
 });
 
@@ -9668,7 +9668,7 @@ export const zDisableFormatHandlerPath = z.object({
  */
 export const zDisableFormatHandlerResponse = zFormatHandlerResponse;
 
-export const zEnableFormatHandlerPath = z.object({
+export const zEnableFormatHandlerPath = z.strictObject({
     format_key: z.string()
 });
 
@@ -9679,7 +9679,7 @@ export const zEnableFormatHandlerResponse = zFormatHandlerResponse;
 
 export const zTestFormatHandlerBody = zTestFormatRequest;
 
-export const zTestFormatHandlerPath = z.object({
+export const zTestFormatHandlerPath = z.strictObject({
     format_key: z.string()
 });
 
@@ -9688,7 +9688,7 @@ export const zTestFormatHandlerPath = z.object({
  */
 export const zTestFormatHandlerResponse = zTestFormatResponse;
 
-export const zListGroupsQuery = z.object({
+export const zListGroupsQuery = z.strictObject({
     search: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
@@ -9706,15 +9706,15 @@ export const zCreateGroupBody = zCreateGroupRequest;
  */
 export const zCreateGroupResponse = zGroupResponse;
 
-export const zDeleteGroupPath = z.object({
+export const zDeleteGroupPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetGroupPath = z.object({
+export const zGetGroupPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetGroupQuery = z.object({
+export const zGetGroupQuery = z.strictObject({
     member_limit: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     member_offset: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
@@ -9726,7 +9726,7 @@ export const zGetGroupResponse = zGroupDetailResponse;
 
 export const zUpdateGroupBody = zCreateGroupRequest;
 
-export const zUpdateGroupPath = z.object({
+export const zUpdateGroupPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9737,15 +9737,15 @@ export const zUpdateGroupResponse = zGroupResponse;
 
 export const zRemoveMembersBody = zMembersRequest;
 
-export const zRemoveMembersPath = z.object({
+export const zRemoveMembersPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListGroupMembersPath = z.object({
+export const zListGroupMembersPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListGroupMembersQuery = z.object({
+export const zListGroupMembersQuery = z.strictObject({
     member_limit: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     member_offset: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
@@ -9757,7 +9757,7 @@ export const zListGroupMembersResponse = zGroupMemberListResponse;
 
 export const zAddMembersBody = zMembersRequest;
 
-export const zAddMembersPath = z.object({
+export const zAddMembersPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9773,37 +9773,37 @@ export const zCreateInstanceBody = zCreateInstanceRequest;
  */
 export const zCreateInstanceResponse = zRemoteInstanceResponse;
 
-export const zDeleteInstancePath = z.object({
+export const zDeleteInstancePath = z.strictObject({
     id: z.uuid()
 });
 
-export const zProxyDeletePath = z.object({
+export const zProxyDeletePath = z.strictObject({
     id: z.uuid(),
     path: z.string()
 });
 
-export const zProxyGetPath = z.object({
+export const zProxyGetPath = z.strictObject({
     id: z.uuid(),
     path: z.string()
 });
 
 export const zProxyPatchBody = z.string();
 
-export const zProxyPatchPath = z.object({
+export const zProxyPatchPath = z.strictObject({
     id: z.uuid(),
     path: z.string()
 });
 
 export const zProxyPostBody = z.string();
 
-export const zProxyPostPath = z.object({
+export const zProxyPostPath = z.strictObject({
     id: z.uuid(),
     path: z.string()
 });
 
 export const zProxyPutBody = z.string();
 
-export const zProxyPutPath = z.object({
+export const zProxyPutPath = z.strictObject({
     id: z.uuid(),
     path: z.string()
 });
@@ -9823,7 +9823,7 @@ export const zMcpIntrospectionClaimJobResponse = z.union([
  */
 export const zMcpIntrospectionCompleteJobBody = z.record(z.string(), z.unknown());
 
-export const zMcpIntrospectionCompleteJobPath = z.object({
+export const zMcpIntrospectionCompleteJobPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9834,7 +9834,7 @@ export const zMcpIntrospectionCompleteJobResponse = z.record(z.string(), z.unkno
 
 export const zMcpPendingSummaryResponse = zPendingSummary;
 
-export const zListMigrationsQuery = z.object({
+export const zListMigrationsQuery = z.strictObject({
     status: z.string().nullish(),
     page: z.int().nullish(),
     per_page: z.int().nullish()
@@ -9864,7 +9864,7 @@ export const zCreateConnectionBody = zCreateConnectionRequest;
  */
 export const zCreateConnectionResponse = zConnectionResponse;
 
-export const zDeleteConnectionPath = z.object({
+export const zDeleteConnectionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9873,7 +9873,7 @@ export const zDeleteConnectionPath = z.object({
  */
 export const zDeleteConnectionResponse = z.void();
 
-export const zGetConnectionPath = z.object({
+export const zGetConnectionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9882,7 +9882,7 @@ export const zGetConnectionPath = z.object({
  */
 export const zGetConnectionResponse = zConnectionResponse;
 
-export const zListSourceRepositoriesPath = z.object({
+export const zListSourceRepositoriesPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9891,7 +9891,7 @@ export const zListSourceRepositoriesPath = z.object({
  */
 export const zListSourceRepositoriesResponse = z.array(zSourceRepository);
 
-export const zTestConnectionPath = z.object({
+export const zTestConnectionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9900,7 +9900,7 @@ export const zTestConnectionPath = z.object({
  */
 export const zTestConnectionResponse = zConnectionTestResult;
 
-export const zDeleteMigrationPath = z.object({
+export const zDeleteMigrationPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9909,7 +9909,7 @@ export const zDeleteMigrationPath = z.object({
  */
 export const zDeleteMigrationResponse = z.void();
 
-export const zGetMigrationPath = z.object({
+export const zGetMigrationPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9918,7 +9918,7 @@ export const zGetMigrationPath = z.object({
  */
 export const zGetMigrationResponse = zMigrationJobResponse;
 
-export const zRunAssessmentPath = z.object({
+export const zRunAssessmentPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9927,7 +9927,7 @@ export const zRunAssessmentPath = z.object({
  */
 export const zRunAssessmentResponse = zMigrationJobResponse;
 
-export const zGetAssessmentPath = z.object({
+export const zGetAssessmentPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9936,7 +9936,7 @@ export const zGetAssessmentPath = z.object({
  */
 export const zGetAssessmentResponse = zAssessmentResult;
 
-export const zCancelMigrationPath = z.object({
+export const zCancelMigrationPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9945,11 +9945,11 @@ export const zCancelMigrationPath = z.object({
  */
 export const zCancelMigrationResponse = zMigrationJobResponse;
 
-export const zListMigrationItemsPath = z.object({
+export const zListMigrationItemsPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListMigrationItemsQuery = z.object({
+export const zListMigrationItemsQuery = z.strictObject({
     status: z.string().nullish(),
     item_type: z.string().nullish(),
     page: z.int().nullish(),
@@ -9961,7 +9961,7 @@ export const zListMigrationItemsQuery = z.object({
  */
 export const zListMigrationItemsResponse = z.array(zMigrationItemResponse);
 
-export const zPauseMigrationPath = z.object({
+export const zPauseMigrationPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9970,11 +9970,11 @@ export const zPauseMigrationPath = z.object({
  */
 export const zPauseMigrationResponse = zMigrationJobResponse;
 
-export const zGetMigrationReportPath = z.object({
+export const zGetMigrationReportPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetMigrationReportQuery = z.object({
+export const zGetMigrationReportQuery = z.strictObject({
     format: z.string().nullish()
 });
 
@@ -9983,7 +9983,7 @@ export const zGetMigrationReportQuery = z.object({
  */
 export const zGetMigrationReportResponse = zMigrationReportResponse;
 
-export const zResumeMigrationPath = z.object({
+export const zResumeMigrationPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -9992,7 +9992,7 @@ export const zResumeMigrationPath = z.object({
  */
 export const zResumeMigrationResponse = zMigrationJobResponse;
 
-export const zStartMigrationPath = z.object({
+export const zStartMigrationPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10001,11 +10001,11 @@ export const zStartMigrationPath = z.object({
  */
 export const zStartMigrationResponse = zMigrationJobResponse;
 
-export const zStreamMigrationProgressPath = z.object({
+export const zStreamMigrationProgressPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListPackagesQuery = z.object({
+export const zListPackagesQuery = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     repository_key: z.string().nullish(),
@@ -10018,11 +10018,11 @@ export const zListPackagesQuery = z.object({
  */
 export const zListPackagesResponse = zPackageListResponse;
 
-export const zGetPackagePath = z.object({
+export const zGetPackagePath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetPackageQuery = z.object({
+export const zGetPackageQuery = z.strictObject({
     repository_key: z.string().nullish()
 });
 
@@ -10031,11 +10031,11 @@ export const zGetPackageQuery = z.object({
  */
 export const zGetPackageResponse = zPackageResponse;
 
-export const zGetPackageVersionsPath = z.object({
+export const zGetPackageVersionsPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetPackageVersionsQuery = z.object({
+export const zGetPackageVersionsQuery = z.strictObject({
     repository_key: z.string().nullish()
 });
 
@@ -10044,7 +10044,7 @@ export const zGetPackageVersionsQuery = z.object({
  */
 export const zGetPackageVersionsResponse = zPackageVersionsResponse;
 
-export const zListPeersQuery = z.object({
+export const zListPeersQuery = z.strictObject({
     status: z.string().nullish(),
     region: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -10075,11 +10075,11 @@ export const zAnnouncePeerResponse = z.record(z.string(), z.unknown());
  */
 export const zGetIdentityResponse = zIdentityResponse;
 
-export const zUnregisterPeerPath = z.object({
+export const zUnregisterPeerPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetPeerPath = z.object({
+export const zGetPeerPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10088,7 +10088,7 @@ export const zGetPeerPath = z.object({
  */
 export const zGetPeerResponse = zPeerInstanceResponse;
 
-export const zGetChunkAvailabilityPath = z.object({
+export const zGetChunkAvailabilityPath = z.strictObject({
     id: z.uuid(),
     artifact_id: z.uuid()
 });
@@ -10100,12 +10100,12 @@ export const zGetChunkAvailabilityResponse = zChunkAvailabilityResponse;
 
 export const zUpdateChunkAvailabilityBody2 = zUpdateChunkAvailabilityBody;
 
-export const zUpdateChunkAvailabilityPath = z.object({
+export const zUpdateChunkAvailabilityPath = z.strictObject({
     id: z.uuid(),
     artifact_id: z.uuid()
 });
 
-export const zGetPeersWithChunksPath = z.object({
+export const zGetPeersWithChunksPath = z.strictObject({
     id: z.uuid(),
     artifact_id: z.uuid()
 });
@@ -10115,7 +10115,7 @@ export const zGetPeersWithChunksPath = z.object({
  */
 export const zGetPeersWithChunksResponse = z.array(zChunkAvailabilityResponse);
 
-export const zGetScoredPeersPath = z.object({
+export const zGetScoredPeersPath = z.strictObject({
     id: z.uuid(),
     artifact_id: z.uuid()
 });
@@ -10125,11 +10125,11 @@ export const zGetScoredPeersPath = z.object({
  */
 export const zGetScoredPeersResponse = z.array(zScoredPeerResponse);
 
-export const zListPeerConnectionsPath = z.object({
+export const zListPeerConnectionsPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListPeerConnectionsQuery = z.object({
+export const zListPeerConnectionsQuery = z.strictObject({
     status: z.string().nullish()
 });
 
@@ -10138,7 +10138,7 @@ export const zListPeerConnectionsQuery = z.object({
  */
 export const zListPeerConnectionsResponse = z.array(zPeerResponse);
 
-export const zDiscoverPeersPath = z.object({
+export const zDiscoverPeersPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10149,7 +10149,7 @@ export const zDiscoverPeersResponse = z.array(zDiscoverablePeerResponse);
 
 export const zProbePeerBody = zProbeBody;
 
-export const zProbePeerPath = z.object({
+export const zProbePeerPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10158,18 +10158,18 @@ export const zProbePeerPath = z.object({
  */
 export const zProbePeerResponse = zPeerResponse;
 
-export const zMarkUnreachablePath = z.object({
+export const zMarkUnreachablePath = z.strictObject({
     id: z.uuid(),
     target_id: z.uuid()
 });
 
 export const zHeartbeatBody = zHeartbeatRequest;
 
-export const zHeartbeatPath = z.object({
+export const zHeartbeatPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListLabelsPath = z.object({
+export const zListLabelsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10180,7 +10180,7 @@ export const zListLabelsResponse = zPeerLabelsListResponse;
 
 export const zSetLabelsBody = zSetPeerLabelsRequest;
 
-export const zSetLabelsPath = z.object({
+export const zSetLabelsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10189,7 +10189,7 @@ export const zSetLabelsPath = z.object({
  */
 export const zSetLabelsResponse = zPeerLabelsListResponse;
 
-export const zDeleteLabelPath = z.object({
+export const zDeleteLabelPath = z.strictObject({
     id: z.uuid(),
     label_key: z.string()
 });
@@ -10201,7 +10201,7 @@ export const zDeleteLabelResponse = z.void();
 
 export const zAddLabelBody = zAddPeerLabelRequest;
 
-export const zAddLabelPath = z.object({
+export const zAddLabelPath = z.strictObject({
     id: z.uuid(),
     label_key: z.string()
 });
@@ -10213,11 +10213,11 @@ export const zAddLabelResponse = zPeerLabelResponse;
 
 export const zUpdateNetworkProfileBody = zNetworkProfileBody;
 
-export const zUpdateNetworkProfilePath = z.object({
+export const zUpdateNetworkProfilePath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetAssignedReposPath = z.object({
+export const zGetAssignedReposPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10228,16 +10228,16 @@ export const zGetAssignedReposResponse = z.array(zSubscriptionResponse);
 
 export const zAssignRepoBody = zAssignRepoRequest;
 
-export const zAssignRepoPath = z.object({
+export const zAssignRepoPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zUnassignRepoPath = z.object({
+export const zUnassignRepoPath = z.strictObject({
     id: z.uuid(),
     repo_id: z.uuid()
 });
 
-export const zGetSubscriptionPath = z.object({
+export const zGetSubscriptionPath = z.strictObject({
     id: z.uuid(),
     repo_id: z.uuid()
 });
@@ -10247,7 +10247,7 @@ export const zGetSubscriptionPath = z.object({
  */
 export const zGetSubscriptionResponse = zSubscriptionResponse;
 
-export const zRunSubscriptionNowPath = z.object({
+export const zRunSubscriptionNowPath = z.strictObject({
     id: z.uuid(),
     repo_id: z.uuid()
 });
@@ -10257,15 +10257,15 @@ export const zRunSubscriptionNowPath = z.object({
  */
 export const zRunSubscriptionNowResponse = zRunNowResponse;
 
-export const zTriggerSyncPath = z.object({
+export const zTriggerSyncPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetSyncTasksPath = z.object({
+export const zGetSyncTasksPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetSyncTasksQuery = z.object({
+export const zGetSyncTasksQuery = z.strictObject({
     status: z.string().nullish(),
     region: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -10279,7 +10279,7 @@ export const zGetSyncTasksResponse = z.array(zSyncTaskResponse);
 
 export const zInitTransferBody2 = zInitTransferBody;
 
-export const zInitTransferPath = z.object({
+export const zInitTransferPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10288,7 +10288,7 @@ export const zInitTransferPath = z.object({
  */
 export const zInitTransferResponse = zTransferSessionResponse;
 
-export const zGetSessionPath = z.object({
+export const zGetSessionPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid()
 });
@@ -10300,7 +10300,7 @@ export const zGetSessionResponse = zTransferSessionResponse;
 
 export const zCompleteChunkBody2 = zCompleteChunkBody;
 
-export const zCompleteChunkPath = z.object({
+export const zCompleteChunkPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid(),
     chunk_index: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
@@ -10308,19 +10308,19 @@ export const zCompleteChunkPath = z.object({
 
 export const zFailChunkBody = zFailBody;
 
-export const zFailChunkPath = z.object({
+export const zFailChunkPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid(),
     chunk_index: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zRetryChunkPath = z.object({
+export const zRetryChunkPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid(),
     chunk_index: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
-export const zGetChunkManifestPath = z.object({
+export const zGetChunkManifestPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid()
 });
@@ -10330,19 +10330,19 @@ export const zGetChunkManifestPath = z.object({
  */
 export const zGetChunkManifestResponse = zChunkManifestResponse;
 
-export const zCompleteSessionPath = z.object({
+export const zCompleteSessionPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid()
 });
 
 export const zFailSessionBody = zFailBody;
 
-export const zFailSessionPath = z.object({
+export const zFailSessionPath = z.strictObject({
     id: z.uuid(),
     session_id: z.uuid()
 });
 
-export const zListPermissionsQuery = z.object({
+export const zListPermissionsQuery = z.strictObject({
     principal_type: z.string().nullish(),
     principal_id: z.uuid().nullish(),
     target_type: z.string().nullish(),
@@ -10363,11 +10363,11 @@ export const zCreatePermissionBody = zCreatePermissionRequest;
  */
 export const zCreatePermissionResponse = zPermissionResponse;
 
-export const zDeletePermissionPath = z.object({
+export const zDeletePermissionPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetPermissionPath = z.object({
+export const zGetPermissionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10378,7 +10378,7 @@ export const zGetPermissionResponse = zPermissionResponse;
 
 export const zUpdatePermissionBody = zCreatePermissionRequest;
 
-export const zUpdatePermissionPath = z.object({
+export const zUpdatePermissionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10387,7 +10387,7 @@ export const zUpdatePermissionPath = z.object({
  */
 export const zUpdatePermissionResponse = zPermissionResponse;
 
-export const zListPluginsQuery2 = z.object({
+export const zListPluginsQuery2 = z.strictObject({
     status: z.string().nullish(),
     type: z.string().nullish()
 });
@@ -10426,15 +10426,15 @@ export const zInstallFromZipBody = z.unknown();
  */
 export const zInstallFromZipResponse = zPluginInstallResponse;
 
-export const zUninstallPluginPath = z.object({
+export const zUninstallPluginPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zUninstallPluginQuery = z.object({
+export const zUninstallPluginQuery = z.strictObject({
     force: z.boolean().nullish()
 });
 
-export const zGetPluginPath = z.object({
+export const zGetPluginPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10443,7 +10443,7 @@ export const zGetPluginPath = z.object({
  */
 export const zGetPluginResponse = zPluginResponse;
 
-export const zGetPluginConfigPath = z.object({
+export const zGetPluginConfigPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10454,7 +10454,7 @@ export const zGetPluginConfigResponse = zPluginConfigResponse;
 
 export const zUpdatePluginConfigBody = zUpdatePluginConfigRequest;
 
-export const zUpdatePluginConfigPath = z.object({
+export const zUpdatePluginConfigPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10463,19 +10463,19 @@ export const zUpdatePluginConfigPath = z.object({
  */
 export const zUpdatePluginConfigResponse = zPluginConfigResponse;
 
-export const zDisablePluginPath = z.object({
+export const zDisablePluginPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zEnablePluginPath = z.object({
+export const zEnablePluginPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetPluginEventsPath = z.object({
+export const zGetPluginEventsPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetPluginEventsQuery = z.object({
+export const zGetPluginEventsQuery = z.strictObject({
     limit: z.int().nullish()
 });
 
@@ -10484,11 +10484,11 @@ export const zGetPluginEventsQuery = z.object({
  */
 export const zGetPluginEventsResponse = z.array(z.unknown());
 
-export const zReloadPluginPath = z.object({
+export const zReloadPluginPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zReloadPluginQuery = z.object({
+export const zReloadPluginQuery = z.strictObject({
     allow_downgrade: z.boolean().nullish()
 });
 
@@ -10509,11 +10509,11 @@ export const zProjectsCreateBody = zCreateProjectRequest;
  */
 export const zProjectsCreateResponse = zProject;
 
-export const zProjectsDeletePath = z.object({
+export const zProjectsDeletePath = z.strictObject({
     id: z.uuid()
 });
 
-export const zProjectsGetPath = z.object({
+export const zProjectsGetPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10524,7 +10524,7 @@ export const zProjectsGetResponse = zProject;
 
 export const zProjectsUpdateBody = zUpdateProjectRequest;
 
-export const zProjectsUpdatePath = z.object({
+export const zProjectsUpdatePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10535,11 +10535,11 @@ export const zProjectsUpdateResponse = zProject;
 
 export const zProjectsRemoveMemberBody = zRemoveProjectMemberRequest;
 
-export const zProjectsRemoveMemberPath = z.object({
+export const zProjectsRemoveMemberPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zProjectsListMembersPath = z.object({
+export const zProjectsListMembersPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10550,7 +10550,7 @@ export const zProjectsListMembersResponse = zProjectMemberListResponse;
 
 export const zProjectsAddMemberBody = zAddProjectMemberRequest;
 
-export const zProjectsAddMemberPath = z.object({
+export const zProjectsAddMemberPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10559,7 +10559,7 @@ export const zProjectsAddMemberPath = z.object({
  */
 export const zProjectsAddMemberResponse = zProjectMemberRow;
 
-export const zListRulesQuery = z.object({
+export const zListRulesQuery = z.strictObject({
     source_repo_id: z.uuid().nullish()
 });
 
@@ -10575,11 +10575,11 @@ export const zCreateRuleBody = zCreateRuleRequest;
  */
 export const zCreateRuleResponse = zPromotionRuleResponse;
 
-export const zDeleteRulePath = z.object({
+export const zDeleteRulePath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetRulePath = z.object({
+export const zGetRulePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10590,7 +10590,7 @@ export const zGetRuleResponse = zPromotionRuleResponse;
 
 export const zUpdateRuleBody = zUpdateRuleRequest;
 
-export const zUpdateRulePath = z.object({
+export const zUpdateRulePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10599,7 +10599,7 @@ export const zUpdateRulePath = z.object({
  */
 export const zUpdateRuleResponse = zPromotionRuleResponse;
 
-export const zEvaluateRulePath = z.object({
+export const zEvaluateRulePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10610,7 +10610,7 @@ export const zEvaluateRuleResponse = zBulkEvaluationResponse;
 
 export const zPromoteArtifactBody = zPromoteArtifactRequest;
 
-export const zPromoteArtifactPath = z.object({
+export const zPromoteArtifactPath = z.strictObject({
     key: z.string(),
     artifact_id: z.uuid()
 });
@@ -10622,7 +10622,7 @@ export const zPromoteArtifactResponse = zPromotionResponse;
 
 export const zRejectArtifactBody = zRejectArtifactRequest;
 
-export const zRejectArtifactPath = z.object({
+export const zRejectArtifactPath = z.strictObject({
     key: z.string(),
     artifact_id: z.uuid()
 });
@@ -10634,7 +10634,7 @@ export const zRejectArtifactResponse = zRejectionResponse;
 
 export const zPromoteArtifactsBulkBody = zBulkPromoteRequest;
 
-export const zPromoteArtifactsBulkPath = z.object({
+export const zPromoteArtifactsBulkPath = z.strictObject({
     key: z.string()
 });
 
@@ -10643,11 +10643,11 @@ export const zPromoteArtifactsBulkPath = z.object({
  */
 export const zPromoteArtifactsBulkResponse = zBulkPromotionResponse;
 
-export const zPromotionHistoryPath = z.object({
+export const zPromotionHistoryPath = z.strictObject({
     key: z.string()
 });
 
-export const zPromotionHistoryQuery2 = z.object({
+export const zPromotionHistoryQuery2 = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     artifact_id: z.uuid().optional(),
@@ -10659,7 +10659,7 @@ export const zPromotionHistoryQuery2 = z.object({
  */
 export const zPromotionHistoryResponse2 = zPromotionHistoryResponse;
 
-export const zGetReleaseTargetPath = z.object({
+export const zGetReleaseTargetPath = z.strictObject({
     key: z.string()
 });
 
@@ -10670,7 +10670,7 @@ export const zGetReleaseTargetResponse = zReleaseTargetResponse;
 
 export const zSetReleaseTargetBody = zSetReleaseTargetRequest;
 
-export const zSetReleaseTargetPath = z.object({
+export const zSetReleaseTargetPath = z.strictObject({
     key: z.string()
 });
 
@@ -10679,7 +10679,7 @@ export const zSetReleaseTargetPath = z.object({
  */
 export const zSetReleaseTargetResponse = zReleaseTargetResponse;
 
-export const zListChecksQuery = z.object({
+export const zListChecksQuery = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -10695,7 +10695,7 @@ export const zTriggerChecksBody = zTriggerChecksRequest;
  */
 export const zTriggerChecksResponse2 = zTriggerChecksResponse;
 
-export const zGetCheckPath = z.object({
+export const zGetCheckPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10704,7 +10704,7 @@ export const zGetCheckPath = z.object({
  */
 export const zGetCheckResponse = zCheckResponse;
 
-export const zListCheckIssuesPath = z.object({
+export const zListCheckIssuesPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10725,11 +10725,11 @@ export const zCreateGateBody = zCreateGateRequest;
  */
 export const zCreateGateResponse = zGateResponse;
 
-export const zEvaluateGatePath = z.object({
+export const zEvaluateGatePath = z.strictObject({
     artifact_id: z.uuid()
 });
 
-export const zEvaluateGateQuery = z.object({
+export const zEvaluateGateQuery = z.strictObject({
     repository_id: z.uuid().nullish()
 });
 
@@ -10738,7 +10738,7 @@ export const zEvaluateGateQuery = z.object({
  */
 export const zEvaluateGateResponse = zGateEvaluationResponse;
 
-export const zDeleteGatePath = z.object({
+export const zDeleteGatePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10747,7 +10747,7 @@ export const zDeleteGatePath = z.object({
  */
 export const zDeleteGateResponse = z.record(z.string(), z.unknown());
 
-export const zGetGatePath = z.object({
+export const zGetGatePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10758,7 +10758,7 @@ export const zGetGateResponse = zGateResponse;
 
 export const zUpdateGateBody = zUpdateGateRequest;
 
-export const zUpdateGatePath = z.object({
+export const zUpdateGatePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10767,7 +10767,7 @@ export const zUpdateGatePath = z.object({
  */
 export const zUpdateGateResponse = zGateResponse;
 
-export const zGetArtifactHealthPath = z.object({
+export const zGetArtifactHealthPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -10781,7 +10781,7 @@ export const zGetArtifactHealthResponse = zArtifactHealthResponse;
  */
 export const zGetHealthDashboardResponse = zHealthDashboardResponse;
 
-export const zGetRepoHealthPath = z.object({
+export const zGetRepoHealthPath = z.strictObject({
     key: z.string()
 });
 
@@ -10790,7 +10790,7 @@ export const zGetRepoHealthPath = z.object({
  */
 export const zGetRepoHealthResponse = zRepoHealthResponse;
 
-export const zUnsuppressIssuePath = z.object({
+export const zUnsuppressIssuePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10801,7 +10801,7 @@ export const zUnsuppressIssueResponse = zIssueResponse;
 
 export const zSuppressIssueBody = zSuppressIssueRequest;
 
-export const zSuppressIssuePath = z.object({
+export const zSuppressIssuePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -10812,7 +10812,7 @@ export const zSuppressIssueResponse = zIssueResponse;
 
 export const zReleaseProxyCacheEntryBody = zReleaseProxyCacheRequest;
 
-export const zReleaseProxyCacheEntryPath = z.object({
+export const zReleaseProxyCacheEntryPath = z.strictObject({
     repo_key: z.string()
 });
 
@@ -10821,7 +10821,7 @@ export const zReleaseProxyCacheEntryPath = z.object({
  */
 export const zReleaseProxyCacheEntryResponse = zProxyCacheReleaseResponse;
 
-export const zGetQuarantineStatusPath = z.object({
+export const zGetQuarantineStatusPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -10835,7 +10835,7 @@ export const zGetQuarantineStatusResponse = zQuarantineStatusResponse;
  */
 export const zQuarantineArtifactNowBody = zQuarantineNowRequest;
 
-export const zQuarantineArtifactNowPath = z.object({
+export const zQuarantineArtifactNowPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -10846,7 +10846,7 @@ export const zQuarantineArtifactNowResponse = zQuarantineActionResponse;
 
 export const zRejectQuarantinedArtifactBody = zRejectRequest;
 
-export const zRejectQuarantinedArtifactPath = z.object({
+export const zRejectQuarantinedArtifactPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -10860,7 +10860,7 @@ export const zRejectQuarantinedArtifactResponse = zQuarantineActionResponse;
  */
 export const zReleaseArtifactBody = zReleaseRequest.nullable();
 
-export const zReleaseArtifactPath = z.object({
+export const zReleaseArtifactPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -10869,7 +10869,7 @@ export const zReleaseArtifactPath = z.object({
  */
 export const zReleaseArtifactResponse = zQuarantineActionResponse;
 
-export const zListRepositoriesQuery2 = z.object({
+export const zListRepositoriesQuery2 = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     format: z.string().nullish(),
@@ -10895,7 +10895,7 @@ export const zCreateRepositoryResponse = zRepositoryResponse;
  */
 export const zRepositoryCapabilitiesResponse = zRepositoryCapabilities;
 
-export const zDeleteRepositoryPath = z.object({
+export const zDeleteRepositoryPath = z.strictObject({
     key: z.string()
 });
 
@@ -10904,7 +10904,7 @@ export const zDeleteRepositoryPath = z.object({
  */
 export const zDeleteRepositoryResponse = zRepositoryDeleteJobResponse;
 
-export const zGetRepositoryPath = z.object({
+export const zGetRepositoryPath = z.strictObject({
     key: z.string()
 });
 
@@ -10915,7 +10915,7 @@ export const zGetRepositoryResponse = zRepositoryResponse;
 
 export const zUpdateRepositoryBody = zUpdateRepositoryRequest;
 
-export const zUpdateRepositoryPath = z.object({
+export const zUpdateRepositoryPath = z.strictObject({
     key: z.string()
 });
 
@@ -10924,7 +10924,7 @@ export const zUpdateRepositoryPath = z.object({
  */
 export const zUpdateRepositoryResponse = zRepositoryResponse;
 
-export const zGetRepoAgeGatePath = z.object({
+export const zGetRepoAgeGatePath = z.strictObject({
     key: z.string()
 });
 
@@ -10932,17 +10932,17 @@ export const zGetRepoAgeGateResponse = zAgeGateConfigResponse;
 
 export const zUpdateRepoAgeGateBody = zUpdateAgeGateConfigRequest;
 
-export const zUpdateRepoAgeGatePath = z.object({
+export const zUpdateRepoAgeGatePath = z.strictObject({
     key: z.string()
 });
 
 export const zUpdateRepoAgeGateResponse = zAgeGateConfigResponse;
 
-export const zListRepoReviewsPath = z.object({
+export const zListRepoReviewsPath = z.strictObject({
     key: z.string()
 });
 
-export const zListRepoReviewsQuery = z.object({
+export const zListRepoReviewsQuery = z.strictObject({
     status: z.string().optional(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional()
@@ -10950,7 +10950,7 @@ export const zListRepoReviewsQuery = z.object({
 
 export const zListRepoReviewsResponse = zAgeGateReviewListResponse;
 
-export const zGetRepoReviewPath = z.object({
+export const zGetRepoReviewPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -10959,7 +10959,7 @@ export const zGetRepoReviewResponse = zAgeGateReviewResponse;
 
 export const zDecideRepoReviewBody = zReviewActionRequest;
 
-export const zDecideRepoReviewPath = z.object({
+export const zDecideRepoReviewPath = z.strictObject({
     key: z.string(),
     id: z.uuid(),
     decision: zReviewDecision
@@ -10967,7 +10967,7 @@ export const zDecideRepoReviewPath = z.object({
 
 export const zDecideRepoReviewResponse = zAgeGateReviewResponse;
 
-export const zDeleteCondaAllowlistPath = z.object({
+export const zDeleteCondaAllowlistPath = z.strictObject({
     key: z.string()
 });
 
@@ -10976,7 +10976,7 @@ export const zDeleteCondaAllowlistPath = z.object({
  */
 export const zDeleteCondaAllowlistResponse = zCondaAllowlistResponse;
 
-export const zGetCondaAllowlistPath = z.object({
+export const zGetCondaAllowlistPath = z.strictObject({
     key: z.string()
 });
 
@@ -10987,7 +10987,7 @@ export const zGetCondaAllowlistResponse = zCondaAllowlistResponse;
 
 export const zSetCondaAllowlistBody = zCondaAllowlist;
 
-export const zSetCondaAllowlistPath = z.object({
+export const zSetCondaAllowlistPath = z.strictObject({
     key: z.string()
 });
 
@@ -10996,11 +10996,11 @@ export const zSetCondaAllowlistPath = z.object({
  */
 export const zSetCondaAllowlistResponse = zCondaAllowlistResponse;
 
-export const zListArtifactsPath = z.object({
+export const zListArtifactsPath = z.strictObject({
     key: z.string()
 });
 
-export const zListArtifactsQuery2 = z.object({
+export const zListArtifactsQuery2 = z.strictObject({
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     q: z.string().nullish(),
@@ -11015,7 +11015,7 @@ export const zListArtifactsQuery2 = z.object({
  */
 export const zListArtifactsResponse = zArtifactListResponse;
 
-export const zDeleteArtifactByChecksumPath = z.object({
+export const zDeleteArtifactByChecksumPath = z.strictObject({
     key: z.string(),
     sha256: z.string(),
     path: z.string()
@@ -11028,7 +11028,7 @@ export const zDeleteArtifactByChecksumResponse = zChecksumDeleteResponse;
 
 export const zMissingArtifactsBody = zMissingArtifactsRequest;
 
-export const zMissingArtifactsPath = z.object({
+export const zMissingArtifactsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11037,21 +11037,21 @@ export const zMissingArtifactsPath = z.object({
  */
 export const zMissingArtifactsResponse2 = zMissingArtifactsResponse;
 
-export const zDeleteArtifactPath = z.object({
+export const zDeleteArtifactPath = z.strictObject({
     key: z.string(),
     path: z.string()
 });
 
-export const zDeleteArtifactQuery = z.object({
+export const zDeleteArtifactQuery = z.strictObject({
     permanent: z.boolean().optional()
 });
 
-export const zGetRepositoryArtifactMetadataPath = z.object({
+export const zGetRepositoryArtifactMetadataPath = z.strictObject({
     key: z.string(),
     path: z.string()
 });
 
-export const zGetRepositoryArtifactMetadataQuery = z.object({
+export const zGetRepositoryArtifactMetadataQuery = z.strictObject({
     version: z.string().nullish()
 });
 
@@ -11062,12 +11062,12 @@ export const zGetRepositoryArtifactMetadataResponse = zArtifactResponse;
 
 export const zUploadArtifactBody = z.array(z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }));
 
-export const zUploadArtifactHeaders = z.object({
+export const zUploadArtifactHeaders = z.strictObject({
     'If-Match': z.string().nullish(),
     'If-None-Match': z.string().nullish()
 });
 
-export const zUploadArtifactPath = z.object({
+export const zUploadArtifactPath = z.strictObject({
     key: z.string(),
     path: z.string()
 });
@@ -11077,7 +11077,7 @@ export const zUploadArtifactPath = z.object({
  */
 export const zUploadArtifactResponse = zArtifactResponse;
 
-export const zGetCacheTtlPath = z.object({
+export const zGetCacheTtlPath = z.strictObject({
     key: z.string()
 });
 
@@ -11088,7 +11088,7 @@ export const zGetCacheTtlResponse = zCacheTtlResponse;
 
 export const zSetCacheTtlBody = zSetCacheTtlRequest;
 
-export const zSetCacheTtlPath = z.object({
+export const zSetCacheTtlPath = z.strictObject({
     key: z.string()
 });
 
@@ -11097,11 +11097,11 @@ export const zSetCacheTtlPath = z.object({
  */
 export const zSetCacheTtlResponse = zCacheTtlResponse;
 
-export const zInvalidateCachePath = z.object({
+export const zInvalidateCachePath = z.strictObject({
     key: z.string()
 });
 
-export const zInvalidateCacheQuery2 = z.object({
+export const zInvalidateCacheQuery2 = z.strictObject({
     path: z.string()
 });
 
@@ -11112,7 +11112,7 @@ export const zInvalidateCacheResponse2 = zInvalidateCacheResponse;
 
 export const zStartCacheSeedBody = zCacheSeedRequest;
 
-export const zStartCacheSeedPath = z.object({
+export const zStartCacheSeedPath = z.strictObject({
     key: z.string()
 });
 
@@ -11121,7 +11121,7 @@ export const zStartCacheSeedPath = z.object({
  */
 export const zStartCacheSeedResponse = zCacheSeedAcceptedResponse;
 
-export const zGetCacheSeedPath = z.object({
+export const zGetCacheSeedPath = z.strictObject({
     key: z.string(),
     job_id: z.uuid()
 });
@@ -11131,12 +11131,12 @@ export const zGetCacheSeedPath = z.object({
  */
 export const zGetCacheSeedResponse = zCacheSeedJobResponse;
 
-export const zDownloadArtifactPath = z.object({
+export const zDownloadArtifactPath = z.strictObject({
     key: z.string(),
     path: z.string()
 });
 
-export const zDownloadArtifactQuery = z.object({
+export const zDownloadArtifactQuery = z.strictObject({
     version: z.string().nullish()
 });
 
@@ -11145,7 +11145,7 @@ export const zDownloadArtifactQuery = z.object({
  */
 export const zDownloadArtifactResponse = z.string();
 
-export const zGetEgressProxyPath = z.object({
+export const zGetEgressProxyPath = z.strictObject({
     key: z.string()
 });
 
@@ -11156,7 +11156,7 @@ export const zGetEgressProxyResponse = zEgressProxyResponse;
 
 export const zSetEgressProxyBody = zEgressProxyRequest;
 
-export const zSetEgressProxyPath = z.object({
+export const zSetEgressProxyPath = z.strictObject({
     key: z.string()
 });
 
@@ -11165,7 +11165,7 @@ export const zSetEgressProxyPath = z.object({
  */
 export const zSetEgressProxyResponse = zEgressProxyResponse;
 
-export const zListSubscriptionsPath = z.object({
+export const zListSubscriptionsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11176,7 +11176,7 @@ export const zListSubscriptionsResponse = zEmailSubscriptionListResponse;
 
 export const zCreateSubscriptionBody = zCreateEmailSubscriptionRequest;
 
-export const zCreateSubscriptionPath = z.object({
+export const zCreateSubscriptionPath = z.strictObject({
     key: z.string()
 });
 
@@ -11185,7 +11185,7 @@ export const zCreateSubscriptionPath = z.object({
  */
 export const zCreateSubscriptionResponse = zEmailSubscriptionResponse;
 
-export const zDeleteSubscriptionPath = z.object({
+export const zDeleteSubscriptionPath = z.strictObject({
     key: z.string(),
     subscription_id: z.uuid()
 });
@@ -11195,7 +11195,7 @@ export const zDeleteSubscriptionPath = z.object({
  */
 export const zDeleteSubscriptionResponse = z.void();
 
-export const zListEnvironmentsPath = z.object({
+export const zListEnvironmentsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11209,11 +11209,11 @@ export const zListEnvironmentsResponse = z.record(z.string(), z.unknown());
  */
 export const zIngestEnvironmentBody = z.string();
 
-export const zIngestEnvironmentPath = z.object({
+export const zIngestEnvironmentPath = z.strictObject({
     key: z.string()
 });
 
-export const zIngestEnvironmentQuery = z.object({
+export const zIngestEnvironmentQuery = z.strictObject({
     filename: z.string(),
     name: z.string().nullish()
 });
@@ -11223,7 +11223,7 @@ export const zIngestEnvironmentResponse = z.union([
     z.record(z.string(), z.unknown())
 ]);
 
-export const zDeleteEnvironmentPath = z.object({
+export const zDeleteEnvironmentPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -11233,7 +11233,7 @@ export const zDeleteEnvironmentPath = z.object({
  */
 export const zDeleteEnvironmentResponse = z.void();
 
-export const zGetEnvironmentPath = z.object({
+export const zGetEnvironmentPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -11243,7 +11243,7 @@ export const zGetEnvironmentPath = z.object({
  */
 export const zGetEnvironmentResponse = z.record(z.string(), z.unknown());
 
-export const zGetEnvironmentAdvisoriesPath = z.object({
+export const zGetEnvironmentAdvisoriesPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -11253,7 +11253,7 @@ export const zGetEnvironmentAdvisoriesPath = z.object({
  */
 export const zGetEnvironmentAdvisoriesResponse = z.record(z.string(), z.unknown());
 
-export const zListImageBuildsPath = z.object({
+export const zListImageBuildsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11264,7 +11264,7 @@ export const zListImageBuildsResponse = zImageBuildListResponse;
 
 export const zCreateImageBuildBody = zCreateImageBuildRequest;
 
-export const zCreateImageBuildPath = z.object({
+export const zCreateImageBuildPath = z.strictObject({
     key: z.string()
 });
 
@@ -11273,11 +11273,11 @@ export const zCreateImageBuildPath = z.object({
  */
 export const zCreateImageBuildResponse = zImageBuildResponse;
 
-export const zImageBuildBaseInfoPath = z.object({
+export const zImageBuildBaseInfoPath = z.strictObject({
     key: z.string()
 });
 
-export const zImageBuildBaseInfoQuery = z.object({
+export const zImageBuildBaseInfoQuery = z.strictObject({
     image: z.string()
 });
 
@@ -11285,7 +11285,7 @@ export const zImageBuildBaseInfoResponse = zBaseImageInfo;
 
 export const zRenderImageBuildBody = zRenderImageBuildRequest;
 
-export const zRenderImageBuildPath = z.object({
+export const zRenderImageBuildPath = z.strictObject({
     key: z.string()
 });
 
@@ -11294,7 +11294,7 @@ export const zRenderImageBuildPath = z.object({
  */
 export const zRenderImageBuildResponse2 = zRenderImageBuildResponse;
 
-export const zImageBuildSettingsPath = z.object({
+export const zImageBuildSettingsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11303,7 +11303,7 @@ export const zImageBuildSettingsPath = z.object({
  */
 export const zImageBuildSettingsResponse2 = zImageBuildSettingsResponse;
 
-export const zGetImageBuildPath = z.object({
+export const zGetImageBuildPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -11313,16 +11313,16 @@ export const zGetImageBuildPath = z.object({
  */
 export const zGetImageBuildResponse = zImageBuildResponse;
 
-export const zGetImageBuildLogPath = z.object({
+export const zGetImageBuildLogPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
 
-export const zInspectImagePath = z.object({
+export const zInspectImagePath = z.strictObject({
     key: z.string()
 });
 
-export const zInspectImageQuery = z.object({
+export const zInspectImageQuery = z.strictObject({
     image: z.string(),
     reference: z.string()
 });
@@ -11332,7 +11332,7 @@ export const zInspectImageQuery = z.object({
  */
 export const zInspectImageResponse = zImageInspect;
 
-export const zListRepoLabelsPath = z.object({
+export const zListRepoLabelsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11343,7 +11343,7 @@ export const zListRepoLabelsResponse = zLabelsListResponse;
 
 export const zSetRepoLabelsBody = zSetLabelsRequest;
 
-export const zSetRepoLabelsPath = z.object({
+export const zSetRepoLabelsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11352,7 +11352,7 @@ export const zSetRepoLabelsPath = z.object({
  */
 export const zSetRepoLabelsResponse = zLabelsListResponse;
 
-export const zDeleteRepoLabelPath = z.object({
+export const zDeleteRepoLabelPath = z.strictObject({
     key: z.string(),
     label_key: z.string()
 });
@@ -11364,7 +11364,7 @@ export const zDeleteRepoLabelResponse = z.void();
 
 export const zAddRepoLabelBody = zAddLabelRequest;
 
-export const zAddRepoLabelPath = z.object({
+export const zAddRepoLabelPath = z.strictObject({
     key: z.string(),
     label_key: z.string()
 });
@@ -11374,11 +11374,11 @@ export const zAddRepoLabelPath = z.object({
  */
 export const zAddRepoLabelResponse = zLabelResponse;
 
-export const zMcpRemoteListCatalogPath = z.object({
+export const zMcpRemoteListCatalogPath = z.strictObject({
     key: z.string()
 });
 
-export const zMcpRemoteListCatalogQuery = z.object({
+export const zMcpRemoteListCatalogQuery = z.strictObject({
     search: z.string().nullish(),
     status: z.string().nullish(),
     namespace: z.string().nullish(),
@@ -11392,7 +11392,7 @@ export const zMcpRemoteListCatalogResponse = zCatalogPage;
 
 export const zMcpRemoteBulkApproveBody = zBulkApproveRequest;
 
-export const zMcpRemoteBulkApprovePath = z.object({
+export const zMcpRemoteBulkApprovePath = z.strictObject({
     key: z.string()
 });
 
@@ -11400,7 +11400,7 @@ export const zMcpRemoteBulkApproveResponse = zBulkResult;
 
 export const zMcpRemoteBulkBlockBody = zBulkBlockRequest;
 
-export const zMcpRemoteBulkBlockPath = z.object({
+export const zMcpRemoteBulkBlockPath = z.strictObject({
     key: z.string()
 });
 
@@ -11408,7 +11408,7 @@ export const zMcpRemoteBulkBlockResponse = zBulkResult;
 
 export const zMcpRemoteBulkDecideBody = zBulkDecideRequest;
 
-export const zMcpRemoteBulkDecidePath = z.object({
+export const zMcpRemoteBulkDecidePath = z.strictObject({
     key: z.string()
 });
 
@@ -11416,13 +11416,13 @@ export const zMcpRemoteBulkDecideResponse = zBulkDecideResult;
 
 export const zMcpRemoteCreatePinBody = zPinRequest;
 
-export const zMcpRemoteCreatePinPath = z.object({
+export const zMcpRemoteCreatePinPath = z.strictObject({
     key: z.string()
 });
 
 export const zMcpRemoteCreatePinResponse = zDecisionResult;
 
-export const zMcpRemoteGetServerEncodedPath = z.object({
+export const zMcpRemoteGetServerEncodedPath = z.strictObject({
     key: z.string(),
     serverName: z.string()
 });
@@ -11431,7 +11431,7 @@ export const zMcpRemoteGetServerEncodedResponse = zCatalogItem;
 
 export const zMcpRemoteRequestApprovalBody = zApprovalRequestBody;
 
-export const zMcpRemoteRequestApprovalPath = z.object({
+export const zMcpRemoteRequestApprovalPath = z.strictObject({
     key: z.string(),
     id: z.uuid()
 });
@@ -11440,7 +11440,7 @@ export const zMcpRemoteRequestApprovalResponse = zCatalogItem;
 
 export const zMcpRemoteDecideBody = zDecisionRequest;
 
-export const zMcpRemoteDecidePath = z.object({
+export const zMcpRemoteDecidePath = z.strictObject({
     key: z.string(),
     id: z.uuid(),
     decision: zDecision
@@ -11450,7 +11450,7 @@ export const zMcpRemoteDecideResponse = zDecisionResult;
 
 export const zMcpRemoteStartSeedBody = zSeedRequest;
 
-export const zMcpRemoteStartSeedPath = z.object({
+export const zMcpRemoteStartSeedPath = z.strictObject({
     key: z.string()
 });
 
@@ -11459,20 +11459,20 @@ export const zMcpRemoteStartSeedPath = z.object({
  */
 export const zMcpRemoteStartSeedResponse = zSeedAccepted;
 
-export const zMcpRemoteGetSeedPath = z.object({
+export const zMcpRemoteGetSeedPath = z.strictObject({
     key: z.string(),
     job_id: z.uuid()
 });
 
 export const zMcpRemoteGetSeedResponse = zSeedJob;
 
-export const zMcpServerHealthPath = z.object({
+export const zMcpServerHealthPath = z.strictObject({
     key: z.string(),
     name: z.string(),
     version: z.string()
 });
 
-export const zMcpServerHealthQuery = z.object({
+export const zMcpServerHealthQuery = z.strictObject({
     include_deleted: z.boolean().optional()
 });
 
@@ -11481,14 +11481,14 @@ export const zMcpServerHealthQuery = z.object({
  */
 export const zMcpServerHealthResponse = z.record(z.string(), z.unknown());
 
-export const zMcpServerHealthSplitPath = z.object({
+export const zMcpServerHealthSplitPath = z.strictObject({
     key: z.string(),
     ns: z.string(),
     name: z.string(),
     version: z.string()
 });
 
-export const zMcpServerHealthSplitQuery = z.object({
+export const zMcpServerHealthSplitQuery = z.strictObject({
     include_deleted: z.boolean().optional()
 });
 
@@ -11497,7 +11497,7 @@ export const zMcpServerHealthSplitQuery = z.object({
  */
 export const zMcpServerHealthSplitResponse = z.record(z.string(), z.unknown());
 
-export const zMcpRemoteSyncStatusPath = z.object({
+export const zMcpRemoteSyncStatusPath = z.strictObject({
     key: z.string()
 });
 
@@ -11506,7 +11506,7 @@ export const zMcpRemoteSyncStatusPath = z.object({
  */
 export const zMcpRemoteSyncStatusResponse = z.record(z.string(), z.unknown());
 
-export const zMcpRemoteTriggerSyncPath = z.object({
+export const zMcpRemoteTriggerSyncPath = z.strictObject({
     key: z.string()
 });
 
@@ -11515,7 +11515,7 @@ export const zMcpRemoteTriggerSyncPath = z.object({
  */
 export const zMcpRemoteTriggerSyncResponse = zSyncAcceptedResponse;
 
-export const zListVirtualMembersPath = z.object({
+export const zListVirtualMembersPath = z.strictObject({
     key: z.string()
 });
 
@@ -11526,7 +11526,7 @@ export const zListVirtualMembersResponse = zVirtualMembersListResponse;
 
 export const zAddVirtualMemberBody = zAddVirtualMemberRequest;
 
-export const zAddVirtualMemberPath = z.object({
+export const zAddVirtualMemberPath = z.strictObject({
     key: z.string()
 });
 
@@ -11537,7 +11537,7 @@ export const zAddVirtualMemberResponse = zVirtualMemberResponse;
 
 export const zUpdateVirtualMembersBody = zUpdateVirtualMembersRequest;
 
-export const zUpdateVirtualMembersPath = z.object({
+export const zUpdateVirtualMembersPath = z.strictObject({
     key: z.string()
 });
 
@@ -11546,12 +11546,12 @@ export const zUpdateVirtualMembersPath = z.object({
  */
 export const zUpdateVirtualMembersResponse = zVirtualMembersListResponse;
 
-export const zRemoveVirtualMemberPath = z.object({
+export const zRemoveVirtualMemberPath = z.strictObject({
     key: z.string(),
     member_key: z.string()
 });
 
-export const zGetNpmScopePolicyPath = z.object({
+export const zGetNpmScopePolicyPath = z.strictObject({
     key: z.string()
 });
 
@@ -11562,7 +11562,7 @@ export const zGetNpmScopePolicyResponse = zNpmScopePolicyResponse;
 
 export const zSetNpmScopePolicyBody = zSetNpmScopePolicyRequest;
 
-export const zSetNpmScopePolicyPath = z.object({
+export const zSetNpmScopePolicyPath = z.strictObject({
     key: z.string()
 });
 
@@ -11571,7 +11571,7 @@ export const zSetNpmScopePolicyPath = z.object({
  */
 export const zSetNpmScopePolicyResponse = zNpmScopePolicyResponse;
 
-export const zGetOnUpstreamNotFoundPath = z.object({
+export const zGetOnUpstreamNotFoundPath = z.strictObject({
     key: z.string()
 });
 
@@ -11582,7 +11582,7 @@ export const zGetOnUpstreamNotFoundResponse = zOnUpstreamNotFoundResponse;
 
 export const zSetOnUpstreamNotFoundBody = zSetOnUpstreamNotFoundRequest;
 
-export const zSetOnUpstreamNotFoundPath = z.object({
+export const zSetOnUpstreamNotFoundPath = z.strictObject({
     key: z.string()
 });
 
@@ -11591,7 +11591,7 @@ export const zSetOnUpstreamNotFoundPath = z.object({
  */
 export const zSetOnUpstreamNotFoundResponse = zOnUpstreamNotFoundResponse;
 
-export const zDeleteProxyCacheCapPath = z.object({
+export const zDeleteProxyCacheCapPath = z.strictObject({
     key: z.string()
 });
 
@@ -11600,7 +11600,7 @@ export const zDeleteProxyCacheCapPath = z.object({
  */
 export const zDeleteProxyCacheCapResponse = zProxyCacheCapResponse;
 
-export const zGetProxyCacheCapPath = z.object({
+export const zGetProxyCacheCapPath = z.strictObject({
     key: z.string()
 });
 
@@ -11611,7 +11611,7 @@ export const zGetProxyCacheCapResponse = zProxyCacheCapResponse;
 
 export const zSetProxyCacheCapBody = zSetProxyCacheCapRequest;
 
-export const zSetProxyCacheCapPath = z.object({
+export const zSetProxyCacheCapPath = z.strictObject({
     key: z.string()
 });
 
@@ -11620,7 +11620,7 @@ export const zSetProxyCacheCapPath = z.object({
  */
 export const zSetProxyCacheCapResponse = zProxyCacheCapResponse;
 
-export const zListPypiTracksPath = z.object({
+export const zListPypiTracksPath = z.strictObject({
     key: z.string()
 });
 
@@ -11629,7 +11629,7 @@ export const zListPypiTracksPath = z.object({
  */
 export const zListPypiTracksResponse = zPypiTracksListResponse;
 
-export const zDeletePypiTrackPath = z.object({
+export const zDeletePypiTrackPath = z.strictObject({
     key: z.string(),
     project: z.string()
 });
@@ -11641,7 +11641,7 @@ export const zDeletePypiTrackResponse = z.void();
 
 export const zPutPypiTrackBody = zPypiTrackRequest;
 
-export const zPutPypiTrackPath = z.object({
+export const zPutPypiTrackPath = z.strictObject({
     key: z.string(),
     project: z.string()
 });
@@ -11651,11 +11651,11 @@ export const zPutPypiTrackPath = z.object({
  */
 export const zPutPypiTrackResponse = zPypiTrackResponse;
 
-export const zDeleteRoutingRulesPath = z.object({
+export const zDeleteRoutingRulesPath = z.strictObject({
     key: z.string()
 });
 
-export const zGetRoutingRulesPath = z.object({
+export const zGetRoutingRulesPath = z.strictObject({
     key: z.string()
 });
 
@@ -11666,7 +11666,7 @@ export const zGetRoutingRulesResponse = zRoutingRulesResponse;
 
 export const zSetRoutingRulesBody = zSetRoutingRulesRequest;
 
-export const zSetRoutingRulesPath = z.object({
+export const zSetRoutingRulesPath = z.strictObject({
     key: z.string()
 });
 
@@ -11675,11 +11675,11 @@ export const zSetRoutingRulesPath = z.object({
  */
 export const zSetRoutingRulesResponse = zRoutingRulesResponse;
 
-export const zRebuildRepodataPath = z.object({
+export const zRebuildRepodataPath = z.strictObject({
     key: z.string()
 });
 
-export const zRebuildRepodataQuery = z.object({
+export const zRebuildRepodataQuery = z.strictObject({
     root: z.string().optional(),
     wait: z.boolean().optional()
 });
@@ -11689,7 +11689,7 @@ export const zRebuildRepodataQuery = z.object({
  */
 export const zRebuildRepodataResponse2 = zRebuildRepodataResponse;
 
-export const zGetRepoSecurityPath = z.object({
+export const zGetRepoSecurityPath = z.strictObject({
     key: z.string()
 });
 
@@ -11700,7 +11700,7 @@ export const zGetRepoSecurityResponse = zRepoSecurityResponse;
 
 export const zUpdateRepoSecurityBody = zUpdateRepoSecurityRequest;
 
-export const zUpdateRepoSecurityPath = z.object({
+export const zUpdateRepoSecurityPath = z.strictObject({
     key: z.string()
 });
 
@@ -11709,11 +11709,11 @@ export const zUpdateRepoSecurityPath = z.object({
  */
 export const zUpdateRepoSecurityResponse = zScanConfigResponse;
 
-export const zListRepoCoverageArtifactsPath = z.object({
+export const zListRepoCoverageArtifactsPath = z.strictObject({
     key: z.string()
 });
 
-export const zListRepoCoverageArtifactsQuery = z.object({
+export const zListRepoCoverageArtifactsQuery = z.strictObject({
     status: z.string().optional(),
     limit: z.int().optional(),
     offset: z.int().optional()
@@ -11724,7 +11724,7 @@ export const zListRepoCoverageArtifactsQuery = z.object({
  */
 export const zListRepoCoverageArtifactsResponse = zCoverageArtifactsResponse;
 
-export const zGetRepoOsReleasePath = z.object({
+export const zGetRepoOsReleasePath = z.strictObject({
     key: z.string()
 });
 
@@ -11735,7 +11735,7 @@ export const zGetRepoOsReleaseResponse = zRepoOsReleaseResponse;
 
 export const zUpdateRepoOsReleaseBody = zUpdateRepoOsReleaseRequest;
 
-export const zUpdateRepoOsReleasePath = z.object({
+export const zUpdateRepoOsReleasePath = z.strictObject({
     key: z.string()
 });
 
@@ -11744,20 +11744,20 @@ export const zUpdateRepoOsReleasePath = z.object({
  */
 export const zUpdateRepoOsReleaseResponse = zRepoOsReleaseResponse;
 
-export const zGetProxySbomPath = z.object({
+export const zGetProxySbomPath = z.strictObject({
     key: z.string()
 });
 
-export const zGetProxySbomQuery = z.object({
+export const zGetProxySbomQuery = z.strictObject({
     path: z.string(),
     format: z.string().nullish()
 });
 
-export const zGetRepoProxyScansPath = z.object({
+export const zGetRepoProxyScansPath = z.strictObject({
     key: z.string()
 });
 
-export const zGetRepoProxyScansQuery = z.object({
+export const zGetRepoProxyScansQuery = z.strictObject({
     path: z.string().nullish(),
     page: z.int().nullish(),
     per_page: z.int().nullish()
@@ -11770,7 +11770,7 @@ export const zGetRepoProxyScansResponse = zProxyScansResponse;
 
 export const zRescanProxyCachedPathBody = zProxyRescanRequest;
 
-export const zRescanProxyCachedPathPath = z.object({
+export const zRescanProxyCachedPathPath = z.strictObject({
     key: z.string()
 });
 
@@ -11779,11 +11779,11 @@ export const zRescanProxyCachedPathPath = z.object({
  */
 export const zRescanProxyCachedPathResponse = zProxyRescanResponse;
 
-export const zListRepoScansPath = z.object({
+export const zListRepoScansPath = z.strictObject({
     key: z.string()
 });
 
-export const zListRepoScansQuery = z.object({
+export const zListRepoScansQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     artifact_id: z.uuid().nullish(),
     status: z.string().nullish(),
@@ -11799,7 +11799,7 @@ export const zListRepoScansResponse = zScanListResponse;
 
 export const zSetUncatalogedPolicyBody = zUncatalogedPolicyRequest;
 
-export const zSetUncatalogedPolicyPath = z.object({
+export const zSetUncatalogedPolicyPath = z.strictObject({
     key: z.string()
 });
 
@@ -11808,7 +11808,7 @@ export const zSetUncatalogedPolicyPath = z.object({
  */
 export const zSetUncatalogedPolicyResponse = zUncatalogedPolicyResponse;
 
-export const zGetStaleIfErrorGracePath = z.object({
+export const zGetStaleIfErrorGracePath = z.strictObject({
     key: z.string()
 });
 
@@ -11819,7 +11819,7 @@ export const zGetStaleIfErrorGraceResponse = zStaleIfErrorGraceResponse;
 
 export const zSetStaleIfErrorGraceBody = zSetStaleIfErrorGraceRequest;
 
-export const zSetStaleIfErrorGracePath = z.object({
+export const zSetStaleIfErrorGracePath = z.strictObject({
     key: z.string()
 });
 
@@ -11828,7 +11828,7 @@ export const zSetStaleIfErrorGracePath = z.object({
  */
 export const zSetStaleIfErrorGraceResponse = zStaleIfErrorGraceResponse;
 
-export const zGetRepositoryStoragePath = z.object({
+export const zGetRepositoryStoragePath = z.strictObject({
     key: z.string()
 });
 
@@ -11839,7 +11839,7 @@ export const zGetRepositoryStorageResponse = zRepositoryStorageStatsResponse;
 
 export const zRunRepositoryStorageGcBody = zStorageGcRequest;
 
-export const zRunRepositoryStorageGcPath = z.object({
+export const zRunRepositoryStorageGcPath = z.strictObject({
     key: z.string()
 });
 
@@ -11848,11 +11848,11 @@ export const zRunRepositoryStorageGcPath = z.object({
  */
 export const zRunRepositoryStorageGcResponse = zStorageGcResult;
 
-export const zGetRepositoryStorageTreePath = z.object({
+export const zGetRepositoryStorageTreePath = z.strictObject({
     key: z.string()
 });
 
-export const zGetRepositoryStorageTreeQuery = z.object({
+export const zGetRepositoryStorageTreeQuery = z.strictObject({
     prefix: z.string().nullish(),
     depth: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     limit: z.int().nullish()
@@ -11863,11 +11863,11 @@ export const zGetRepositoryStorageTreeQuery = z.object({
  */
 export const zGetRepositoryStorageTreeResponse = zRepositoryStorageTreeResponse;
 
-export const zTestUpstreamPath = z.object({
+export const zTestUpstreamPath = z.strictObject({
     key: z.string()
 });
 
-export const zListRepoTokensPath = z.object({
+export const zListRepoTokensPath = z.strictObject({
     key: z.string()
 });
 
@@ -11878,7 +11878,7 @@ export const zListRepoTokensResponse = zRepoTokenListResponse;
 
 export const zCreateRepoTokenBody = zCreateRepoTokenRequest;
 
-export const zCreateRepoTokenPath = z.object({
+export const zCreateRepoTokenPath = z.strictObject({
     key: z.string()
 });
 
@@ -11887,7 +11887,7 @@ export const zCreateRepoTokenPath = z.object({
  */
 export const zCreateRepoTokenResponse2 = zCreateRepoTokenResponse;
 
-export const zRevokeRepoTokenPath = z.object({
+export const zRevokeRepoTokenPath = z.strictObject({
     key: z.string(),
     token_id: z.uuid()
 });
@@ -11897,7 +11897,7 @@ export const zRevokeRepoTokenPath = z.object({
  */
 export const zRevokeRepoTokenResponse = z.void();
 
-export const zGetRepoTokenPath = z.object({
+export const zGetRepoTokenPath = z.strictObject({
     key: z.string(),
     token_id: z.uuid()
 });
@@ -11909,11 +11909,11 @@ export const zGetRepoTokenResponse = zRepoTokenResponse;
 
 export const zSetUpstreamAuthBody = zUpstreamAuthRequest;
 
-export const zSetUpstreamAuthPath = z.object({
+export const zSetUpstreamAuthPath = z.strictObject({
     key: z.string()
 });
 
-export const zDeleteUpstreamFilterPath = z.object({
+export const zDeleteUpstreamFilterPath = z.strictObject({
     key: z.string()
 });
 
@@ -11922,7 +11922,7 @@ export const zDeleteUpstreamFilterPath = z.object({
  */
 export const zDeleteUpstreamFilterResponse = zUpstreamFilterResponse;
 
-export const zGetUpstreamFilterPath = z.object({
+export const zGetUpstreamFilterPath = z.strictObject({
     key: z.string()
 });
 
@@ -11933,7 +11933,7 @@ export const zGetUpstreamFilterResponse = zUpstreamFilterResponse;
 
 export const zSetUpstreamFilterBody = zUpstreamFilter;
 
-export const zSetUpstreamFilterPath = z.object({
+export const zSetUpstreamFilterPath = z.strictObject({
     key: z.string()
 });
 
@@ -11942,7 +11942,7 @@ export const zSetUpstreamFilterPath = z.object({
  */
 export const zSetUpstreamFilterResponse = zUpstreamFilterResponse;
 
-export const zGetUpstreamLimitsPath = z.object({
+export const zGetUpstreamLimitsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11953,7 +11953,7 @@ export const zGetUpstreamLimitsResponse = zUpstreamLimitsResponse;
 
 export const zSetUpstreamLimitsBody = zSetUpstreamLimitsRequest;
 
-export const zSetUpstreamLimitsPath = z.object({
+export const zSetUpstreamLimitsPath = z.strictObject({
     key: z.string()
 });
 
@@ -11962,7 +11962,7 @@ export const zSetUpstreamLimitsPath = z.object({
  */
 export const zSetUpstreamLimitsResponse = zUpstreamLimitsResponse;
 
-export const zGetUpstreamModePath = z.object({
+export const zGetUpstreamModePath = z.strictObject({
     key: z.string()
 });
 
@@ -11973,7 +11973,7 @@ export const zGetUpstreamModeResponse = zUpstreamModeResponse;
 
 export const zSetUpstreamModeBody = zSetUpstreamModeRequest;
 
-export const zSetUpstreamModePath = z.object({
+export const zSetUpstreamModePath = z.strictObject({
     key: z.string()
 });
 
@@ -11982,7 +11982,7 @@ export const zSetUpstreamModePath = z.object({
  */
 export const zSetUpstreamModeResponse = zUpstreamModeResponse;
 
-export const zListArtifactVersionsPath = z.object({
+export const zListArtifactVersionsPath = z.strictObject({
     key: z.string(),
     path: z.string()
 });
@@ -11992,7 +11992,7 @@ export const zListArtifactVersionsPath = z.object({
  */
 export const zListArtifactVersionsResponse = zArtifactVersionListResponse;
 
-export const zGetRepositoryDeletionPath = z.object({
+export const zGetRepositoryDeletionPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12001,7 +12001,7 @@ export const zGetRepositoryDeletionPath = z.object({
  */
 export const zGetRepositoryDeletionResponse = zRepositoryDeleteJobResponse;
 
-export const zListSbomsQuery2 = z.object({
+export const zListSbomsQuery2 = z.strictObject({
     artifact_id: z.uuid().nullish(),
     repository_id: z.uuid().nullish(),
     format: z.string().nullish()
@@ -12019,7 +12019,7 @@ export const zGenerateSbomBody = zGenerateSbomRequest;
  */
 export const zGenerateSbomResponse = zSbomResponse;
 
-export const zGetSbomByArtifactPath = z.object({
+export const zGetSbomByArtifactPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -12035,7 +12035,7 @@ export const zCheckLicenseComplianceBody = zCheckLicenseComplianceRequest;
  */
 export const zCheckLicenseComplianceResponse = zLicenseCheckResult;
 
-export const zGetCveHistoryByArtifactPath = z.object({
+export const zGetCveHistoryByArtifactPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -12044,7 +12044,7 @@ export const zGetCveHistoryByArtifactPath = z.object({
  */
 export const zGetCveHistoryByArtifactResponse = z.array(zCveHistoryEntry);
 
-export const zGetCveHistoryByCvePath = z.object({
+export const zGetCveHistoryByCvePath = z.strictObject({
     cve_id: z.string()
 });
 
@@ -12053,7 +12053,7 @@ export const zGetCveHistoryByCvePath = z.object({
  */
 export const zGetCveHistoryByCveResponse = z.array(zCveHistoryEntry);
 
-export const zGetCveHistoryPath = z.object({
+export const zGetCveHistoryPath = z.strictObject({
     id: z.string()
 });
 
@@ -12064,7 +12064,7 @@ export const zGetCveHistoryResponse = z.array(zCveHistoryEntry);
 
 export const zUpdateCveStatusByArtifactCveBody = zUpdateCveStatusRequest;
 
-export const zUpdateCveStatusByArtifactCvePath = z.object({
+export const zUpdateCveStatusByArtifactCvePath = z.strictObject({
     artifact_id: z.uuid(),
     cve_id: z.string()
 });
@@ -12076,7 +12076,7 @@ export const zUpdateCveStatusByArtifactCveResponse = zCveHistoryEntry;
 
 export const zUpdateCveStatusBody = zUpdateCveStatusRequest;
 
-export const zUpdateCveStatusPath = z.object({
+export const zUpdateCveStatusPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12085,7 +12085,7 @@ export const zUpdateCveStatusPath = z.object({
  */
 export const zUpdateCveStatusResponse = zCveHistoryEntry;
 
-export const zGetCveTrendsQuery2 = z.object({
+export const zGetCveTrendsQuery2 = z.strictObject({
     repository_id: z.uuid().nullish(),
     days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
 });
@@ -12100,7 +12100,7 @@ export const zGetCveTrendsResponse = zCveTrends;
  */
 export const zGenerateEnvironmentSbomBody = z.string();
 
-export const zGenerateEnvironmentSbomQuery = z.object({
+export const zGenerateEnvironmentSbomQuery = z.strictObject({
     filename: z.string(),
     format: z.string().nullish(),
     environment: z.string().nullish(),
@@ -12124,7 +12124,7 @@ export const zUpsertLicensePolicyBody = zUpsertLicensePolicyRequest;
  */
 export const zUpsertLicensePolicyResponse = zLicensePolicyResponse;
 
-export const zDeleteLicensePolicyPath = z.object({
+export const zDeleteLicensePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12133,7 +12133,7 @@ export const zDeleteLicensePolicyPath = z.object({
  */
 export const zDeleteLicensePolicyResponse = z.record(z.string(), z.unknown());
 
-export const zGetLicensePolicyPath = z.object({
+export const zGetLicensePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12142,7 +12142,7 @@ export const zGetLicensePolicyPath = z.object({
  */
 export const zGetLicensePolicyResponse = zLicensePolicyResponse;
 
-export const zDeleteSbomPath = z.object({
+export const zDeleteSbomPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12151,7 +12151,7 @@ export const zDeleteSbomPath = z.object({
  */
 export const zDeleteSbomResponse = z.record(z.string(), z.unknown());
 
-export const zGetSbomPath = z.object({
+export const zGetSbomPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12160,7 +12160,7 @@ export const zGetSbomPath = z.object({
  */
 export const zGetSbomResponse = zSbomContentResponse;
 
-export const zGetSbomComponentsPath = z.object({
+export const zGetSbomComponentsPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12171,7 +12171,7 @@ export const zGetSbomComponentsResponse = z.array(zComponentResponse);
 
 export const zConvertSbomBody = zConvertSbomRequest;
 
-export const zConvertSbomPath = z.object({
+export const zConvertSbomPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12180,7 +12180,7 @@ export const zConvertSbomPath = z.object({
  */
 export const zConvertSbomResponse = zSbomContentResponse;
 
-export const zAdvancedSearchQuery = z.object({
+export const zAdvancedSearchQuery = z.strictObject({
     query: z.string().nullish(),
     format: z.string().nullish(),
     repository_key: z.string().nullish(),
@@ -12202,7 +12202,7 @@ export const zAdvancedSearchQuery = z.object({
  */
 export const zAdvancedSearchResponse2 = zAdvancedSearchResponse;
 
-export const zChecksumSearchQuery = z.object({
+export const zChecksumSearchQuery = z.strictObject({
     checksum: z.string(),
     algorithm: z.string().nullish()
 });
@@ -12212,7 +12212,7 @@ export const zChecksumSearchQuery = z.object({
  */
 export const zChecksumSearchResponse2 = zChecksumSearchResponse;
 
-export const zQuickSearchQuery = z.object({
+export const zQuickSearchQuery = z.strictObject({
     q: z.string().nullish(),
     limit: z.int().nullish(),
     types: z.string().nullish()
@@ -12223,7 +12223,7 @@ export const zQuickSearchQuery = z.object({
  */
 export const zQuickSearchResponse2 = zQuickSearchResponse;
 
-export const zRecentQuery = z.object({
+export const zRecentQuery = z.strictObject({
     limit: z.int().nullish()
 });
 
@@ -12232,7 +12232,7 @@ export const zRecentQuery = z.object({
  */
 export const zRecentResponse = z.array(zSearchResultItem);
 
-export const zSuggestQuery = z.object({
+export const zSuggestQuery = z.strictObject({
     prefix: z.string(),
     limit: z.int().nullish()
 });
@@ -12242,7 +12242,7 @@ export const zSuggestQuery = z.object({
  */
 export const zSuggestResponse2 = zSuggestResponse;
 
-export const zTrendingQuery = z.object({
+export const zTrendingQuery = z.strictObject({
     days: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     limit: z.int().nullish()
 });
@@ -12252,7 +12252,7 @@ export const zTrendingQuery = z.object({
  */
 export const zTrendingResponse = z.array(zSearchResultItem);
 
-export const zListAcknowledgementsQuery = z.object({
+export const zListAcknowledgementsQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     checksum_sha256: z.string().nullish(),
     advisory: z.string().nullish(),
@@ -12266,7 +12266,7 @@ export const zListAcknowledgementsQuery = z.object({
  */
 export const zListAcknowledgementsResponse = zAcknowledgementListResponse;
 
-export const zRevokeAcknowledgementByIdPath = z.object({
+export const zRevokeAcknowledgementByIdPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12275,11 +12275,11 @@ export const zRevokeAcknowledgementByIdPath = z.object({
  */
 export const zRevokeAcknowledgementByIdResponse = zRevokeResponse;
 
-export const zListArtifactScansPath = z.object({
+export const zListArtifactScansPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
-export const zListArtifactScansQuery = z.object({
+export const zListArtifactScansQuery = z.strictObject({
     status: z.string().optional(),
     page: z.int().optional(),
     per_page: z.int().optional()
@@ -12307,11 +12307,11 @@ export const zIngestExternalFindingsBody = zIngestExternalFindingsRequest;
  */
 export const zIngestExternalFindingsResponse2 = zIngestExternalFindingsResponse;
 
-export const zRevokeAcknowledgmentPath = z.object({
+export const zRevokeAcknowledgmentPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zRevokeAcknowledgmentQuery = z.object({
+export const zRevokeAcknowledgmentQuery = z.strictObject({
     repository_id: z.uuid().nullish()
 });
 
@@ -12322,7 +12322,7 @@ export const zRevokeAcknowledgmentResponse = zFindingResponse;
 
 export const zAcknowledgeFindingBody = zAcknowledgeRequest;
 
-export const zAcknowledgeFindingPath = z.object({
+export const zAcknowledgeFindingPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12343,7 +12343,7 @@ export const zCreatePolicyBody = zCreatePolicyRequest;
  */
 export const zCreatePolicyResponse = zPolicyResponse;
 
-export const zDeletePolicyPath = z.object({
+export const zDeletePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12352,7 +12352,7 @@ export const zDeletePolicyPath = z.object({
  */
 export const zDeletePolicyResponse = z.record(z.string(), z.unknown());
 
-export const zGetPolicyPath = z.object({
+export const zGetPolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12363,7 +12363,7 @@ export const zGetPolicyResponse = zPolicyResponse;
 
 export const zUpdatePolicyBody = zUpdatePolicyRequest;
 
-export const zUpdatePolicyPath = z.object({
+export const zUpdatePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12372,7 +12372,7 @@ export const zUpdatePolicyPath = z.object({
  */
 export const zUpdatePolicyResponse = zPolicyResponse;
 
-export const zListProxyBlockedQuery = z.object({
+export const zListProxyBlockedQuery = z.strictObject({
     repository: z.string().nullish(),
     min_severity: z.string().nullish(),
     would_block: z.boolean().nullish(),
@@ -12392,7 +12392,7 @@ export const zTriggerScanBody = zTriggerScanRequest;
  */
 export const zTriggerScanResponse2 = zTriggerScanResponse;
 
-export const zListScansQuery = z.object({
+export const zListScansQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     artifact_id: z.uuid().nullish(),
     status: z.string().nullish(),
@@ -12406,7 +12406,7 @@ export const zListScansQuery = z.object({
  */
 export const zListScansResponse = zScanListResponse;
 
-export const zGetScanPath = z.object({
+export const zGetScanPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12415,11 +12415,11 @@ export const zGetScanPath = z.object({
  */
 export const zGetScanResponse = zScanResponse;
 
-export const zListFindingsPath = z.object({
+export const zListFindingsPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListFindingsQuery = z.object({
+export const zListFindingsQuery = z.strictObject({
     artifact_id: z.uuid().nullish(),
     severity: z.string().nullish(),
     source: z.string().nullish(),
@@ -12458,7 +12458,7 @@ export const zPreviewRepoSelectorBody = zPreviewRepoSelectorRequest;
  */
 export const zPreviewRepoSelectorResponse2 = zPreviewRepoSelectorResponse;
 
-export const zDeleteServiceAccountPath = z.object({
+export const zDeleteServiceAccountPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12467,7 +12467,7 @@ export const zDeleteServiceAccountPath = z.object({
  */
 export const zDeleteServiceAccountResponse = z.void();
 
-export const zGetServiceAccountPath = z.object({
+export const zGetServiceAccountPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12478,7 +12478,7 @@ export const zGetServiceAccountResponse = zServiceAccountResponse;
 
 export const zUpdateServiceAccountBody = zUpdateServiceAccountRequest;
 
-export const zUpdateServiceAccountPath = z.object({
+export const zUpdateServiceAccountPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12487,7 +12487,7 @@ export const zUpdateServiceAccountPath = z.object({
  */
 export const zUpdateServiceAccountResponse = zServiceAccountResponse;
 
-export const zListTokensPath = z.object({
+export const zListTokensPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12498,7 +12498,7 @@ export const zListTokensResponse = zTokenListResponse;
 
 export const zCreateTokenBody = zCreateTokenRequestWritable;
 
-export const zCreateTokenPath = z.object({
+export const zCreateTokenPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12507,7 +12507,7 @@ export const zCreateTokenPath = z.object({
  */
 export const zCreateTokenResponse2 = zCreateTokenResponse;
 
-export const zRevokeTokenPath = z.object({
+export const zRevokeTokenPath = z.strictObject({
     id: z.uuid(),
     token_id: z.uuid()
 });
@@ -12517,7 +12517,7 @@ export const zRevokeTokenPath = z.object({
  */
 export const zRevokeTokenResponse = z.void();
 
-export const zTokenScopeAnalysisPath = z.object({
+export const zTokenScopeAnalysisPath = z.strictObject({
     id: z.uuid(),
     token_id: z.uuid()
 });
@@ -12532,7 +12532,7 @@ export const zTokenScopeAnalysisResponse2 = zTokenScopeAnalysisResponse;
  */
 export const zSetupStatusResponse2 = zSetupStatusResponse;
 
-export const zSignArtifactPath = z.object({
+export const zSignArtifactPath = z.strictObject({
     artifact_id: z.uuid()
 });
 
@@ -12541,7 +12541,7 @@ export const zSignArtifactPath = z.object({
  */
 export const zSignArtifactResponse2 = zSignArtifactResponse;
 
-export const zListKeysQuery2 = z.object({
+export const zListKeysQuery2 = z.strictObject({
     repository_id: z.uuid().optional()
 });
 
@@ -12557,7 +12557,7 @@ export const zCreateKeyBody = zCreateKeyPayload;
  */
 export const zCreateKeyResponse = zSigningKeyPublic;
 
-export const zDeleteKeyPath = z.object({
+export const zDeleteKeyPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12566,7 +12566,7 @@ export const zDeleteKeyPath = z.object({
  */
 export const zDeleteKeyResponse = z.record(z.string(), z.unknown());
 
-export const zGetKeyPath = z.object({
+export const zGetKeyPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12575,7 +12575,7 @@ export const zGetKeyPath = z.object({
  */
 export const zGetKeyResponse = zSigningKeyPublic;
 
-export const zGetPublicKeyPath = z.object({
+export const zGetPublicKeyPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12584,7 +12584,7 @@ export const zGetPublicKeyPath = z.object({
  */
 export const zGetPublicKeyResponse = z.string();
 
-export const zRevokeKeyPath = z.object({
+export const zRevokeKeyPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12593,7 +12593,7 @@ export const zRevokeKeyPath = z.object({
  */
 export const zRevokeKeyResponse = z.record(z.string(), z.unknown());
 
-export const zRotateKeyPath = z.object({
+export const zRotateKeyPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12602,7 +12602,7 @@ export const zRotateKeyPath = z.object({
  */
 export const zRotateKeyResponse = zSigningKeyPublic;
 
-export const zGetKeyTrustAttestationPath = z.object({
+export const zGetKeyTrustAttestationPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12611,7 +12611,7 @@ export const zGetKeyTrustAttestationPath = z.object({
  */
 export const zGetKeyTrustAttestationResponse = zSigningKeyTrustAttestation.nullable();
 
-export const zGetKeyTrustAttestationChallengePath = z.object({
+export const zGetKeyTrustAttestationChallengePath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12622,7 +12622,7 @@ export const zGetKeyTrustAttestationChallengeResponse = zTrustAttestationChallen
 
 export const zVerifyKeyTrustAttestationBody = zVerifyTrustAttestationPayload;
 
-export const zVerifyKeyTrustAttestationPath = z.object({
+export const zVerifyKeyTrustAttestationPath = z.strictObject({
     key_id: z.uuid()
 });
 
@@ -12631,7 +12631,7 @@ export const zVerifyKeyTrustAttestationPath = z.object({
  */
 export const zVerifyKeyTrustAttestationResponse = zSigningKeyTrustAttestation;
 
-export const zGetRepoSigningConfigPath = z.object({
+export const zGetRepoSigningConfigPath = z.strictObject({
     repo_id: z.uuid()
 });
 
@@ -12642,7 +12642,7 @@ export const zGetRepoSigningConfigResponse = zSigningConfigResponse;
 
 export const zUpdateRepoSigningConfigBody = zUpdateSigningConfigPayload;
 
-export const zUpdateRepoSigningConfigPath = z.object({
+export const zUpdateRepoSigningConfigPath = z.strictObject({
     repo_id: z.uuid()
 });
 
@@ -12651,7 +12651,7 @@ export const zUpdateRepoSigningConfigPath = z.object({
  */
 export const zUpdateRepoSigningConfigResponse = zRepositorySigningConfig;
 
-export const zGetRepoPublicKeyPath = z.object({
+export const zGetRepoPublicKeyPath = z.strictObject({
     repo_id: z.uuid()
 });
 
@@ -12684,7 +12684,7 @@ export const zPreviewSyncPolicyBody = zPreviewPolicyPayload;
  */
 export const zPreviewSyncPolicyResponse = zPreviewResultResponse;
 
-export const zDeleteSyncPolicyPath = z.object({
+export const zDeleteSyncPolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12693,7 +12693,7 @@ export const zDeleteSyncPolicyPath = z.object({
  */
 export const zDeleteSyncPolicyResponse = z.void();
 
-export const zGetSyncPolicyPath = z.object({
+export const zGetSyncPolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12704,7 +12704,7 @@ export const zGetSyncPolicyResponse = zSyncPolicyResponse;
 
 export const zUpdateSyncPolicyBody = zUpdateSyncPolicyPayload;
 
-export const zUpdateSyncPolicyPath = z.object({
+export const zUpdateSyncPolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12715,7 +12715,7 @@ export const zUpdateSyncPolicyResponse = zSyncPolicyResponse;
 
 export const zTogglePolicyBody = zTogglePolicyPayload;
 
-export const zTogglePolicyPath = z.object({
+export const zTogglePolicyPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12734,7 +12734,7 @@ export const zGetSystemConfigResponse = zSystemConfigResponse;
  */
 export const zGetSystemQuotaResponse = zQuotaOverview;
 
-export const zGetTreeQuery = z.object({
+export const zGetTreeQuery = z.strictObject({
     repository_key: z.string().nullish(),
     path: z.string().nullish(),
     include_metadata: z.boolean().nullish()
@@ -12745,7 +12745,7 @@ export const zGetTreeQuery = z.object({
  */
 export const zGetTreeResponse = zTreeResponse;
 
-export const zGetContentQuery = z.object({
+export const zGetContentQuery = z.strictObject({
     repository_key: z.string(),
     path: z.string(),
     max_bytes: z.int().nullish()
@@ -12763,7 +12763,7 @@ export const zCreateSessionResponse2 = z.union([
     zCreateSessionResponse
 ]);
 
-export const zCancelPath = z.object({
+export const zCancelPath = z.strictObject({
     session_id: z.uuid()
 });
 
@@ -12772,7 +12772,7 @@ export const zCancelPath = z.object({
  */
 export const zCancelResponse = z.void();
 
-export const zGetSessionStatusPath = z.object({
+export const zGetSessionStatusPath = z.strictObject({
     session_id: z.uuid()
 });
 
@@ -12781,7 +12781,7 @@ export const zGetSessionStatusPath = z.object({
  */
 export const zGetSessionStatusResponse = zSessionStatusResponse;
 
-export const zUploadChunkPath = z.object({
+export const zUploadChunkPath = z.strictObject({
     session_id: z.uuid()
 });
 
@@ -12790,13 +12790,13 @@ export const zUploadChunkPath = z.object({
  */
 export const zUploadChunkResponse = zChunkResponse;
 
-export const zCompleteHeaders = z.object({
+export const zCompleteHeaders = z.strictObject({
     'If-Match': z.string().nullish(),
     'If-None-Match': z.string().nullish(),
     Prefer: z.string().nullish()
 });
 
-export const zCompletePath = z.object({
+export const zCompletePath = z.strictObject({
     session_id: z.uuid()
 });
 
@@ -12805,7 +12805,7 @@ export const zCompleteResponse2 = z.union([
     zSessionStatusResponse
 ]);
 
-export const zListUsersQuery2 = z.object({
+export const zListUsersQuery2 = z.strictObject({
     search: z.string().nullish(),
     is_active: z.boolean().nullish(),
     is_admin: z.boolean().nullish(),
@@ -12852,15 +12852,15 @@ export const zCreateCurrentUserApiTokenBody = zCreateUserApiTokenRequest;
  */
 export const zCreateCurrentUserApiTokenResponse = zApiTokenCreatedResponse;
 
-export const zRevokeCurrentUserApiTokenPath = z.object({
+export const zRevokeCurrentUserApiTokenPath = z.strictObject({
     token_id: z.uuid()
 });
 
-export const zDeleteUserPath = z.object({
+export const zDeleteUserPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetUserPath = z.object({
+export const zGetUserPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12871,7 +12871,7 @@ export const zGetUserResponse = zAdminUserResponse;
 
 export const zUpdateUserBody = zUpdateUserRequest;
 
-export const zUpdateUserPath = z.object({
+export const zUpdateUserPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12880,7 +12880,7 @@ export const zUpdateUserPath = z.object({
  */
 export const zUpdateUserResponse = zAdminUserResponse;
 
-export const zForcePasswordChangePath = z.object({
+export const zForcePasswordChangePath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12891,11 +12891,11 @@ export const zForcePasswordChangeResponse2 = zForcePasswordChangeResponse;
 
 export const zChangePasswordBody = zChangePasswordRequest;
 
-export const zChangePasswordPath = z.object({
+export const zChangePasswordPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zResetPasswordPath = z.object({
+export const zResetPasswordPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12904,7 +12904,7 @@ export const zResetPasswordPath = z.object({
  */
 export const zResetPasswordResponse2 = zResetPasswordResponse;
 
-export const zGetUserRolesPath = z.object({
+export const zGetUserRolesPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12915,16 +12915,16 @@ export const zGetUserRolesResponse = zRoleListResponse;
 
 export const zAssignRoleBody = zAssignRoleRequest;
 
-export const zAssignRolePath = z.object({
+export const zAssignRolePath = z.strictObject({
     id: z.uuid()
 });
 
-export const zRevokeRolePath = z.object({
+export const zRevokeRolePath = z.strictObject({
     id: z.uuid(),
     role_id: z.uuid()
 });
 
-export const zListUserTokensPath = z.object({
+export const zListUserTokensPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12935,7 +12935,7 @@ export const zListUserTokensResponse = zApiTokenListResponse;
 
 export const zCreateUserApiTokenBody = zCreateUserApiTokenRequest;
 
-export const zCreateUserApiTokenPath = z.object({
+export const zCreateUserApiTokenPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12944,16 +12944,16 @@ export const zCreateUserApiTokenPath = z.object({
  */
 export const zCreateUserApiTokenResponse = zApiTokenCreatedResponse;
 
-export const zRevokeUserApiTokenPath = z.object({
+export const zRevokeUserApiTokenPath = z.strictObject({
     id: z.uuid(),
     token_id: z.uuid()
 });
 
-export const zResetUserTotpPath = z.object({
+export const zResetUserTotpPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListWebhooksQuery = z.object({
+export const zListWebhooksQuery = z.strictObject({
     repository_id: z.uuid().nullish(),
     enabled: z.boolean().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
@@ -12977,11 +12977,11 @@ export const zCreateWebhookResponse = zWebhookSecretCreatedResponse;
  */
 export const zGetWebhookJwksResponse = zJwksDocument;
 
-export const zDeleteWebhookPath = z.object({
+export const zDeleteWebhookPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zGetWebhookPath = z.object({
+export const zGetWebhookPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -12990,11 +12990,11 @@ export const zGetWebhookPath = z.object({
  */
 export const zGetWebhookResponse = zWebhookResponse;
 
-export const zListDeliveriesPath = z.object({
+export const zListDeliveriesPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zListDeliveriesQuery = z.object({
+export const zListDeliveriesQuery = z.strictObject({
     status: z.string().nullish(),
     page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish(),
     per_page: z.int().gte(0).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullish()
@@ -13005,7 +13005,7 @@ export const zListDeliveriesQuery = z.object({
  */
 export const zListDeliveriesResponse = zDeliveryListResponse;
 
-export const zRedeliverPath = z.object({
+export const zRedeliverPath = z.strictObject({
     id: z.uuid(),
     delivery_id: z.uuid()
 });
@@ -13015,15 +13015,15 @@ export const zRedeliverPath = z.object({
  */
 export const zRedeliverResponse = zDeliveryResponse;
 
-export const zDisableWebhookPath = z.object({
+export const zDisableWebhookPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zEnableWebhookPath = z.object({
+export const zEnableWebhookPath = z.strictObject({
     id: z.uuid()
 });
 
-export const zRotateWebhookSecretPath = z.object({
+export const zRotateWebhookSecretPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -13032,7 +13032,7 @@ export const zRotateWebhookSecretPath = z.object({
  */
 export const zRotateWebhookSecretResponse2 = zRotateWebhookSecretResponse;
 
-export const zTestWebhookPath = z.object({
+export const zTestWebhookPath = z.strictObject({
     id: z.uuid()
 });
 
@@ -13056,7 +13056,7 @@ export const zLivenessCheckResponse = zLivezResponse;
  */
 export const zXmlrpcBody = z.string();
 
-export const zXmlrpcPath = z.object({
+export const zXmlrpcPath = z.strictObject({
     repo_key: z.string()
 });
 
@@ -13065,7 +13065,7 @@ export const zXmlrpcPath = z.object({
  */
 export const zXmlrpcResponse = z.string();
 
-export const zLegacyProjectJsonPath = z.object({
+export const zLegacyProjectJsonPath = z.strictObject({
     repo_key: z.string(),
     project: z.string()
 });
@@ -13075,7 +13075,7 @@ export const zLegacyProjectJsonPath = z.object({
  */
 export const zLegacyProjectJsonResponse = z.record(z.string(), z.unknown());
 
-export const zLegacyReleaseJsonPath = z.object({
+export const zLegacyReleaseJsonPath = z.strictObject({
     repo_key: z.string(),
     project: z.string(),
     version: z.string()

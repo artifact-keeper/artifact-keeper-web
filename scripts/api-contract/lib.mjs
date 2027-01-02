@@ -88,6 +88,16 @@ function methodOf(init, checker) {
   return 'DYNAMIC';
 }
 
+// fetchWithSession needs no entry: the fetch it wraps is found.
+const FETCHERS = ['apiFetch', 'fetch'];
+
+/** The name a function was declared with, so a renamed import is still found. */
+function calledName(id, checker) {
+  let sym = checker.getSymbolAtLocation(id);
+  if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+  return sym?.name ?? id.text;
+}
+
 export function apiFetchCalls(root) {
   const { program, checker, files } = loadProgram(root);
   const calls = [];
@@ -95,9 +105,15 @@ export function apiFetchCalls(root) {
     const sf = program.getSourceFile(f);
     if (!sf || sf.fileName.endsWith('/lib/api/fetch.ts')) continue;
     const visit = (n) => {
-      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'apiFetch') {
+      const fn = ts.isCallExpression(n) && ts.isIdentifier(n.expression) ? calledName(n.expression, checker) : '';
+      if (FETCHERS.includes(fn)) {
         const raw = evalStr(n.arguments[0], checker);
-        const url = raw.split('?')[0].replaceAll(HOLE, '{}');
+        const full = raw.split('?')[0].replaceAll(HOLE, '{}');
+        // fetch takes a full URL: compare from /api/, and leave other URLs alone.
+        const at = fn === 'apiFetch' ? 0 : full.indexOf('/api/');
+        if (at < 0) return ts.forEachChild(n, visit);
+        // The same call may be relayed to a remote instance.
+        const url = full.slice(at).replace(/^\/api\/v1\/instances\/\{\}\/proxy(?=\/)/, '');
         calls.push({ file: path.relative(root, f), line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1, method: methodOf(n.arguments[1], checker), path: url });
       }
       ts.forEachChild(n, visit);

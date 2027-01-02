@@ -1,3 +1,4 @@
+import { offContract } from "../../../../contract/off-contract";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type {
   DashboardResponse as SdkDashboardResponse,
@@ -415,6 +416,7 @@ describe("securityApi", () => {
   });
 
   it("carries the proxy tiles of the dashboard, and leaves them unset on an older backend", async () => {
+    offContract("older backend");
     mockGetDashboard.mockResolvedValueOnce({
       data: { ...SDK_DASHBOARD, proxy_blocked: 1, proxy_would_block: 3 },
       error: undefined,

@@ -31,10 +31,15 @@ try {
 // JSON.parse gives numbers, so check int64 as one. The generated coercion
 // would also accept a string.
 const ZOD = 'contract/generated/zod.gen.ts';
+// Objects are strict, so an invented or misspelt field is reported too.
 const zod = fs
   .readFileSync(ZOD, 'utf8')
   .replace(/z\.coerce\.bigint\(\)(\.(min|max)\(BigInt\('-?\d+'\), \{ error: '[^']*' \}\))*/g, 'z.int()')
-  .replace(/BigInt\('?(-?\d+)'?\)/g, '$1');
+  .replace(/BigInt\('?(-?\d+)'?\)/g, '$1')
+  .replaceAll('z.object(', 'z.strictObject(')
+  // Two strict objects cannot be intersected: each rejects the other's fields.
+  .replace(/\.and\(z\.strictObject\((\{[\s\S]*?\n\})\)\)/g, '.extend($1)');
+if (/\.and\(/.test(zod)) throw new Error(`${ZOD}: unhandled intersection`);
 if (/bigint/i.test(zod.replace(/\/\*[\s\S]*?\*\//g, ''))) throw new Error(`${ZOD}: unhandled bigint schema`);
 fs.writeFileSync(ZOD, zod);
 
