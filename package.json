@@ -49,7 +49,13 @@
       "sharp": "^0.35.4"
     },
     "js-yaml": "^4.3.2",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "@hey-api/shared": {
+      "semver": "^7.8.6"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    }
   },
   "devDependencies": {
     "@aws-sdk/client-polly": "^3.1169.0",
