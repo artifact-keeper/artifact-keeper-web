@@ -204,8 +204,15 @@ export default function WebhooksPage() {
       webhookId: string;
       deliveryId: string;
     }) => webhooksApi.redeliver(webhookId, deliveryId),
-    onSuccess: () => {
-      toast.success("Redelivery sent");
+    // A failed attempt is a 200 too, with the reason in the delivery (#1407).
+    onSuccess: (delivery) => {
+      if (delivery.success) {
+        toast.success("Redelivery sent");
+      } else {
+        toast.warning(
+          `Redelivery failed: ${delivery.response_status ? `HTTP ${delivery.response_status}` : delivery.response_body || "no response"}`
+        );
+      }
       queryClient.invalidateQueries({ queryKey: ["webhook-deliveries"] });
     },
     onError: mutationErrorToast("Failed to redeliver"),

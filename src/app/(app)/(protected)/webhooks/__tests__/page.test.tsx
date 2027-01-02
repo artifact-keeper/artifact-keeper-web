@@ -308,7 +308,9 @@ function setupMutationMock() {
             ? "disable"
             : opts.onSuccess?.toString?.().includes("Test succeeded")
               ? "test"
-              : "other";
+              : opts.onSuccess?.toString?.().includes("Redelivery sent")
+                ? "redeliver"
+                : "other";
     capturedMutationOpts[key] = opts;
     return {
       mutate: vi.fn((values: any) => {
@@ -373,6 +375,18 @@ describe("WebhooksPage", () => {
     fireEvent.click(screen.getByTestId("icon-History").closest("button")!);
     expect(screen.getByText("Attempts: 1")).toBeInTheDocument();
     expect(screen.queryByText("Redeliver")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ success: true, response_status: 200 }, "success", "Redelivery sent"],
+    [{ success: false, response_body: "error sending request" }, "warning", "Redelivery failed: error sending request"],
+    [{ success: false, response_status: 502, response_body: "<html>" }, "warning", "Redelivery failed: HTTP 502"],
+  ] as const)("reports the outcome of a redelivery: %o (#1407)", async (delivery, kind, message) => {
+    const { toast } = await import("sonner");
+    await renderPage();
+    capturedMutationOpts.redeliver.onSuccess(delivery);
+    expect(toast[kind]).toHaveBeenCalledExactlyOnceWith(message);
+    expect(toast[kind === "success" ? "warning" : "success"]).not.toHaveBeenCalled();
   });
 
   it("shows data table when webhooks exist", async () => {
