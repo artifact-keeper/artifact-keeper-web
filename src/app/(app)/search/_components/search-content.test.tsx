@@ -1114,4 +1114,34 @@ describe("SearchContent", () => {
     expect(screen.getAllByText("Quarantined")).toHaveLength(1);
     expect(screen.getAllByText("Rejected")).toHaveLength(1);
   });
+
+  // ---- Sorting and paging ----
+
+  it("returns to page 1 when the sort field or direction changes (#1452)", () => {
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: sampleResults,
+        pagination: { page: 1, per_page: 20, total: 50, total_pages: 3 },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+    const lastSearch = () => vi.mocked(searchApi.advancedSearch).mock.lastCall?.[0];
+
+    fireEvent.click(screen.getByText("Next"));
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    const sortSelect = screen
+      .getAllByTestId("mock-select")
+      .find((s) => s.querySelector('option[value="size_bytes"]'))!;
+    fireEvent.change(sortSelect, { target: { value: "size_bytes" } });
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(lastSearch()).toMatchObject({ page: 1, sort_by: "size_bytes", sort_order: "desc" });
+
+    fireEvent.click(screen.getByText("Next"));
+    fireEvent.click(screen.getByLabelText("Sort descending, switch to ascending"));
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(lastSearch()).toMatchObject({ page: 1, sort_by: "size_bytes", sort_order: "asc" });
+  });
 });

@@ -697,6 +697,7 @@ export function SearchContent() {
                       value={sortField}
                       onValueChange={(val) => {
                         setSortField(val as SortField);
+                        setPage(1);
                         setSearchKey((k) => k + 1);
                       }}
                     >
@@ -721,6 +722,7 @@ export function SearchContent() {
                       disabled={sortField === "relevance"}
                       onClick={() => {
                         setSortOrder((o) => (o === "desc" ? "asc" : "desc"));
+                        setPage(1);
                         setSearchKey((k) => k + 1);
                       }}
                       aria-label={
