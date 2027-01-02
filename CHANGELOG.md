@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **DT Projects no longer shows 0 vulnerabilities for projects whose numbers are not known** (#1416) - the page loaded the numbers of the first 30 projects only and showed 0 for all others, and for a project whose request failed. The list now has pages and loads the numbers of the page on screen, and an unknown number is shown as "-". Sorting now applies to the page on screen.
 - **Blast Radius no longer loads forever when no hosted repository is affected** (#1455) - the section on users with access waited for a request that is only sent for a repository. It now says that there is no repository to check.
 - **Blast Radius no longer shows a green 0 for an affected artifact that was never downloaded** (#1388) - the server counts artifacts and repositories in this report only after a download, but the tiles were called "Affected artifacts" and "Affected repos". The tiles now name what they count, and a zero is no longer green. The table below lists all affected hosted repositories as before.
 - **Blast Radius shows exposure through files cached from remote repositories** (#1353) - a vulnerability in a package that came only from a remote repository was reported with zero downloads. The server sends these numbers in a part of the answer that the page dropped. They now have their own section, which says so when an older server does not report them.
