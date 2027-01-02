@@ -79,6 +79,8 @@ let sent: Sent[];
 let stored: Record<string, unknown>;
 /** Further repositories in the list. */
 let others: Record<string, unknown>[];
+/** The webhooks of the repository, or a server that cannot list them. */
+let webhooks: Record<string, unknown>[] | "fail";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -133,7 +135,17 @@ async function server(input: Request | string | URL, init?: RequestInit): Promis
   }
   if (url.pathname === "/api/v1/webhooks") {
     if (method === "POST") return json({ ...body, id: "w1", is_enabled: true }, 201);
-    return json({ items: [], total: 0 });
+    if (webhooks === "fail") return json({ code: "INTERNAL", message: "Database is down" }, 500);
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const perPage = Math.min(Number(url.searchParams.get("per_page") ?? 20), 100);
+    return json({
+      items: webhooks.slice((page - 1) * perPage, page * perPage),
+      total: webhooks.length,
+    });
+  }
+  if (url.pathname.startsWith("/api/v1/webhooks/") && method === "DELETE" && webhooks !== "fail") {
+    webhooks = webhooks.filter((w) => !url.pathname.endsWith(`/${w.id as string}`));
+    return new Response(null, { status: 204 });
   }
   return json({ code: "NOT_FOUND", message: "Not found" }, 404);
 }
@@ -152,6 +164,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", server);
   sent = [];
   others = [];
+  webhooks = [];
   stored = {
     id: "r1",
     key: "demo",
@@ -210,6 +223,46 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   );
   fireEvent.change(select!, { target: { value: option } });
 };
+
+describe("the webhook list of a repository (#1518)", () => {
+  it("counts and pages all webhooks, and leaves a page that became empty", async () => {
+    webhooks = Array.from({ length: 21 }, (_, i) => ({
+      id: `w${i + 1}`,
+      name: `hook-${i + 1}`,
+      url: "https://example.com",
+      events: ["artifact_uploaded"],
+      is_enabled: true,
+      repository_id: "r1",
+      created_at: "2026-01-01T00:00:00Z",
+    }));
+    renderWithClient(<NotificationsTabContent repositoryId="r1" />);
+    expect(await screen.findByText("21 configured")).toBeTruthy();
+    expect(screen.queryByText("hook-21")).toBeNull();
+
+    click("Next page");
+    expect(await screen.findByText("hook-21")).toBeTruthy();
+    expect(screen.queryByText("hook-1")).toBeNull();
+    expect(screen.getByText("21 configured")).toBeTruthy();
+
+    click("Delete webhook");
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete Webhook" }),
+    );
+    expect(await screen.findByText("hook-1")).toBeTruthy();
+    expect(screen.getByText("20 configured")).toBeTruthy();
+  });
+
+  it("does not call a failed request an empty list", async () => {
+    webhooks = "fail";
+    renderWithClient(<NotificationsTabContent repositoryId="r1" />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Database is down");
+    expect(screen.queryByText("No webhooks configured for this repository.")).toBeNull();
+
+    webhooks = [];
+    click("Retry");
+    expect(await screen.findByText("No webhooks configured for this repository.")).toBeTruthy();
+  });
+});
 
 describe("the Add Webhook dialog (#1496)", () => {
   it.each([
