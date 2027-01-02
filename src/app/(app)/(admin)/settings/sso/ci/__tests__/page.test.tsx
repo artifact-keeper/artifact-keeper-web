@@ -149,6 +149,8 @@ const MOCK_PROVIDER: CiOidcProvider = {
   audience: "artifact-keeper",
   is_enabled: true,
   mapping_count: 1,
+  key_source: "discovery",
+  token_ttl_secs: 3600,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };

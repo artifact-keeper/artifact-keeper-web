@@ -42,6 +42,7 @@ const SDK_WEBHOOK: SdkWebhookResponse = {
   headers: { Authorization: "Bearer xyz" },
   event_schema_version: "1",
   payload_template: "generic",
+  signing_mode: "hmac",
   last_triggered_at: "2026-05-01T00:00:00Z",
   created_at: "2026-04-01T00:00:00Z",
 };

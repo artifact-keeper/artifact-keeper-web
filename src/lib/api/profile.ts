@@ -243,8 +243,7 @@ export const profileApi = {
     // Pick the backend's fields by name rather than spreading the request, so
     // nothing else (a `repository_ids` smuggled in through a cast) reaches the
     // wire, where `deny_unknown_fields` makes it a 400 (web #902). The SDK
-    // does not model `repo_selector` yet (backend 1.11.0,
-    // artifact-keeper#4219), hence the widened `satisfies`.
+    // types `repo_selector` as free-form JSON, hence the narrowed `satisfies`.
     const body = {
       name: reqData.name,
       expires_in_days: reqData.expires_in_days,
@@ -252,7 +251,7 @@ export const profileApi = {
       ...(reqData.repo_selector !== undefined
         ? { repo_selector: reqData.repo_selector }
         : {}),
-    } satisfies Partial<SdkCreateApiTokenRequest> & { repo_selector?: RepoSelector };
+    } satisfies Partial<Omit<SdkCreateApiTokenRequest, 'repo_selector'>> & { repo_selector?: RepoSelector };
     const data = await unwrap(sdkCreateApiToken({ body: body as SdkCreateApiTokenRequest }));
     const result = assertData(data, 'profileApi.createAccessToken');
     return {

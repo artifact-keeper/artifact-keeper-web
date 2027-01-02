@@ -11,6 +11,7 @@ queue_rules:
       - check-success=Lint
       - check-success=Unit Tests
       - check-success=Build
+      - check-success=API Contract
       - check-success=E2E
       - check-success=dependency-review
 
@@ -42,6 +43,7 @@ pull_request_rules:
       - check-success=Lint
       - check-success=Unit Tests
       - check-success=Build
+      - check-success=API Contract
       - check-success=E2E
       # dependency-review scans only the dependencies this PR introduces and
       # fails on high severity. Deliberately not `Dependency Audit`: that job

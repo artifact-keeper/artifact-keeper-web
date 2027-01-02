@@ -135,6 +135,15 @@ describe("uploads API client", () => {
       expect(result).toEqual(responseData);
     });
 
+    it("refuses an answer that carries no session", async () => {
+      mockCreateSession.mockResolvedValue(
+        sdkOk({ already_present: true, artifact_id: "a1", checksum_sha256: "abc", path: "a", size: 1 }),
+      );
+      await expect(
+        createUploadSession({ repository_key: "r", artifact_path: "a", total_size: 1, checksum_sha256: "abc" }),
+      ).rejects.toThrow("the server returned no session");
+    });
+
     it("throws on SDK error", async () => {
       mockCreateSession.mockResolvedValue(
         sdkErr({ code: "INTERNAL", message: "internal" }, 500)
@@ -319,6 +328,22 @@ describe("uploads API client", () => {
         path: { session_id: "sess-001" },
       });
       expect(result).toEqual(completeResult);
+    });
+
+    it("does not report an upload that is still being processed as finished", async () => {
+      mockComplete.mockResolvedValue(sdkOk({
+          session_id: "sess-001",
+          status: "finalizing",
+          repository_key: "r",
+          artifact_path: "a",
+          total_size: 1,
+          bytes_received: 1,
+          chunks_total: 1,
+          chunks_completed: 1,
+          created_at: "2026-01-01T00:00:00Z",
+          expires_at: "2026-01-02T00:00:00Z",
+        }, 202));
+      await expect(completeUploadSession("sess-001")).rejects.toThrow("still processing");
     });
 
     it("throws ChecksumMismatchError on a 409 whose body is a checksum mismatch", async () => {

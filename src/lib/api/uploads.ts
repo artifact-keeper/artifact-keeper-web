@@ -88,7 +88,12 @@ export async function createUploadSession(
     if (refusal) throw refusal;
     throw new Error(`Failed to create upload session: ${errorMessage(error)}`);
   }
-  return assertData(data, 'createUploadSession');
+  const session = assertData(data, 'createUploadSession');
+  // Only a request that asks for deduplication is answered without a session.
+  if (!('session_id' in session)) {
+    throw new Error('Failed to create upload session: the server returned no session');
+  }
+  return session;
 }
 
 /**
@@ -172,7 +177,12 @@ export async function completeUploadSession(
       `Failed to finalize upload: ${errorMessage(error)}`
     );
   }
-  return assertData(data, 'completeUploadSession');
+  const result = assertData(data, 'completeUploadSession');
+  // Only a request with `Prefer: respond-async` is answered with a status to poll.
+  if ('session_id' in result) {
+    throw new Error('Failed to finalize upload: the server is still processing it');
+  }
+  return result;
 }
 
 export async function cancelUploadSession(

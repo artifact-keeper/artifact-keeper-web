@@ -131,8 +131,16 @@ describe("a page whose list request failed (#1384)", () => {
   }, 20_000);
 
   it("keeps the rows when only a refresh failed", async () => {
+    const user = {
+      is_active: true,
+      is_admin: false,
+      is_service_account: false,
+      must_change_password: false,
+      auth_provider: "local",
+      created_at: "2026-01-01T00:00:00Z",
+    };
     answers["/api/v1/users"] = {
-      items: [{ id: "u2", username: "kept-user", email: "kept@example.com", is_active: true, is_admin: false }],
+      items: [{ ...user, id: "u2", username: "kept-user", email: "kept@example.com" }],
       pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
     };
     const { default: Page } = await import("../(admin)/users/page");
@@ -146,7 +154,7 @@ describe("a page whose list request failed (#1384)", () => {
     expect(screen.getByText("kept-user")).toBeInTheDocument();
 
     answers["/api/v1/users"] = {
-      items: [{ id: "u3", username: "fresh-user", email: "fresh@example.com", is_active: true, is_admin: false }],
+      items: [{ ...user, id: "u3", username: "fresh-user", email: "fresh@example.com" }],
       pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
     };
     act(() => screen.getByRole("button", { name: "Retry" }).click());
