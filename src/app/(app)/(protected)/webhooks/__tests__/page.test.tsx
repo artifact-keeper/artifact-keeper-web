@@ -51,6 +51,11 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
+let isAdmin = true;
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { is_admin: isAdmin } }),
+}));
+
 vi.mock("@/lib/api/webhooks", () => ({
   webhooksApi: {
     list: vi.fn(),
@@ -321,6 +326,7 @@ function setupMutationMock() {
 describe("WebhooksPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isAdmin = true;
     setupQueryMock();
     setupMutationMock();
   });
@@ -344,6 +350,29 @@ describe("WebhooksPage", () => {
     await renderPage();
     expect(screen.getByTestId("empty-state")).toBeInTheDocument();
     expect(screen.getByText("No webhooks configured")).toBeInTheDocument();
+  });
+
+  it("leaves a non-admin only the deliveries of a webhook (#1472)", async () => {
+    isAdmin = false;
+    const hook = {
+      id: "w1",
+      name: "My Hook",
+      url: "https://example.com/hook",
+      events: ["artifact_uploaded"],
+      is_enabled: true,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const failed = { id: "d1", event: "artifact_uploaded", success: false, attempts: 1, created_at: "2026-01-01T00:00:00Z" };
+    mockUseQuery.mockImplementation((opts: any) => ({
+      data: { items: [opts.queryKey[0] === "webhooks" ? hook : failed], total: 1 },
+    }));
+    await renderPage();
+    for (const label of ["Create Webhook", "Send test", "Disable", "Delete"]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByTestId("icon-History").closest("button")!);
+    expect(screen.getByText("Attempts: 1")).toBeInTheDocument();
+    expect(screen.queryByText("Redeliver")).not.toBeInTheDocument();
   });
 
   it("shows data table when webhooks exist", async () => {

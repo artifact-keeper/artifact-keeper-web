@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { peersApi } from "@/lib/api/replication";
 import type { PeerInstance, PeerConnection } from "@/lib/api/replication";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { useAuth } from "@/providers/auth-provider";
 import { formatBytes } from "@/lib/utils";
 import { useRepositories } from "@/hooks/use-repositories";
 import { refreshReplicationDashboard } from "./_lib/refresh";
@@ -84,7 +85,28 @@ type ReplicationModeOption = "push" | "pull" | "mirror" | "none";
 
 // -- page --
 
+/**
+ * The server answers the peer list with an empty one for everybody but an
+ * administrator, so do not present that as "no peers" (#1472).
+ */
 export default function ReplicationPage() {
+  const { user } = useAuth();
+  if (!user?.is_admin) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Replication Dashboard" />
+        <EmptyState
+          icon={Server}
+          title="Peers are visible to administrators only"
+          description="Ask an administrator if you need to know which peers exist."
+        />
+      </div>
+    );
+  }
+  return <ReplicationContent />;
+}
+
+function ReplicationContent() {
   const queryClient = useQueryClient();
   const [selectedPeerId, setSelectedPeerId] = useState<string>("__none__");
   const [topologyPeerId, setTopologyPeerId] = useState<string>("__none__");

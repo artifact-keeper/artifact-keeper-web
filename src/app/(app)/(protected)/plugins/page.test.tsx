@@ -183,12 +183,13 @@ describe("PluginsPage — Configure gating (#2512)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps other plugin actions available to non-admins", () => {
+  it("offers a non-admin no action the server refuses (#1472)", () => {
     isAdmin = false;
     render(<PluginsPage />);
-    // enable/disable + uninstall tooltips still render their content text
-    expect(screen.getByText("Disable")).toBeInTheDocument();
-    expect(screen.getByText("Uninstall")).toBeInTheDocument();
+    expect(screen.getByText("acme-handler")).toBeInTheDocument();
+    for (const label of ["Install Plugin", "Disable", "Uninstall"]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
   });
 
   it("does not fetch plugin config for non-admins (query disabled)", () => {

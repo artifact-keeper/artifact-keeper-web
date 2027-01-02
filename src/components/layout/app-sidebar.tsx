@@ -225,10 +225,12 @@ export function AppSidebar() {
       (exceptionsSupported || item.href !== "/exceptions/request"),
   );
 
-  // For integration items, non-admin authenticated users don't see Migration
+  // These integration pages are admin-only and send everybody else to a 403
   const visibleIntegrationItems = isAdmin
     ? integrationItems
-    : integrationItems.filter((item) => item.href !== "/migration");
+    : integrationItems.filter(
+        (item) => !["/migration", "/sync-policies", "/format-handlers"].includes(item.href),
+      );
 
   // Hide scanner-dependent security entries when the backend reports no
   // scanner configured (#271). "Scan Results" needs Trivy or OpenSCAP;

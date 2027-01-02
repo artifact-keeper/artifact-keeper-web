@@ -14,6 +14,11 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/replication", () => ({ peersApi: api }));
 
+const auth = vi.hoisted(() => ({ isAdmin: true }));
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { is_admin: auth.isAdmin } }),
+}));
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -64,6 +69,7 @@ const card = (label: string) => screen.getByText(label, { selector: "p" }).nextE
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.isAdmin = true;
   api.list.mockImplementation(async ({ status }: { status?: string }) => {
     const items = PEERS.filter((p) => !status || p.status === status);
     return { items, total: items.length };
@@ -102,4 +108,13 @@ describe("Register Peer dialog", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("");
     expect(screen.getByLabelText("API Key")).toHaveValue("");
   });
+});
+
+it("tells a non-admin that peers are visible to administrators only (#1472)", () => {
+  auth.isAdmin = false;
+  renderPage();
+  expect(screen.getByText("Peers are visible to administrators only")).toBeInTheDocument();
+  expect(screen.queryByText("Total Peers")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Register Peer" })).not.toBeInTheDocument();
+  expect(api.list).not.toHaveBeenCalled();
 });

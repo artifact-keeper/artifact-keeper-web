@@ -20,6 +20,11 @@ vi.mock("@/hooks/use-repositories", () => ({
   }),
 }));
 
+const auth = vi.hoisted(() => ({ isAdmin: true }));
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { is_admin: auth.isAdmin } }),
+}));
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -79,6 +84,7 @@ async function openSubscriptions() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.isAdmin = true;
   api.list.mockResolvedValue({ items: [PEER], total: 1 });
   api.getRepositories.mockResolvedValue([SUB]);
   api.assignRepository.mockResolvedValue(undefined);
@@ -128,4 +134,16 @@ describe("ReplicationPage subscriptions", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("refused"));
     expect(within(row).getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
+});
+
+it("tells a non-admin that peers are visible to administrators only (#1472)", () => {
+  auth.isAdmin = false;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReplicationPage />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("Peers are visible to administrators only")).toBeInTheDocument();
+  expect(screen.queryByText("Total Peers")).not.toBeInTheDocument();
+  expect(api.list).not.toHaveBeenCalled();
 });

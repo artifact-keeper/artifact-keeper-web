@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { peersApi } from "@/lib/api/replication";
 import type { PeerInstance } from "@/lib/api/replication";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { useAuth } from "@/providers/auth-provider";
 import { formatBytes, isSafeUrl } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,28 @@ const STATUS_COLORS: Record<string, "green" | "red" | "blue" | "yellow" | "defau
 
 // -- page --
 
+/**
+ * The server answers the peer list with an empty one for everybody but an
+ * administrator, so do not present that as "no peers" (#1472).
+ */
 export default function PeersPage() {
+  const { user } = useAuth();
+  if (!user?.is_admin) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Peers" />
+        <EmptyState
+          icon={Server}
+          title="Peers are visible to administrators only"
+          description="Ask an administrator if you need to know which peers exist."
+        />
+      </div>
+    );
+  }
+  return <PeersContent />;
+}
+
+function PeersContent() {
   const queryClient = useQueryClient();
 
   const [statusFilter, setStatusFilter] = useState<string>("__all__");

@@ -136,10 +136,10 @@ const STATUS_COLORS: Record<string, "green" | "red" | "default"> = {
 export default function PluginsPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  // Plugin configuration read/write is admin-only on the backend
-  // (#2512 / AK-SEC-001). Gate the Configure affordance accordingly and lean
-  // on backend 403s for defense in depth.
-  const canConfigure = !!user?.is_admin;
+  // Plugin configuration (#2512 / AK-SEC-001) and every change to a plugin
+  // (#1472) are admin-only on the backend. Gate the buttons accordingly and
+  // lean on backend 403s for defense in depth.
+  const isAdmin = !!user?.is_admin;
 
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [installOpen, setInstallOpen] = useState(false);
@@ -183,7 +183,7 @@ export default function PluginsPage() {
     // Config is admin-only (#2512). Non-admins never trigger the request; the
     // Configure affordance is hidden for them, and a stale-admin 403 is handled
     // gracefully in the dialog below.
-    enabled: !!configPlugin && canConfigure,
+    enabled: !!configPlugin && isAdmin,
   });
 
   const plugins = data?.items ?? [];
@@ -369,64 +369,66 @@ export default function PluginsPage() {
           className="flex items-center gap-1 justify-end"
           onClick={(e) => e.stopPropagation()}
         >
-          {canConfigure && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Configure ${p.name}`}
-                  onClick={() => {
-                    setConfigPlugin(p);
-                    setConfigValues({});
-                  }}
-                >
-                  <Settings className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Configure</TooltipContent>
-            </Tooltip>
+          {isAdmin && (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Configure ${p.name}`}
+                    onClick={() => {
+                      setConfigPlugin(p);
+                      setConfigValues({});
+                    }}
+                  >
+                    <Settings className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Configure</TooltipContent>
+              </Tooltip>
+              {p.status === "disabled" ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => enableMutation.mutate(p.id)}
+                    >
+                      <Play className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Enable</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => disableMutation.mutate(p.id)}
+                    >
+                      <Pause className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Disable</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => setUninstallId(p.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Uninstall</TooltipContent>
+              </Tooltip>
+            </>
           )}
-          {p.status === "disabled" ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => enableMutation.mutate(p.id)}
-                >
-                  <Play className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Enable</TooltipContent>
-            </Tooltip>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => disableMutation.mutate(p.id)}
-                >
-                  <Pause className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Disable</TooltipContent>
-            </Tooltip>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setUninstallId(p.id)}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Uninstall</TooltipContent>
-          </Tooltip>
         </div>
       ),
     },
@@ -455,10 +457,12 @@ export default function PluginsPage() {
               </TooltipTrigger>
               <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button onClick={() => setInstallOpen(true)}>
-              <Plus className="size-4" />
-              Install Plugin
-            </Button>
+            {isAdmin && (
+              <Button onClick={() => setInstallOpen(true)}>
+                <Plus className="size-4" />
+                Install Plugin
+              </Button>
+            )}
           </div>
         }
       />
@@ -539,12 +543,18 @@ export default function PluginsPage() {
         <EmptyState
           icon={Puzzle}
           title="No plugins installed"
-          description="Install a plugin to extend Artifact Keeper with custom functionality."
+          description={
+            isAdmin
+              ? "Install a plugin to extend Artifact Keeper with custom functionality."
+              : "Plugins are installed by administrators."
+          }
           action={
-            <Button onClick={() => setInstallOpen(true)}>
-              <Plus className="size-4" />
-              Install Plugin
-            </Button>
+            isAdmin && (
+              <Button onClick={() => setInstallOpen(true)}>
+                <Plus className="size-4" />
+                Install Plugin
+              </Button>
+            )
           }
         />
       ) : (
@@ -774,7 +784,7 @@ export default function PluginsPage() {
                   </div>
                 </TabsContent>
                 <TabsContent value="config" className="mt-4">
-                  {!canConfigure || (configIsError && isForbiddenError(configError)) ? (
+                  {!isAdmin || (configIsError && isForbiddenError(configError)) ? (
                     <p
                       className="text-sm text-muted-foreground py-8 text-center"
                       role="alert"
