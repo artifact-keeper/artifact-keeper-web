@@ -578,7 +578,7 @@ export default function AnalyticsPage() {
                   <EmptyState
                     icon={Clock}
                     title="No stale artifacts"
-                    description={`All artifacts have been downloaded within the last ${staleDays} days.`}
+                    description={`No artifact has gone ${staleDays} days without a download. Newer artifacts that were never downloaded are not listed.`}
                   />
                 </div>
               ) : (

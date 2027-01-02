@@ -293,6 +293,13 @@ describe("AnalyticsPage local/remote accounting", () => {
       }));
     }
 
+    it("does not claim that every artifact was downloaded when the list is empty (#1435)", async () => {
+      withStale(0);
+      await renderPage();
+      expect(screen.getByText(/No artifact has gone 90 days without a download\./)).toBeTruthy();
+      expect(screen.queryByText(/have been downloaded/)).toBeNull();
+    });
+
     it("does not present the row limit as the number of stale artifacts (#1362)", async () => {
       withStale(50);
       await renderPage();
