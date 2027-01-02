@@ -76,7 +76,7 @@ function CurationPageContent() {
   const [bulkAction, setBulkAction] = useState<null | "approve" | "block">(null);
 
   // `?repo=<key>` names a repository that no picker has loaded yet.
-  const { data: linkedRepo } = useQuery({
+  const { data: linkedRepo, error: linkError, refetch: retryLink } = useQuery({
     queryKey: ["repository", deepLinkKey],
     queryFn: () => repositoriesApi.get(deepLinkKey),
     enabled: !!user?.is_admin && deepLinkKey !== "",
@@ -258,7 +258,11 @@ function CurationPageContent() {
         )}
       </div>
 
-      {!repoId && (
+      {!repoId && !!linkError && (
+        <ListError title={`Couldn't load the repository ${deepLinkKey}`} error={linkError} onRetry={retryLink} />
+      )}
+
+      {!repoId && !linkError && (
         <div className="rounded-md border border-dashed py-12 text-center text-sm text-muted-foreground">
           Select a staging repository or an MCP remote to review its curation queue.
         </div>

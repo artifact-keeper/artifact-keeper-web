@@ -36,7 +36,8 @@ vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
     if (opts.queryKey[0] === "repository") {
-      return { data: opts.enabled ? served.repositories.find((r) => r.key === opts.queryKey[1]) : undefined };
+      const data = opts.enabled ? served.repositories.find((r) => r.key === opts.queryKey[1]) : undefined;
+      return { data, error: opts.enabled && !data ? new Error("Repository not found") : null, refetch: vi.fn() };
     }
     if (opts.queryKey[2] === "stats") return { data: countsData };
     // curation packages
@@ -222,6 +223,13 @@ describe("CurationPage", () => {
     searchParams = new URLSearchParams("repo=local");
     render(<CurationPage />);
     expect(screen.getByText(/Select a staging repository or an MCP remote/i)).toBeInTheDocument();
+  });
+
+  it("says so when the repository named by ?repo= cannot be loaded", () => {
+    serveRepositories(MIXED.items);
+    searchParams = new URLSearchParams("repo=gone");
+    render(<CurationPage />);
+    expect(screen.getByText("Couldn't load the repository gone")).toBeInTheDocument();
   });
 
   it("shows the empty queue after selecting a repo", async () => {
