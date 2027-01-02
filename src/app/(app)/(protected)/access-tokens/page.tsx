@@ -41,6 +41,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { EmptyState } from "@/components/common/empty-state";
 import { TokenCreatedAlert } from "@/components/common/token-created-alert";
 import { TokenCreateForm } from "@/components/common/token-create-form";
+import { TokenExpiredBadge } from "@/components/common/token-expired-badge";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { selectorHasFilters } from "@/components/common/repo-selector-form";
 
@@ -237,6 +238,7 @@ export default function AccessTokensPage() {
         <div className="flex items-center gap-2">
           <Key className="size-3.5 text-muted-foreground" />
           <span className="font-medium text-sm">{t.name}</span>
+          <TokenExpiredBadge expiresAt={t.expires_at} />
         </div>
       ),
     },

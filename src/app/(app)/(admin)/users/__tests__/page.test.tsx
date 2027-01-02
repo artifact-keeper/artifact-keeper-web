@@ -1501,6 +1501,13 @@ describe("UsersPage", () => {
 
   // -- Tokens with different expiry states --
 
+  it("marks an expired token (#1479)", () => {
+    setupMocks({ tokens: [{ ...mockTokens[0], expires_at: "2020-01-01T00:00:00Z" }, mockTokens[1]] });
+    render(<UsersPage />);
+    fireEvent.click(screen.getAllByTestId("icon-Key")[1]);
+    expect(screen.getAllByText("Expired")).toHaveLength(1);
+  });
+
   it("renders token without expiry date", () => {
     setupMocks({ tokens: [mockTokens[1]] }); // tok-2 has no expires_at or last_used_at
     render(<UsersPage />);

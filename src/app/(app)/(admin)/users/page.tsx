@@ -58,6 +58,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AuthSourceBadge, getAuthProviderLabel } from "@/components/common/auth-source-badge";
+import { TokenExpiredBadge } from "@/components/common/token-expired-badge";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -960,6 +961,7 @@ export default function UsersPage() {
                         <code className="rounded bg-muted px-1.5 py-0.5 text-xs shrink-0">
                           {token.key_prefix}...
                         </code>
+                        <TokenExpiredBadge expiresAt={token.expires_at} />
                       </div>
                       <TokenScopeBadges scopes={token.scopes} />
                       <div className="flex gap-4 text-xs text-muted-foreground">
