@@ -42,7 +42,8 @@ import { McpCurationQueue } from "./_components/mcp-curation-queue";
 import { ReasonDialog } from "./_components/reason-dialog";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 
-const STATUSES = ["pending", "approved", "blocked"] as const;
+// "pending" was not evaluated yet; "review" was, and needs a person to decide.
+const STATUSES = ["pending", "review", "approved", "blocked"] as const;
 
 // useSearchParams() requires a Suspense boundary for static prerendering.
 export default function CurationPage() {

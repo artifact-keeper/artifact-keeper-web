@@ -318,6 +318,18 @@ describe("CurationPage", () => {
     expect(screen.getByRole("button", { name: /Block left-pad/i })).toBeInTheDocument();
   });
 
+  it("lists packages flagged for review and offers both decisions (#1360)", async () => {
+    const user = userEvent.setup();
+    reposData = STAGING;
+    packagesData = { data: [{ ...PKG, status: "review" }], isLoading: false };
+    render(<CurationPage />);
+    await selectRepo(user);
+    await user.selectOptions(screen.getByLabelText("Status filter"), "review");
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", expect.objectContaining({ status: "review" }));
+    expect(screen.getByRole("button", { name: /Approve left-pad/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Block left-pad/i })).toBeInTheDocument();
+  });
+
   it("re-evaluates the queue", async () => {
     const user = userEvent.setup();
     reposData = STAGING;

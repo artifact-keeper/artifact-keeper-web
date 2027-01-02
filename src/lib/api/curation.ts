@@ -30,7 +30,7 @@ export interface CurationPackage {
   name: string;
   version: string;
   format: string;
-  /** Per-package curation state: `pending` | `approved` | `blocked`. */
+  /** Per-package curation state: `pending` | `review` | `approved` | `blocked`. */
   status: string;
   metadata: Record<string, unknown>;
   staging_repo_id: string;
@@ -42,7 +42,7 @@ export interface CurationPackage {
 }
 
 export interface ListCurationParams {
-  /** `pending` | `approved` | `blocked` (server-side filter). */
+  /** `pending` | `review` | `approved` | `blocked` (server-side filter). */
   status?: string;
   limit?: number;
   offset?: number;
