@@ -100,6 +100,12 @@ export default function PeersPage() {
     api_key: "",
   });
 
+  /** Every way to close the dialog drops what was typed, the API key too (#1514). */
+  function changeCreateOpen(open: boolean) {
+    setCreateOpen(open);
+    if (!open) setForm({ name: "", endpoint_url: "", region: "", api_key: "" });
+  }
+
   // -- queries --
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ["peers", statusFilter === "__all__" ? undefined : statusFilter],
@@ -128,8 +134,7 @@ export default function PeersPage() {
       peersApi.register(req),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["peers"] });
-      setCreateOpen(false);
-      setForm({ name: "", endpoint_url: "", region: "", api_key: "" });
+      changeCreateOpen(false);
       toast.success("Peer registered successfully");
     },
     onError: mutationErrorToast("Failed to register peer"),
@@ -426,11 +431,7 @@ export default function PeersPage() {
       {/* -- Register Peer Dialog -- */}
       <Dialog
         open={createOpen}
-        onOpenChange={(o) => {
-          setCreateOpen(o);
-          if (!o)
-            setForm({ name: "", endpoint_url: "", region: "", api_key: "" });
-        }}
+        onOpenChange={changeCreateOpen}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -509,7 +510,7 @@ export default function PeersPage() {
               <Button
                 variant="outline"
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => changeCreateOpen(false)}
               >
                 Cancel
               </Button>

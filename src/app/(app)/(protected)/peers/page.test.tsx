@@ -90,3 +90,16 @@ describe("PeersPage status filter (#1513)", () => {
     expect(screen.queryByText("No peers")).not.toBeInTheDocument();
   });
 });
+
+describe("Register Peer dialog", () => {
+  it("forgets the typed values, the API key too, after Cancel (#1514)", async () => {
+    const user = renderPage();
+    await user.click(screen.getByRole("button", { name: "Register Peer" }));
+    await user.type(screen.getByLabelText("Name"), "west");
+    await user.type(screen.getByLabelText("API Key"), "typed-key");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Register Peer" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(screen.getByLabelText("API Key")).toHaveValue("");
+  });
+});
