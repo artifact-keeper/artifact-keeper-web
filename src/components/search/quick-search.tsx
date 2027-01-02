@@ -35,15 +35,17 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
 
   // Debounced search
   useEffect(() => {
+    // Deliberate: the dialog lists what the server found, so hits of the
+    // previous query must not stay selectable while the next one runs.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResults([]);
     if (!query || query.length < 2) {
-      // Deliberate: clears stale results when the query drops below the search threshold.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setResults([]);
       setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
+    let superseded = false;
 
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
@@ -52,15 +54,16 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
     debounceRef.current = setTimeout(async () => {
       try {
         const data = await searchApi.quickSearch({ query, limit: 15 });
-        setResults(data);
+        if (!superseded) setResults(data);
       } catch {
-        setResults([]);
+        if (!superseded) setResults([]);
       } finally {
-        setIsLoading(false);
+        if (!superseded) setIsLoading(false);
       }
     }, 300);
 
     return () => {
+      superseded = true;
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
       }
@@ -121,6 +124,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
       onOpenChange={onOpenChange}
       title="Quick Search"
       description="Search for repositories, packages, and artifacts"
+      shouldFilter={false}
     >
       <CommandInput
         placeholder="Search repositories, packages, artifacts..."
