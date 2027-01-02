@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -49,6 +50,11 @@ const h = vi.hoisted(() => ({
   // What the upstream-mode query (#1094) returns, and its `enabled` flag.
   upstreamMode: undefined as Record<string, unknown> | null | undefined,
   upstreamModeEnabled: undefined as boolean | undefined,
+  invalidateQueries: vi.fn(),
+  // The mutation a test triggered last, to run its callbacks by hand.
+  lastMutation: undefined as
+    | { onSuccess?: (data: unknown, variables: unknown) => void }
+    | undefined,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -154,10 +160,13 @@ vi.mock("@tanstack/react-query", () => ({
   // Invoke the real mutationFn when a test triggers `mutate`, so behavior
   // assertions can observe what the mutation would send to the API layer.
   useMutation: (opts: { mutationFn?: (arg: never) => unknown }) => ({
-    mutate: vi.fn((arg: never) => opts.mutationFn?.(arg)),
+    mutate: vi.fn((arg: never) => {
+      h.lastMutation = opts as typeof h.lastMutation;
+      return opts.mutationFn?.(arg);
+    }),
     isPending: false,
   }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: h.invalidateQueries }),
 }));
 
 vi.mock("@/providers/auth-provider", () => ({
@@ -168,7 +177,7 @@ vi.mock("@/providers/system-config-provider", () => ({
   useSystemConfig: () => ({ config: { max_upload_size_bytes: 1_000_000 } }),
 }));
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 // Every lucide icon becomes an identifiable <svg> so the assertion can detect
 // "this trigger has an icon" without coupling to a specific glyph. Built from
@@ -464,8 +473,14 @@ describe("RepoDetailContent visibility badge (#839)", () => {
 });
 
 describe("RepoDetailContent Upload tab (#1397)", () => {
-  beforeEach(cleanup);
-  afterEach(cleanup);
+  beforeEach(() => {
+    cleanup();
+    repository.repo_type = "local";
+  });
+  afterEach(() => {
+    cleanup();
+    repository.repo_type = "virtual";
+  });
 
   it("keeps the upload mounted while another tab is open", async () => {
     const { container } = render(<RepoDetailContent repoKey="demo" />);
@@ -906,6 +921,7 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
   beforeEach(() => {
     cleanup();
     repository.format = "docker";
+    repository.repo_type = "local";
     h.searchParams = new URLSearchParams("view=grouped");
     h.artifactsQueryKeys = [];
     h.artifactsQueryFns = [];
@@ -914,6 +930,7 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
   afterEach(() => {
     cleanup();
     repository.format = "generic";
+    repository.repo_type = "virtual";
     h.searchParams = new URLSearchParams();
     h.artifactsQueryKeys = [];
     h.artifactsQueryFns = [];
@@ -985,6 +1002,22 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
     expect(securityApi.triggerScan).toHaveBeenCalledWith({
       artifact_id: "tag-artifact-1",
     });
+    // The list of scans is asked again, so an open Security tab shows the scan (#1373).
+    h.lastMutation?.onSuccess?.({ message: "", artifacts_queued: 1 }, "tag-artifact-1");
+    expect(h.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["security", "artifact-scans", "tag-artifact-1"],
+    });
+  });
+
+  it("says why Scan All queued nothing (#1461)", async () => {
+    await renderDockerGrouped();
+
+    await userEvent.click(screen.getByRole("button", { name: "Scan All" }));
+    h.lastMutation?.onSuccess?.({ message: "0 artifacts", artifacts_queued: 0 }, undefined);
+
+    expect(toast.info).toHaveBeenCalledWith(
+      expect.stringContaining("no stored artifacts"),
+    );
   });
 
   it("changing the page size resets to page 1 with the new size", async () => {

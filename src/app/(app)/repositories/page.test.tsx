@@ -318,6 +318,8 @@ describe('RepositoriesPage - delete mutation callbacks', () => {
 });
 
 describe('RepositoriesPage - upstream auth mutation callbacks', () => {
+  const vars = { key: 'maven-releases', payload: { auth_type: 'none' } };
+
   beforeEach(() => {
     mutationConfigs.length = 0;
     useQueryCallIndex = 0;
@@ -333,28 +335,28 @@ describe('RepositoriesPage - upstream auth mutation callbacks', () => {
 
   it('shows success toast on upstream auth update', async () => {
     const config = await getUpstreamAuthMutationConfig();
-    config.onSuccess?.();
+    config.onSuccess?.(undefined, vars);
 
     expect(mockToastSuccess).toHaveBeenCalledWith('Upstream authentication updated');
   });
 
   it('shows error toast on upstream auth failure', async () => {
     const config = await getUpstreamAuthMutationConfig();
-    config.onError?.(new Error('Auth update failed'));
+    config.onError?.(new Error('Auth update failed'), vars);
 
     expect(mockToastError).toHaveBeenCalledWith('Auth update failed');
   });
 
   it('uses fallback message for unknown upstream auth error', async () => {
     const config = await getUpstreamAuthMutationConfig();
-    config.onError?.(42);
+    config.onError?.(42, vars);
 
     expect(mockToastError).toHaveBeenCalledWith('Failed to update upstream authentication');
   });
 
   it('extracts error from object with error field', async () => {
     const config = await getUpstreamAuthMutationConfig();
-    config.onError?.({ error: 'Invalid credentials' });
+    config.onError?.({ error: 'Invalid credentials' }, vars);
 
     expect(mockToastError).toHaveBeenCalledWith('Invalid credentials');
   });

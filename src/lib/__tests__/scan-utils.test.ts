@@ -12,6 +12,18 @@ describe("toastScanTriggered (artifact-keeper#7663)", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it("says why a whole repository queued nothing (#1461)", () => {
+    toast.info.mockClear();
+    toastScanTriggered(
+      { artifacts_queued: 0, message: "Repository scan queued for 7d1f (0 artifacts)" },
+      { repository_id: "7d1f" },
+    );
+    expect(toast.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^Nothing was queued: this repository has no stored artifacts/),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it("says how many artifacts were queued", () => {
     toastScanTriggered({ artifacts_queued: 2, message: "x" });
     expect(toast.success).toHaveBeenCalledWith("Scan queued for 2 artifact(s).");

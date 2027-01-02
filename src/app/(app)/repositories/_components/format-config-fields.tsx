@@ -127,19 +127,34 @@ export interface DebianConfigFieldsPayload {
   debian?: DebianRepoConfig;
 }
 
+/**
+ * The fields the repository type accepts: the backend refuses `apt_*` on a
+ * Remote and the filters on a hosted repository (#1415). With `stored`, for an
+ * update, a changed `apt_*` field is sent even when it is empty, which clears
+ * it; without it, empty fields are left out.
+ */
 export function buildDebianConfigFields(
   value: DebianConfigValue,
+  repoType: string,
+  stored: DebianConfigValue = EMPTY_DEBIAN_CONFIG,
 ): DebianConfigFieldsPayload {
+  if (repoType === "remote") {
+    return {
+      debian: {
+        distribution_paths: parseList(value.distribution_paths),
+        components: parseList(value.components),
+        architectures: parseList(value.architectures),
+      },
+    };
+  }
+  const changed = (
+    key: "apt_origin" | "apt_label" | "apt_release_version" | "apt_description",
+  ) => (value[key].trim() !== stored[key] ? value[key].trim() : undefined);
   return {
-    apt_origin: value.apt_origin.trim() || undefined,
-    apt_label: value.apt_label.trim() || undefined,
-    apt_release_version: value.apt_release_version.trim() || undefined,
-    apt_description: value.apt_description.trim() || undefined,
-    debian: {
-      distribution_paths: parseList(value.distribution_paths),
-      components: parseList(value.components),
-      architectures: parseList(value.architectures),
-    },
+    apt_origin: changed("apt_origin"),
+    apt_label: changed("apt_label"),
+    apt_release_version: changed("apt_release_version"),
+    apt_description: changed("apt_description"),
   };
 }
 
@@ -167,6 +182,24 @@ export function hasNpmScopePolicyInput(value: NpmScopePolicyValue): boolean {
     parseList(value.npm_allowed_name_patterns).length > 0 ||
     value.npm_allow_unscoped
   );
+}
+
+/**
+ * The policy as the backend applies it. Without a stored `npm_allow_unscoped`,
+ * unscoped names resolve exactly as long as both lists are empty (#1400).
+ */
+export function effectiveNpmScopePolicy(
+  value: Omit<NpmScopePolicyValue, "npm_allow_unscoped"> & {
+    npm_allow_unscoped?: boolean;
+  },
+): NpmScopePolicyValue {
+  return {
+    ...value,
+    npm_allow_unscoped:
+      value.npm_allow_unscoped ??
+      (parseList(value.npm_allowed_scopes).length === 0 &&
+        parseList(value.npm_allowed_name_patterns).length === 0),
+  };
 }
 
 /**
@@ -315,6 +348,8 @@ export function RpmTrustedKeyField({
 }
 
 interface DebianConfigFieldsProps {
+  /** Decides which group the backend accepts: filters or Release metadata. */
+  repoType: string;
   value: DebianConfigValue;
   onChange: (next: DebianConfigValue) => void;
   idPrefix: string;
@@ -322,10 +357,12 @@ interface DebianConfigFieldsProps {
 
 /**
  * Advanced Debian/APT configuration (#2407/#2460/#2489/#2459): the proxy
- * distro/component/architecture filter allowlists plus the `Release`-file
- * metadata (Origin, Label, Version, Description).
+ * distro/component/architecture filter allowlists of a Remote, or the
+ * `Release`-file metadata (Origin, Label, Version, Description) of a hosted
+ * repository.
  */
 export function DebianConfigFields({
+  repoType,
   value,
   onChange,
   idPrefix,
@@ -334,8 +371,8 @@ export function DebianConfigFields({
     onChange({ ...value, ...patch });
   const fid = (name: string) => `${idPrefix}-debian-${name}`;
 
-  return (
-    <div className="space-y-4">
+  if (repoType === "remote") {
+    return (
       <div className="space-y-3">
         <p className="text-xs font-medium text-muted-foreground">
           Proxy filters
@@ -375,50 +412,52 @@ export function DebianConfigFields({
           />
         </div>
       </div>
+    );
+  }
 
-      <div className="space-y-3">
-        <p className="text-xs font-medium text-muted-foreground">
-          Release metadata
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Optional fields written into generated <code>Release</code> files.
-        </p>
-        <div className="space-y-2">
-          <Label htmlFor={fid("origin")}>Origin</Label>
-          <Input
-            id={fid("origin")}
-            placeholder="artifact-keeper"
-            value={value.apt_origin}
-            onChange={(e) => set({ apt_origin: e.target.value })}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={fid("label")}>Label</Label>
-          <Input
-            id={fid("label")}
-            placeholder="artifact-keeper"
-            value={value.apt_label}
-            onChange={(e) => set({ apt_label: e.target.value })}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={fid("version")}>Version</Label>
-          <Input
-            id={fid("version")}
-            placeholder="1.0"
-            value={value.apt_release_version}
-            onChange={(e) => set({ apt_release_version: e.target.value })}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={fid("description")}>Description</Label>
-          <Input
-            id={fid("description")}
-            placeholder="Internal Debian mirror"
-            value={value.apt_description}
-            onChange={(e) => set({ apt_description: e.target.value })}
-          />
-        </div>
+  return (
+    <div className="space-y-3">
+      <p className="text-xs font-medium text-muted-foreground">
+        Release metadata
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Optional fields written into generated <code>Release</code> files.
+      </p>
+      <div className="space-y-2">
+        <Label htmlFor={fid("origin")}>Origin</Label>
+        <Input
+          id={fid("origin")}
+          placeholder="artifact-keeper"
+          value={value.apt_origin}
+          onChange={(e) => set({ apt_origin: e.target.value })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={fid("label")}>Label</Label>
+        <Input
+          id={fid("label")}
+          placeholder="artifact-keeper"
+          value={value.apt_label}
+          onChange={(e) => set({ apt_label: e.target.value })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={fid("version")}>Version</Label>
+        <Input
+          id={fid("version")}
+          placeholder="1.0"
+          value={value.apt_release_version}
+          onChange={(e) => set({ apt_release_version: e.target.value })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={fid("description")}>Description</Label>
+        <Input
+          id={fid("description")}
+          placeholder="Internal Debian mirror"
+          value={value.apt_description}
+          onChange={(e) => set({ apt_description: e.target.value })}
+        />
       </div>
     </div>
   );

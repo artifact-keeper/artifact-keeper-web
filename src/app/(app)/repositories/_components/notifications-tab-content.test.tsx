@@ -697,7 +697,7 @@ describe("NotificationsTabContent", () => {
       isLoading: false,
     };
     render(<NotificationsTabContent repositoryId="repo-456" />);
-    expect(mockList).toHaveBeenCalledWith({ repository_id: "repo-456" });
+    expect(mockList).toHaveBeenCalledWith({ repository_id: "repo-456", page: 1, per_page: 20 });
   });
 
   // -----------------------------------------------------------------------

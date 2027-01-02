@@ -41,11 +41,15 @@ describe("QUERY_KEYS", () => {
     CI_OIDC: ["ci-oidc"],
     CI_OIDC_MAPPINGS: ["ci-oidc-mappings"],
     RPM_REPODATA_CAPABILITIES: ["rpm-repodata-capabilities"],
+    PACKAGES: ["packages"],
+    REPO_PACKAGES: ["repo-packages"],
+    PACKAGE_DETAIL: ["package-detail"],
+    PACKAGE_VERSIONS: ["package-versions"],
     MCP: ["mcp"],
   };
 
-  it("has 18 key constants (#213, #669, #906, #5253)", () => {
-    expect(Object.keys(QUERY_KEYS)).toHaveLength(18);
+  it("has 22 key constants (#213, #669, #906, #5253, #1480)", () => {
+    expect(Object.keys(QUERY_KEYS)).toHaveLength(22);
   });
 
   it.each(Object.entries(expectedKeys))(

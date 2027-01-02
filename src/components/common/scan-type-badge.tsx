@@ -1,10 +1,12 @@
 import { createElement } from "react";
 import {
   Boxes,
+  BrainCircuit,
   Bug,
   ClipboardCheck,
   Container,
   FolderSearch,
+  Plug,
   Scale,
   ScanLine,
   Server,
@@ -18,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * The `scan_type` values the backend stores and accepts on `?scan_type=`
- * (`KNOWN_SCAN_TYPES` in `handlers/security.rs`, backend 1.10.0 —
+ * (`KNOWN_SCAN_TYPES` in `handlers/security.rs`, backend 1.13.0 —
  * artifact-keeper#3410 for the filter, #3411 for `external`). Listed in the
  * order the scan-type filter offers them.
  */
@@ -32,6 +34,8 @@ export const SCAN_TYPES = [
   "openscap",
   "incus",
   "external",
+  "mcp_lint",
+  "model",
 ] as const;
 
 export type ScanType = (typeof SCAN_TYPES)[number];
@@ -54,6 +58,8 @@ const SCAN_TYPE_CONFIG: Record<ScanType, { label: string; icon: LucideIcon }> = 
   openscap: { label: "OpenSCAP", icon: ClipboardCheck },
   incus: { label: "Incus", icon: Server },
   external: { label: "External", icon: Upload },
+  mcp_lint: { label: "MCP Lint", icon: Plug },
+  model: { label: "ML Model", icon: BrainCircuit },
 };
 
 function isKnownScanType(value: string): value is ScanType {

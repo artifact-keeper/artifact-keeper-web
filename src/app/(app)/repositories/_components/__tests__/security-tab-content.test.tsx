@@ -12,6 +12,9 @@ import { ANALYZABLE_DISABLED_REASON } from "@/lib/artifact-analyzable";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 const mockUseQuery = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
@@ -244,6 +247,22 @@ describe("SecurityTabContent — CVE empty state (#3344)", () => {
     expect(
       screen.getByText(/has not been scanned for vulnerabilities/i),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["nothing has been scanned", []],
+    ["the last scan failed", [{ id: "s1", scan_type: "grype", status: "failed", created_at: "2026-02-01" }]],
+  ])("sends a user without admin rights to an administrator when %s (#1476)", (_, scans) => {
+    stubEmptyQueries({ scans });
+    const { unmount } = render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    expect(screen.getByText(/run (a security|the) scan/i)).toBeInTheDocument();
+    unmount();
+
+    auth.user.is_admin = false;
+    render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    auth.user.is_admin = true;
+    expect(screen.getByText(/not a clean result.*An administrator can start/i)).toBeInTheDocument();
+    expect(screen.queryByText(/run (a security|the) scan/i)).toBeNull();
   });
 
   it("does not show a green all-clear for non-analyzable proxy-cached artifacts (#3344)", () => {

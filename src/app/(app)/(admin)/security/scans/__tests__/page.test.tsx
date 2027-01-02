@@ -29,7 +29,6 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@/lib/sdk-client", () => ({}));
-vi.mock("@artifact-keeper/sdk", () => ({ listScanConfigs: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api/security", () => ({
   securityApi: { listScans: mockListScans, triggerScan: vi.fn() },

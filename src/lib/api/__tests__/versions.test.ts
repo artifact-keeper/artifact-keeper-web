@@ -123,6 +123,13 @@ describe("getVersionDownloadPath", () => {
     ).toBe("/api/v1/repositories/configs/download/team/app/config.yaml?version=3");
   });
 
+  it("encodes the path like the one the ticket is bound to (#1403)", async () => {
+    const mod = await import("../versions");
+    expect(mod.getVersionDownloadPath("configs", "docs/c#1 50%.txt", 3)).toBe(
+      "/api/v1/repositories/configs/download/docs/c%231%2050%25.txt?version=3"
+    );
+  });
+
   it("URL-encodes a human label selector", async () => {
     const mod = await import("../versions");
     expect(
@@ -139,12 +146,5 @@ describe("supportsVersioning", () => {
     expect(mod.supportsVersioning("maven")).toBe(false);
     expect(mod.supportsVersioning("docker")).toBe(false);
     expect(mod.supportsVersioning("npm")).toBe(false);
-  });
-});
-
-describe("encodeArtifactPath", () => {
-  it("escapes reserved characters per segment while preserving separators", async () => {
-    const mod = await import("../versions");
-    expect(mod.encodeArtifactPath("a b/c?d/e")).toBe("a%20b/c%3Fd/e");
   });
 });

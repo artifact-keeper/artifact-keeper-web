@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { useState } from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -135,11 +136,13 @@ describe("FileUpload", () => {
     fireEvent.change(screen.getByLabelText("Artifact path (required)"), { target: { value: "build-a/x86_64/deeper/package.rpm" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    await waitFor(() => expect(chunked ? state.upload : onUpload).toHaveBeenCalledWith(file, "build-a/x86_64/deeper/package.rpm"));
+    await waitFor(() => expect(chunked ? state.upload : onUpload).toHaveBeenCalled());
     if (chunked) {
+      expect(state.upload).toHaveBeenCalledWith(file, "build-a/x86_64/deeper/package.rpm");
       expect(state.hasPendingSession).toHaveBeenLastCalledWith(file, "build-a/x86_64/deeper/package.rpm");
       expect(onUpload).not.toHaveBeenCalled();
     } else {
+      expect(onUpload).toHaveBeenCalledWith(file, "build-a/x86_64/deeper/package.rpm", expect.any(Function));
       expect(state.upload).not.toHaveBeenCalled();
     }
   });
@@ -280,6 +283,23 @@ describe("FileUpload", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("shows how much of a small file has been sent (#1447)", async () => {
+    let report: (percent: number) => void = () => {};
+    const onUpload = vi.fn((_file: File, _path: string | undefined, onProgress: (percent: number) => void) => {
+      report = onProgress;
+      return new Promise<void>(() => {});
+    });
+    render(<FileUpload onUpload={onUpload} />);
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [createMockFile("ok.jar", 64)] },
+    });
+    fireEvent.click(screen.getByText("Upload"));
+
+    expect(await screen.findByText("Uploading... 0%")).toBeInTheDocument();
+    act(() => report(42));
+    expect(screen.getByText("Uploading... 42%")).toBeInTheDocument();
+  });
+
   it("does not show an error when the upload succeeds", async () => {
     const onUpload = vi.fn().mockResolvedValue(undefined);
 
@@ -378,7 +398,8 @@ describe("FileUpload", () => {
     await waitFor(() => {
       expect(onUpload).toHaveBeenCalledWith(
         expect.any(File),
-        "libs/custom-1.0.jar"
+        "libs/custom-1.0.jar",
+        expect.any(Function)
       );
     });
   });
@@ -394,7 +415,7 @@ describe("FileUpload", () => {
     fireEvent.click(screen.getByText("Upload"));
 
     await waitFor(() => {
-      expect(onUpload).toHaveBeenCalledWith(expect.any(File), undefined);
+      expect(onUpload).toHaveBeenCalledWith(expect.any(File), undefined, expect.any(Function));
     });
   });
 

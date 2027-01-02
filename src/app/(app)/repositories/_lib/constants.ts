@@ -135,9 +135,12 @@ export function hasRpmTrustedKeyConfig(format: string): boolean {
   return format === "rpm";
 }
 
-/** Advanced Debian/APT config (#2407/#2460/#2489/#2459) — Debian repos. */
-export function hasDebianConfig(format: string): boolean {
-  return format === "debian";
+/**
+ * Advanced Debian/APT config (#2407/#2460/#2489/#2459): Release metadata on a
+ * hosted repository, proxy filters on a Remote. A Virtual has neither (#1415).
+ */
+export function hasDebianConfig(format: string, repoType: string): boolean {
+  return format === "debian" && repoType !== "virtual";
 }
 
 /**
