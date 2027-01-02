@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Blast Radius shows exposure through files cached from remote repositories** (#1353) - a vulnerability in a package that came only from a remote repository was reported with zero downloads. The server sends these numbers in a part of the answer that the page dropped. They now have their own section, which says so when an older server does not report them.
 - **MCP and model scans have a readable name and can be filtered** (#1483) - scans of these two types showed their internal name (`mcp_lint`, `model`) and were missing from the scan type filter, because the list of the page was older than that of the server.
 - **Refused proxy files no longer show a wrong number of advisories** (#1462) - the server sends at most 20 advisory ids per file, and the list counted only those, so a file with hundreds of advisories showed "+17 more". It now shows "+17 or more" when the limit is reached.
 - **The scan queue names and filters all kinds of work** (#1463) - scans of uploaded artifacts and pushed images and rescans showed their internal name and were missing from the Kind filter. The page knew only two of the five kinds of the server. The three others are added.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -551,6 +551,39 @@ describe("BlastRadiusPage", () => {
     expect(screen.getByText(/restricted \(roles\)/i)).toBeInTheDocument();
   });
 
+  describe("cached remote files (#1353)", () => {
+    const PROXY = {
+      coverage: "included",
+      affected_digest_count: 11,
+      affected_repo_count: 12,
+      download_count: 13,
+      downloader_user_count: 14,
+      anonymous_download_present: false,
+    };
+    const section = (proxy_exposure?: object) => {
+      searchParamsState.value = "cve=CVE-2021-44228";
+      queryState({ data: { ...REPORT, proxy_exposure } });
+      render(<BlastRadiusPage />);
+      return within(screen.getByRole("region", { name: "Cached remote files" }));
+    };
+
+    it("shows the exposure the server reports", () => {
+      const values = section(PROXY)
+        .getAllByTestId("stat-value")
+        .map((e) => e.textContent);
+      expect(values).toEqual(["11", "12", "14", "13"]);
+    });
+
+    it.each([
+      ["an older server", undefined, /^unknown\./i],
+      ["an artifact report", { ...PROXY, coverage: "not_applicable" }, /^not part of a report/i],
+    ])("shows no numbers for %s", (_, exposure, text) => {
+      const s = section(exposure);
+      expect(s.getByText(text)).toBeInTheDocument();
+      expect(s.queryByTestId("stat-value")).toBeNull();
+    });
+  });
+
   it("renders downloaders with anonymous and unknown-user fallbacks", () => {
     searchParamsState.value = "cve=CVE-2021-44228";
     queryState({ data: REPORT });
@@ -606,7 +639,7 @@ describe("BlastRadiusPage", () => {
     render(<BlastRadiusPage />);
 
     expect(
-      screen.getByText(/no repositories hold an affected artifact/i)
+      screen.getByText(/no hosted repository holds an affected artifact/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/no downloads of affected artifacts recorded/i)
