@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The artifact Security tab offers administrator actions only to administrators** (#1465) - other users saw a CVE menu and a "View findings" link on every scan, and each of them ended in a 403. The tab did not look at the rights of the user. Both are now shown to administrators only; everybody else still sees the CVEs and scans.
 - **The CVE table in the artifact Security tab pages correctly** (#1457) - it listed every CVE under a footer such as "1-10 of 26", and Next changed only the footer. The table was given the whole list, but shows whatever rows it gets. It now gets one page at a time, and so does the Dependency-Track findings table, which had the same mistake. Clicking a column header sorts the rows of the page shown.
 - **The scan list in the artifact Security tab reaches all scans** (#1456) - it showed only what was left of the newest 20 entries and gave that number as the total, so older scans looked as if they did not exist. The list was requested without a page, and the total in the answer was ignored. It now pages on the server and shows the server total. A page can have fewer than 20 rows, because the server combines scanners that do not apply into one row.
 - **The CVE menu in the artifact Security tab no longer offers "Mark Fixed"** (#1372) - choosing it always ended in an error, because the server does not accept "fixed" for a CVE that comes from a scan, and every CVE in this tab does. The menu item is gone.

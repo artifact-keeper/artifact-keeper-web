@@ -27,6 +27,9 @@ const toast = vi.hoisted(() => ({
 }));
 vi.mock("sonner", () => ({ toast }));
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 const sbom = vi.hoisted(() => ({ getCveHistory: vi.fn(), updateCveStatus: vi.fn() }));
 vi.mock("@/lib/api/sbom", () => ({ sbomApi: sbom }));
 
@@ -210,5 +213,21 @@ describe("SecurityTabContent paging (#1457)", () => {
     expect(screen.getAllByText(/^CVE-2023-/)).toHaveLength(10);
     next();
     expect(screen.getAllByText(/^CVE-2023-/).map((e) => e.textContent)).toEqual(["CVE-2023-1010"]);
+  });
+});
+
+describe("SecurityTabContent without admin rights (#1465)", () => {
+  afterEach(() => {
+    auth.user.is_admin = true;
+  });
+
+  it("lists the CVEs but offers no status change", async () => {
+    auth.user.is_admin = false;
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    renderTab();
+    expect(await screen.findByText("CVE-2024-1")).toBeInTheDocument();
+    for (const name of [/acknowledge/i, /false positive/i, /reopen/i]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
 });

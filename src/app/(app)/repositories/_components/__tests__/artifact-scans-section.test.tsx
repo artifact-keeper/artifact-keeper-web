@@ -7,6 +7,9 @@ import React from "react";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 const mockUseQuery = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),

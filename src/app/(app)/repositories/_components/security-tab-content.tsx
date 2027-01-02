@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useAuth } from "@/providers/auth-provider";
 import { sbomApi } from "@/lib/api/sbom";
 import { dtApi } from "@/lib/api/dependency-track";
 import { mutationErrorToast } from "@/lib/error-utils";
@@ -159,6 +160,9 @@ export function SecurityTabContent({
   onOpenAnalysis,
 }: SecurityTabContentProps) {
   const queryClient = useQueryClient();
+  // The server lets only an administrator change a CVE's status.
+  const { user } = useAuth();
+  const isAdmin = !!user?.is_admin;
   // Proxy-cached remote artifacts can't be scanned (artifact-keeper#2292);
   // used below to give honest guidance instead of "run a scan".
   const analyzable = isArtifactAnalyzable(artifact);
@@ -776,7 +780,7 @@ export function SecurityTabContent({
 
           {/* CVE Table */}
           <DataTable
-            columns={columns}
+            columns={isAdmin ? columns : columns.filter((c) => c.id !== "actions")}
             data={sortedCves.slice((cvePage - 1) * PAGE_SIZE, cvePage * PAGE_SIZE)}
             page={cvePage}
             pageSize={PAGE_SIZE}

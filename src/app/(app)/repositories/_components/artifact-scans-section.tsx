@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldAlert, AlertTriangle, Clock } from "lucide-react";
 
+import { useAuth } from "@/providers/auth-provider";
 import { securityApi } from "@/lib/api/security";
 import { scanDetailHref } from "@/lib/acknowledgements";
 import { PROXY_SCAN_AVAILABILITY_NOTE } from "@/lib/artifact-analyzable";
@@ -55,6 +56,9 @@ export function ArtifactScansSection({
    */
   analyzable?: boolean;
 }) {
+  // The per-scan page is part of the admin area.
+  const { user } = useAuth();
+  const isAdmin = !!user?.is_admin;
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, error, isPlaceholderData } = useQuery({
     queryKey: artifactScansKey(artifactId, page),
@@ -204,7 +208,7 @@ export function ArtifactScansSection({
         </div>
       ) : (
         <DataTable
-          columns={columns}
+          columns={isAdmin ? columns : columns.filter((c) => c.id !== "actions")}
           data={scans}
           page={page}
           pageSize={ARTIFACT_SCANS_PER_PAGE}
