@@ -107,7 +107,6 @@ export default function ProfilePage() {
       setNewPassword("");
       setConfirmPassword("");
       setPasswordError(null);
-      toast.success("Password changed successfully");
     },
     onError: (err: unknown) => {
       if (isPasswordReuseError(err)) {

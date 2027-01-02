@@ -312,11 +312,8 @@ describe("ProfilePage", () => {
     );
     fireEvent.click(submitBtn!);
 
-    await waitFor(() => {
-      expect(mockToastSuccess).toHaveBeenCalledWith(
-        "Password changed successfully"
-      );
-    });
+    await waitFor(() => expect(currentPwInput).toHaveValue(""));
+    expect(mockChangePassword).toHaveBeenCalledWith("oldpass123", "newpass123");
   });
 
   it("shows mismatch toast when passwords do not match", () => {

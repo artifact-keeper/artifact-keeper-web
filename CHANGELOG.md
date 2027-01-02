@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A successful password change looked like a crash** (#1487) - the confirmation disappeared at once and the login page opened without a word. The server ends all sessions on a password change, and the next request then loaded the login page over the message. After a change, here or on the profile page, the login page now opens directly and says that the password was changed.
 - **SSO users were offered a password change that always failed** (#1473) - the profile page showed the Change Password form, and the Users page an active Reset Password button, for accounts of an identity provider. The server refuses both, because such accounts have no local password. The profile now says that the identity provider manages the password, and the button is disabled with the same explanation.
 - **Error messages appeared as raw JSON** (#1471) - some failed actions, such as sending a test email without SMTP, showed `API error 400: {"code":...}`. Requests outside the SDK client keep the whole response in their error, and the message helper printed it. It now shows only the message of the server.
 - **A pending password change was forgotten after a page load** (#1408) - a user who has to change the password could open every page after a reload, but all of them showed 428 errors or empty lists and nothing led to the form. The flag is only in the sign-in answer, not in `/auth/me`. Any request the server refuses with 428 now leads to `/change-password`.

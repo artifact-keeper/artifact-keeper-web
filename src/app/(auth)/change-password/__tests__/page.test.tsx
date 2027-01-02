@@ -148,18 +148,16 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByTestId("password-policy-hint")).toBeInTheDocument();
   });
 
-  it("shows success toast and redirects on successful password change", async () => {
+  it("leaves the way to the login page to changePassword (#1487)", async () => {
     mockChangePassword.mockResolvedValue(undefined);
     render(<ChangePasswordPage />);
 
     submitForm();
 
-    await waitFor(() => {
-      expect(mockToastSuccess).toHaveBeenCalledWith(
-        "Password changed successfully!"
-      );
-    });
-    expect(mockPush).toHaveBeenCalledWith("/");
+    await waitFor(() => expect(mockChangePassword).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector("button[type=submit]")).toBeEnabled());
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockToastError).not.toHaveBeenCalled();
   });
 
   it("shows password reuse toast on password history error", async () => {

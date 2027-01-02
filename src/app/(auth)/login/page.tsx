@@ -293,6 +293,12 @@ function LoginContent() {
           </AlertDescription>
         </Alert>
       )}
+      {searchParams?.get("password_changed") && !totpRequired && (
+        <Alert className="mb-4">
+          <AlertTitle>Password changed</AlertTitle>
+          <AlertDescription>Sign in with your new password.</AlertDescription>
+        </Alert>
+      )}
       {totpRequired ? (
         <Card className="border-0 shadow-lg">
           <CardHeader className="text-center pb-2">

@@ -793,6 +793,27 @@ describe("AuthProvider", () => {
       });
     });
 
+    it("goes to the login page with a notice after a password change (#1487)", async () => {
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+
+      mockSdkChangePassword.mockResolvedValueOnce({ error: { message: "Too short" } });
+      await act(async () => {
+        await capturedAuthRef.current!.changePassword("old", "new").catch(() => {});
+      });
+      expect(mockAssign).not.toHaveBeenCalled();
+
+      mockSdkChangePassword.mockResolvedValueOnce({ error: null });
+      await act(async () => {
+        await capturedAuthRef.current!.changePassword("old", "new");
+      });
+      expect(mockAssign).toHaveBeenCalledWith("/login?password_changed=1");
+    });
+
     async function signOut(): Promise<boolean> {
       renderWithQuery(
         <AuthProvider>
