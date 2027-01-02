@@ -834,9 +834,9 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   );
 
   const handleUpload = useCallback(
-    async (file: File, path?: string) => {
+    async (file: File, path: string | undefined, onProgress: (percent: number) => void) => {
       try {
-        await artifactsApi.upload(repoKey, file, path);
+        await artifactsApi.upload(repoKey, file, path, onProgress);
       } catch (err) {
         // A quota refusal means the quota banner is out of date; refresh it.
         if (err instanceof QuotaRefusalError) {

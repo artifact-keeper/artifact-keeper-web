@@ -521,3 +521,21 @@ describe("deleting the last row of the last page (#1445)", () => {
     expect(await screen.findByText("Page 1 of 1")).toBeInTheDocument();
   });
 });
+
+describe("the Upload tab", () => {
+  const upload = async () => {
+    renderRepo({}, "tab=upload");
+    await screen.findByText("Drop a file here, or click to browse");
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["x"], "a.txt"));
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+  };
+
+  it("passes the progress of the request on (#1447)", async () => {
+    h.artifacts.upload.mockImplementation((_key, _file, _path, onProgress) => {
+      onProgress(42);
+      return new Promise(() => {});
+    });
+    await upload();
+    expect(await screen.findByText("Uploading... 42%")).toBeInTheDocument();
+  });
+});
