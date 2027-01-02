@@ -233,6 +233,27 @@ describe("permissionsApi", () => {
     warn.mockRestore();
   });
 
+  it("keeps the anonymous principal type (#1420)", async () => {
+    mockListPermissions.mockResolvedValue({
+      data: {
+        items: [{
+          id: "p1",
+          principal_type: "anonymous",
+          principal_id: "00000000-0000-0000-0000-000000000000",
+          target_type: "repository",
+          target_id: "r1",
+          actions: ["read"],
+          created_at: "2025-01-01",
+          updated_at: "2025-01-01",
+        }],
+        pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+      },
+      error: undefined,
+    });
+    const { permissionsApi } = await import("../permissions");
+    expect((await permissionsApi.list()).items[0].principal_type).toBe("anonymous");
+  });
+
   it("warns when narrowActions filters unknown values", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockGetPermission.mockResolvedValue({
