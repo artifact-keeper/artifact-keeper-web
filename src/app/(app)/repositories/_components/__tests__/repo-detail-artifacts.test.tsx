@@ -243,3 +243,45 @@ describe("a link with ?path= (#1370)", () => {
     );
   });
 });
+
+describe("deleting an artifact (#1396)", () => {
+  async function askFromRow() {
+    renderRepo();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete config.yaml" }));
+    return screen.findByRole("alertdialog");
+  }
+
+  it("asks first when the trash icon of a row is clicked", async () => {
+    const confirm = await askFromRow();
+    expect(confirm).toHaveTextContent("team/config.yaml");
+    expect(h.artifacts.delete).not.toHaveBeenCalled();
+
+    await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(h.artifacts.delete.mock.calls).toEqual([["demo", "team/config.yaml"]]);
+    expect(h.toast.success).toHaveBeenCalledWith("Artifact deleted");
+  });
+
+  it("asks first from the detail dialog and closes both dialogs after the deletion", async () => {
+    renderRepo();
+    await userEvent.click(await screen.findByRole("button", { name: "config.yaml" }));
+    const detail = await screen.findByRole("dialog");
+    await userEvent.click(within(detail).getByRole("button", { name: "Delete" }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(h.artifacts.delete).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(h.artifacts.delete).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Cancel", (d: HTMLElement) => userEvent.click(within(d).getByRole("button", { name: "Cancel" }))],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+  ])("deletes nothing after %s", async (_, dismiss) => {
+    await dismiss(await askFromRow());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(h.artifacts.delete).not.toHaveBeenCalled();
+  });
+});

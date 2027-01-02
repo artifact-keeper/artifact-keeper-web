@@ -190,6 +190,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { CopyButton } from "@/components/common/copy-button";
 import { MiddleEllipsis } from "@/components/common/middle-ellipsis";
 import {
@@ -275,6 +276,9 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     setQuarantineAction(null);
     setQuarantineReason("");
   }, []);
+
+  // The artifact whose deletion waits for a confirmation (#1396).
+  const [deleteTarget, setDeleteTarget] = useState<Artifact | null>(null);
 
   // Polite live region for destructive-action outcomes (delete / cache
   // invalidate). Toasts alone are not reliably announced by screen readers,
@@ -616,6 +620,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
       queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
       queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
       queryClient.invalidateQueries({ queryKey: ["repository", repoKey] });
+      setDeleteTarget(null);
       setDetailOpen(false);
       setSelectedArtifact(null);
       toast.success("Artifact deleted");
@@ -1233,7 +1238,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                   size="icon-xs"
                   aria-label={`Delete ${a.name}`}
                   className="text-destructive hover:text-destructive"
-                  onClick={() => deleteMutation.mutate(a.path)}
+                  onClick={() => setDeleteTarget(a)}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -2342,9 +2347,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 ) : !selectedArtifact.cache_cached_at && (
                   <Button
                     variant="destructive"
-                    onClick={() => {
-                      if (selectedArtifact) deleteMutation.mutate(selectedArtifact.path);
-                    }}
+                    onClick={() => setDeleteTarget(selectedArtifact)}
                     disabled={deleteMutation.isPending}
                   >
                     <Trash2 className="size-4" />
@@ -2415,6 +2418,26 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete artifact"
+        description={
+          // Empty while the dialog fades out.
+          deleteTarget
+            ? `Delete "${deleteTarget.path}" from ${repoKey}? The web interface cannot restore it, and the server may refuse to publish a different file under the same version.`
+            : ""
+        }
+        confirmText="Delete"
+        danger
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget.path);
+        }}
+      />
 
       {/* --- Quarantine decision confirmation (#650) ---
           Structured like the age gate review queue's approve/reject

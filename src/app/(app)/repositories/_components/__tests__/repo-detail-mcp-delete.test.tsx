@@ -266,6 +266,8 @@ describe("MCP repository: no generic artifact delete (#5253)", () => {
 
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /^delete$/i }));
+    const confirm = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirm).getByRole("button", { name: /^delete$/i }));
 
     expect(artifactsApi.delete).toHaveBeenCalledWith("gen", "a/b.bin");
     expect(screen.queryByRole("button", { name: MCP_ROW_ACTION })).not.toBeInTheDocument();
