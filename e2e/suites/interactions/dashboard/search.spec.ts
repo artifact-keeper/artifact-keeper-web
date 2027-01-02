@@ -58,10 +58,10 @@ test.describe('Search', () => {
     await tablist.getByRole('tab', { name: /gavc/i }).click();
     await page.waitForTimeout(500);
 
-    await expect(page.getByText('Group ID')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Group ID', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., org.apache.maven')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.getByText('Artifact ID')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Artifact ID', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., maven-core')).toBeVisible({ timeout: 10000 });
 
     await expect(page.getByText('Version').first()).toBeVisible({ timeout: 10000 });
