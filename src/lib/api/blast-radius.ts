@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiFetch } from "@/lib/api/fetch";
 import { isCveId, isGhsaId } from "@/lib/vuln-utils";
 import type {
-  BlastRadiusResponse,
+  BlastRadiusResponse as SdkBlastRadiusResponse,
   BlastRadiusSummary,
   BlastRadiusTargetInfo,
   AffectedRepo,
@@ -18,7 +18,6 @@ import type {
 // BlastRadiusDownloader). The zod schema below still validates at the trust
 // boundary.
 export type {
-  BlastRadiusResponse,
   BlastRadiusSummary,
   AffectedRepo,
   // 1.6.0 disclosure dimension (backend #2386): accessible-but-not-downloaded.
@@ -26,6 +25,12 @@ export type {
   AccessibleUser,
   RepoExposure,
 };
+/**
+ * `proxy_exposure` (exposure through proxy-cached content) is absent from a
+ * backend older than the one the SDK was generated from, so it is optional.
+ */
+export type BlastRadiusResponse = Omit<SdkBlastRadiusResponse, "proxy_exposure"> &
+  Partial<Pick<SdkBlastRadiusResponse, "proxy_exposure">>;
 export type BlastRadiusTarget = BlastRadiusTargetInfo;
 export type BlastRadiusDownloader = BlastDownloader;
 
@@ -157,9 +162,7 @@ const BlastRadiusSchema = z
   })
   .passthrough();
 
-export function parseBlastRadius(
-  data: unknown
-): BlastRadiusResponse & { proxy_exposure?: ProxyExposure } {
+export function parseBlastRadius(data: unknown): BlastRadiusResponse {
   const parsed = BlastRadiusSchema.safeParse(data);
   if (!parsed.success) {
     throw new Error("Blast-radius response did not match the expected shape");
@@ -395,7 +398,7 @@ export const blastRadiusApi = {
   forCve: async (
     cveId: string,
     query: BlastRadiusQuery = {}
-  ): Promise<ReturnType<typeof parseBlastRadius>> => {
+  ): Promise<BlastRadiusResponse> => {
     const data = await apiFetch<unknown>(
       `/api/v1/admin/security/cve/${encodeURIComponent(
         normalizeVulnId(cveId)
@@ -409,7 +412,7 @@ export const blastRadiusApi = {
   forArtifact: async (
     artifactId: string,
     query: BlastRadiusQuery = {}
-  ): Promise<ReturnType<typeof parseBlastRadius>> => {
+  ): Promise<BlastRadiusResponse> => {
     const data = await apiFetch<unknown>(
       `/api/v1/admin/security/artifact/${encodeURIComponent(
         artifactId.trim()

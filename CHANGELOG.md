@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sorting packages by downloads treated an unknown count as zero** (#1536) - since backend 1.12.0 the count is null when downloads cannot be attributed to a package. Such packages now sort after those with a known count.
+
+### Notes
+
+- **The web is checked against the backend's OpenAPI document** (#1536) - the web moves from `@artifact-keeper/sdk` 1.7.0 to 1.13.11, and a new CI job fails on a new call that bypasses the SDK for an operation it has, and on a unit test whose mocked API data breaks the document. Existing calls and tests that do so are listed and can be fixed one at a time. The checks run in CI only: the web still accepts answers from older backends.
+
 ## [1.13.4] - 2027-01-01
 
 53 bugs in repository settings, artifact lists, downloads and the security pages. No new features.

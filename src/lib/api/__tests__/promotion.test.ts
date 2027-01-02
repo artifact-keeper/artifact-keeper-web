@@ -48,6 +48,13 @@ const SDK_REPO: SdkRepositoryResponse = {
   has_trusted_gpg_key: false,
   curation_default_action: "allow",
   curation_enabled: false,
+  allow_public_with_upstream_credentials: false,
+  public_with_upstream_credentials: false,
+  repodata_depth: 0,
+  repodata_depth_editable: false,
+  storage_backend: "filesystem",
+  upstream_url_has_credentials: false,
+  visibility: "private",
   created_at: "2026-04-01T00:00:00Z",
   updated_at: "2026-05-01T00:00:00Z",
 };
@@ -84,6 +91,7 @@ const SDK_PROMOTION: SdkPromotionResponse = {
   target: "release-1",
   promotion_id: "p1",
   policy_violations: [],
+  gate_results: [],
   message: "ok",
 };
 

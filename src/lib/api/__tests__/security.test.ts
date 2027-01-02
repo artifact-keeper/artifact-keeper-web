@@ -1,3 +1,4 @@
+import { offContract } from "../../../../contract/off-contract";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type {
   DashboardResponse as SdkDashboardResponse,
@@ -59,6 +60,11 @@ const SDK_DASHBOARD: SdkDashboardResponse = {
   policy_violations_blocked: 3,
   repos_grade_a: 4,
   repos_grade_f: 1,
+  proxy_blocked: 0,
+  proxy_would_block: 0,
+  repos_incomplete: 0,
+  repos_rated: 5,
+  repos_unrated: 0,
 };
 
 const SDK_SCORE: SdkScoreResponse = {
@@ -72,6 +78,8 @@ const SDK_SCORE: SdkScoreResponse = {
   low_count: 3,
   acknowledged_count: 1,
   has_failed_scan: false,
+  has_uncataloged_scan: false,
+  grade_status: "rated",
   total_findings: 6,
   last_scan_at: "2026-05-01T00:00:00Z",
   calculated_at: "2026-05-01T00:00:00Z",
@@ -86,6 +94,8 @@ const SDK_SCAN: SdkScanResponse = {
   repository_id: "r1",
   scan_type: "trivy",
   status: "completed",
+  grade_status: "rated",
+  scan_completeness: "complete",
   findings_count: 5,
   critical_count: 0,
   high_count: 1,
@@ -104,6 +114,7 @@ const SDK_FINDING: SdkFindingResponse = {
   scan_result_id: "s1",
   artifact_id: "a1",
   severity: "high",
+  finding_class: "vulnerability",
   title: "title",
   description: "desc",
   cve_id: "CVE-2024-001",
@@ -128,6 +139,8 @@ const SDK_POLICY: SdkPolicyResponse = {
   block_on_fail: true,
   is_enabled: true,
   require_signature: false,
+  block_uncataloged: false,
+  predicates: {},
   created_at: "2026-05-01T00:00:00Z",
   updated_at: "2026-05-01T00:00:00Z",
 };
@@ -141,6 +154,7 @@ const SDK_CONFIG: SdkScanConfigResponse = {
   block_on_policy_violation: true,
   severity_threshold: "high",
   proxy_scan_action: "fail_open",
+  instance_locked: false,
   created_at: "2026-05-01T00:00:00Z",
   updated_at: "2026-05-01T00:00:00Z",
 };
@@ -402,6 +416,7 @@ describe("securityApi", () => {
   });
 
   it("carries the proxy tiles of the dashboard, and leaves them unset on an older backend", async () => {
+    offContract("older backend");
     mockGetDashboard.mockResolvedValueOnce({
       data: { ...SDK_DASHBOARD, proxy_blocked: 1, proxy_would_block: 3 },
       error: undefined,
@@ -411,10 +426,10 @@ describe("securityApi", () => {
     expect(out.proxy_blocked).toBe(1);
     expect(out.proxy_would_block).toBe(3);
 
-    mockGetDashboard.mockResolvedValueOnce({
-      data: SDK_DASHBOARD,
-      error: undefined,
-    });
+    const olderAnswer: Partial<SdkDashboardResponse> = { ...SDK_DASHBOARD };
+    delete olderAnswer.proxy_blocked;
+    delete olderAnswer.proxy_would_block;
+    mockGetDashboard.mockResolvedValueOnce({ data: olderAnswer, error: undefined });
     const older = await mod.securityApi.getDashboard();
     expect(older.proxy_would_block).toBeUndefined();
   });
