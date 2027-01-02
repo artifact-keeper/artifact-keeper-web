@@ -158,8 +158,8 @@ vi.mock("@/components/ui/select", () => ({
 }));
 
 vi.mock("@/components/common/stat-card", () => ({
-  StatCard: ({ label, value, description }: any) => (
-    <div data-testid="stat-card">
+  StatCard: ({ label, value, description, color }: any) => (
+    <div data-testid="stat-card" data-color={color}>
       <span>{label}</span>
       <span data-testid="stat-value">{String(value)}</span>
       {description && <span>{description}</span>}
@@ -529,8 +529,8 @@ describe("BlastRadiusPage", () => {
     render(<BlastRadiusPage />);
 
     // Summary tiles
-    expect(screen.getByText("Affected artifacts")).toBeInTheDocument();
-    expect(screen.getByText("Affected repos")).toBeInTheDocument();
+    expect(screen.getByText("Downloaded affected artifacts")).toBeInTheDocument();
+    expect(screen.getByText("Repos with such downloads")).toBeInTheDocument();
     // "Downloaders" is both a tile label and a section heading.
     expect(screen.getAllByText("Downloaders").length).toBe(2);
     expect(screen.getByText("Distinct IPs")).toBeInTheDocument();
@@ -549,6 +549,32 @@ describe("BlastRadiusPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/restricted \(explicit acl\)/i)).toBeInTheDocument();
     expect(screen.getByText(/restricted \(roles\)/i)).toBeInTheDocument();
+  });
+
+  it("does not show a green zero while a repository holds the artifact (#1388)", () => {
+    searchParamsState.value = "cve=CVE-2021-44228";
+    queryState({
+      data: {
+        ...REPORT,
+        summary: {
+          affected_artifact_count: 0,
+          affected_repo_count: 0,
+          downloader_user_count: 0,
+          anonymous_download_present: false,
+          distinct_ip_count: 0,
+          total_download_count: 0,
+        },
+        downloaders: [],
+        total_downloaders: 0,
+      },
+    });
+    render(<BlastRadiusPage />);
+    for (const label of [
+      "Downloaded affected artifacts",
+      "Repos with such downloads",
+    ]) {
+      expect(screen.getByText(label).parentElement).toHaveAttribute("data-color", "blue");
+    }
   });
 
   describe("cached remote files (#1353)", () => {

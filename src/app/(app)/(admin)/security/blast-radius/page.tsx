@@ -661,21 +661,23 @@ function BlastRadiusContent() {
             )}
           </div>
 
-          {/* Summary tiles */}
+          {/* Summary tiles. The server counts artifacts and repositories only
+              once something was downloaded, so a zero is no all-clear: an
+              affected artifact may still be there (#1388). */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             <StatCard
               icon={Bug}
-              label="Affected artifacts"
+              label="Downloaded affected artifacts"
               value={data.summary.affected_artifact_count}
               color={
-                data.summary.affected_artifact_count > 0 ? "red" : "green"
+                data.summary.affected_artifact_count > 0 ? "red" : "blue"
               }
             />
             <StatCard
               icon={Database}
-              label="Affected repos"
+              label="Repos with such downloads"
               value={data.summary.affected_repo_count}
-              color={data.summary.affected_repo_count > 0 ? "yellow" : "green"}
+              color={data.summary.affected_repo_count > 0 ? "yellow" : "blue"}
             />
             <StatCard
               icon={Users}
@@ -690,7 +692,7 @@ function BlastRadiusContent() {
                 data.summary.downloader_user_count > 0 ||
                 data.summary.anonymous_download_present
                   ? "yellow"
-                  : "green"
+                  : "blue"
               }
             />
             <StatCard

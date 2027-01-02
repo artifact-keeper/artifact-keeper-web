@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Blast Radius no longer shows a green 0 for an affected artifact that was never downloaded** (#1388) - the server counts artifacts and repositories in this report only after a download, but the tiles were called "Affected artifacts" and "Affected repos". The tiles now name what they count, and a zero is no longer green. The table below lists all affected hosted repositories as before.
 - **Blast Radius shows exposure through files cached from remote repositories** (#1353) - a vulnerability in a package that came only from a remote repository was reported with zero downloads. The server sends these numbers in a part of the answer that the page dropped. They now have their own section, which says so when an older server does not report them.
 - **MCP and model scans have a readable name and can be filtered** (#1483) - scans of these two types showed their internal name (`mcp_lint`, `model`) and were missing from the scan type filter, because the list of the page was older than that of the server.
 - **Refused proxy files no longer show a wrong number of advisories** (#1462) - the server sends at most 20 advisory ids per file, and the list counted only those, so a file with hundreds of advisories showed "+17 more". It now shows "+17 or more" when the limit is reached.
