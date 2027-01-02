@@ -184,8 +184,10 @@ export interface ApprovalRequest {
   target_repository: string;
   status: 'pending' | 'approved' | 'rejected';
   requested_by: string;
+  requested_by_username?: string | null;
   requested_at: string;
   reviewed_by?: string;
+  reviewed_by_username?: string | null;
   reviewed_at?: string;
   review_notes?: string;
   policy_result?: PolicyEvaluationResult;
