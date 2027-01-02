@@ -65,11 +65,15 @@ type QueryOpts = { queryKey: unknown[]; queryFn?: () => unknown };
 const mockUseQuery = vi.fn<(opts: QueryOpts) => unknown>();
 const mockUseMutation = vi.fn<(opts: MutationOpts) => unknown>();
 const mockInvalidateQueries = vi.fn();
+const mockSetQueryData = vi.fn();
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: QueryOpts) => mockUseQuery(opts),
   useMutation: (opts: MutationOpts) => mockUseMutation(opts),
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQueryClient: () => ({
+    invalidateQueries: mockInvalidateQueries,
+    setQueryData: mockSetQueryData,
+  }),
 }));
 
 vi.mock("@/lib/api/migration", () => ({
@@ -344,17 +348,20 @@ vi.mock("@/components/common/confirm-dialog", () => ({
   ConfirmDialog: ({
     open,
     title,
+    description,
     onConfirm,
     onOpenChange,
   }: {
     open?: boolean;
     title?: string;
+    description?: string;
     onConfirm?: () => void;
     onOpenChange?: (o: boolean) => void;
   }) =>
     open ? (
       <div data-testid="confirm-dialog">
         <span>{title}</span>
+        <p>{description}</p>
         <button data-testid="confirm-btn" onClick={() => onConfirm?.()}>
           Confirm
         </button>
@@ -861,6 +868,7 @@ describe("MigrationPage — connections list and actions", () => {
     });
     const confirm = screen.getByTestId("confirm-dialog");
     expect(confirm).toHaveTextContent("Delete Connection");
+    expect(confirm).toHaveTextContent("migration jobs, items and reports");
 
     // Cancel path closes the dialog and never fires deleteConn.
     await act(async () => {
@@ -910,8 +918,9 @@ describe("MigrationPage — connections list and actions", () => {
   it("invalidates and toasts on deleteConnection success and error branches", async () => {
     configureQueries();
     await renderPage();
-    capturedMutations.deleteConn.opts.onSuccess?.();
+    capturedMutations.deleteConn.opts.onSuccess?.(undefined, "c1");
     expect(toast.success).toHaveBeenCalledWith("Connection deleted");
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["migration", "jobs"] });
     capturedMutations.deleteConn.opts.onError?.(new Error("boom"));
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringContaining("boom"),
@@ -1649,6 +1658,27 @@ describe("MigrationPage — feature parity (#520)", () => {
     expect(screen.getByText("Re-run failed artifacts")).toBeInTheDocument();
   });
 
+  it("removes the deleted connection's jobs and closes their reconciliation report", async () => {
+    const deleted = makeJob({ id: "job-deleted", source_connection_id: "c1", status: "completed" });
+    const kept = makeJob({ id: "job-separate", source_connection_id: "c2" });
+    const migrations = { items: [deleted, kept], pagination: {} };
+    configureQueries({
+      connections: { data: [makeConnection({ id: "c1" }), makeConnection({ id: "c2" })] },
+      migrations: { data: migrations },
+      report: { data: makeReport({ job_id: deleted.id }) },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dele...")));
+    expect(screen.getByText("Reconciliation Report")).toBeInTheDocument();
+
+    await act(async () => capturedMutations.deleteConn.opts.onSuccess?.(undefined, "c1"));
+    expect(screen.queryByText("Reconciliation Report")).not.toBeInTheDocument();
+    const [key, updateJobs] = mockSetQueryData.mock.calls.at(-1)!;
+    expect(key).toEqual(["migration", "jobs"]);
+    expect(updateJobs(migrations)).toEqual({ ...migrations, items: [kept] });
+  });
+
   // Regression for artifact-keeper#2455: the backend materializes `summary`
   // dynamically and OMITS a per-category key (artifacts/repositories/...) when
   // the completed job migrated no items of that type (assessment jobs, or full
@@ -1856,18 +1886,95 @@ describe("MigrationPage — feature parity (#520)", () => {
     configureQueries({
       connections: { data: [makeConnection()] },
       migrations: { data: { items: [job], pagination: {} } },
-      assessment: { data: makeAssessment({ job_id: job.id }) },
+      assessment: { data: makeAssessment({
+        job_id: job.id,
+        repositories: [],
+        total_artifacts: 0,
+        estimated_duration_seconds: 0,
+      }) },
     });
     await renderPage();
     await switchToJobsTab();
     await act(async () => fireEvent.click(screen.getByText("job-asmt...")));
     expect(screen.getByText("Assessment")).toBeInTheDocument();
-    // Blockers surface from the assessment result.
-    expect(screen.getByText(/blocker-x/)).toBeInTheDocument();
+    expect(screen.getByText(/No assessment yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Est. Duration")).not.toBeInTheDocument();
     await act(async () =>
       fireEvent.click(screen.getByText("Run Assessment")),
     );
     expect(migrationApi.runAssessment).toHaveBeenCalledWith("job-asmt-0001");
+  });
+
+  it("requests a fresh assessment when a job moves from pending through assessing to ready", async () => {
+    const Page = (await import("../page")).default;
+    const job = makeJob({ id: "job-delayed-assessment", status: "pending", job_type: "assessment" });
+    const assessment = makeAssessment({ job_id: job.id });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+      assessment: { data: assessment },
+    });
+    const view = render(<Page />);
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dela...")));
+    expect(screen.getByText(/No assessment yet/)).toBeInTheDocument();
+
+    job.status = "assessing";
+    view.rerender(<Page />);
+    expect(screen.getByText("Assessment in progress.")).toBeInTheDocument();
+    expect(screen.queryByText("Est. Duration")).not.toBeInTheDocument();
+
+    job.status = "ready";
+    assessment.warnings = ["Group lists unavailable on the source"];
+    view.rerender(<Page />);
+    expect(screen.getByText("Est. Duration")).toBeInTheDocument();
+    expect(screen.getByText("Group lists unavailable on the source")).toBeInTheDocument();
+    expect(screen.getByText(/blocker-x/)).toBeInTheDocument();
+    const requestedStates = mockUseQuery.mock.calls.flatMap(([opts]) => {
+      const [, type, id, status] = opts.queryKey;
+      return type === "assessment" && id === job.id ? [status] : [];
+    });
+    expect(requestedStates).toEqual(expect.arrayContaining(["pending", "assessing", "ready"]));
+  });
+
+  it("does not suggest a disabled assessment after a direct transfer", async () => {
+    const job = makeJob({
+      id: "job-direct-transfer",
+      status: "completed",
+      job_type: "assessment",
+      config: {},
+    });
+    configureQueries({ migrations: { data: { items: [job], pagination: {} } } });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dire...")));
+    expect(screen.getByText("No assessment was saved for this job.")).toBeInTheDocument();
+    expect(screen.queryByText(/Run an assessment to estimate scope/)).not.toBeInTheDocument();
+  });
+
+  it("keeps a verified empty assessment visible after the migration completes", async () => {
+    const job = makeJob({
+      id: "job-empty-assessment",
+      status: "completed",
+      job_type: "assessment",
+      config: { assessment: { repositories: [], total_artifacts: 0 } },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+      assessment: { data: makeAssessment({
+        job_id: job.id,
+        status: "completed",
+        repositories: [],
+        total_artifacts: 0,
+        estimated_duration_seconds: 0,
+        blockers: [],
+      }) },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-empt...")));
+    expect(screen.queryByText(/No assessment yet/)).not.toBeInTheDocument();
+    expect(screen.getByText("Est. Duration")).toBeInTheDocument();
+    expect(screen.getAllByText("0")).toHaveLength(2);
   });
 });
 

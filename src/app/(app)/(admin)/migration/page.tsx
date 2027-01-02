@@ -455,10 +455,11 @@ export default function MigrationPage() {
       : undefined;
 
   // Pre-migration assessment for assessment-type jobs.
-  const { data: assessment } = useQuery<AssessmentResult>({
-    queryKey: ["migration", "assessment", detailJob?.id],
+  const hasSavedAssessment = detailJob?.status === "ready" || detailJob?.config.assessment != null;
+  const { data: assessment, isError: assessmentFailed } = useQuery<AssessmentResult>({
+    queryKey: ["migration", "assessment", detailJob?.id, detailJob?.status],
     queryFn: () => migrationApi.getAssessment(detailJob!.id),
-    enabled: !!detailJob && detailJob.job_type === "assessment",
+    enabled: !!detailJob && detailJob.job_type === "assessment" && hasSavedAssessment,
   });
 
   // Jobs started from this page, grouped per click, alerted on once all finish
@@ -542,10 +543,26 @@ export default function MigrationPage() {
 
   const deleteConnMutation = useMutation({
     mutationFn: (id: string) => migrationApi.deleteConnection(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      const deletedJobIds = new Set(
+        migrations.filter((job) => job.source_connection_id === id).map((job) => job.id),
+      );
+      if (detailJobId && deletedJobIds.has(detailJobId)) setDetailJobId(null);
+      if (streamingJobId && deletedJobIds.has(streamingJobId)) {
+        eventSourceRef.current?.close();
+        eventSourceRef.current = null;
+        setStreamingJobId(null);
+      }
+      watchedRef.current = watchedRef.current
+        .map((ids) => ids.filter((jobId) => !deletedJobIds.has(jobId)))
+        .filter((ids) => ids.length > 0);
+      queryClient.setQueryData<typeof migrationsData>(["migration", "jobs"], (data) =>
+        data && { ...data, items: data.items.filter((job) => job.source_connection_id !== id) },
+      );
       queryClient.invalidateQueries({
         queryKey: ["migration", "connections"],
       });
+      queryClient.invalidateQueries({ queryKey: ["migration", "jobs"] });
       setDeleteConnId(null);
       toast.success("Connection deleted");
     },
@@ -1877,7 +1894,7 @@ export default function MigrationPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={runAssessmentMutation.isPending}
+                      disabled={runAssessmentMutation.isPending || detailJob.status !== "pending"}
                       onClick={() =>
                         runAssessmentMutation.mutate(detailJob.id)
                       }
@@ -1885,7 +1902,7 @@ export default function MigrationPage() {
                       Run Assessment
                     </Button>
                   </div>
-                  {assessment ? (
+                  {hasSavedAssessment && assessment ? (
                     <div className="space-y-2 text-sm">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div>
@@ -1894,12 +1911,6 @@ export default function MigrationPage() {
                           </p>
                           <p className="font-semibold">
                             {assessment.repositories.length}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-muted-foreground">Users</p>
-                          <p className="font-semibold">
-                            {assessment.users_count}
                           </p>
                         </div>
                         <div>
@@ -1921,6 +1932,13 @@ export default function MigrationPage() {
                           </p>
                         </div>
                       </div>
+                      {assessment.warnings.length > 0 && (
+                        <ul className="space-y-1 text-xs text-muted-foreground">
+                          {assessment.warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
                       {assessment.blockers.length > 0 && (
                         <div className="text-xs text-red-500">
                           Blockers: {assessment.blockers.join(", ")}
@@ -1929,7 +1947,15 @@ export default function MigrationPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      No assessment yet. Run an assessment to estimate scope.
+                      {detailJob.status === "assessing"
+                        ? "Assessment in progress."
+                        : assessmentFailed || detailJob.status === "failed" || detailJob.status === "cancelled"
+                          ? "Assessment results are unavailable."
+                          : hasSavedAssessment
+                            ? "Loading assessment results…"
+                            : detailJob.status === "pending"
+                              ? "No assessment yet. Run an assessment to estimate scope."
+                              : "No assessment was saved for this job."}
                     </p>
                   )}
                 </div>
@@ -2032,7 +2058,7 @@ export default function MigrationPage() {
           if (!o) setDeleteConnId(null);
         }}
         title="Delete Connection"
-        description="This will permanently remove this source connection. Existing migration jobs referencing it will remain."
+        description="This permanently deletes the source connection and its migration jobs, items and reports. Save any reports you need before deleting the connection."
         confirmText="Delete"
         danger
         loading={deleteConnMutation.isPending}
