@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.5] - 2027-01-01
+
+42 bugs in search, the package pages, the Setup Guide, analytics, and how the pages show failed requests. Seven of them were fixed by contributors. No new features.
+
+### Sponsors
+
+Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
+
+**Backers**
+
+- **Advailo, SIA** ([@advailo](https://github.com/advailo))
+- **Ash A.** ([@dragonpaw](https://github.com/dragonpaw))
+- **Gabriel Rodriguez** ([@injectedfusion](https://github.com/injectedfusion))
+- **Mike** ([@huylv95](https://github.com/huylv95))
+- and one sponsor who chose to stay private
+
+[Become a sponsor](https://github.com/sponsors/artifact-keeper) to support the project and get your name listed here.
+
+### Thank You
+
+- **[@matthiasmast](https://github.com/matthiasmast)** for finding and reporting 39 of the 42 bugs fixed in this release.
+- **[@prosenstrom](https://github.com/prosenstrom)** (Petri Rosenström) for the package links, PyPI requirements and SBOM filenames, the license refusal texts, and the migration connection and assessment fixes.
+- **[@Yheo-Nr1](https://github.com/Yheo-Nr1)** for paging the Age Gate queue.
+- **[@ayush-titan](https://github.com/ayush-titan)** for reporting and fixing the 404 on the Vulnerabilities page.
+- **[@nicola-preda](https://github.com/nicola-preda)** for the multi-arch badge fix, and **[@ndeybach](https://github.com/ndeybach)** for reporting it.
+
+### Compatibility
+
+- For backend 1.13.x, best with 1.13.11. It still runs against backend 1.12.x.
+
 ### Fixed
 
 - **Long group descriptions no longer widen the table** (#1469) - they are shortened as for service accounts, with the full text in the tooltip.
