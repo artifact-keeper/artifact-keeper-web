@@ -8,7 +8,6 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   SearchIcon,
-  Download,
   LayoutGrid,
   LayoutList,
   Package as PackageIcon,
@@ -349,9 +348,13 @@ function PackageDetailPanel({
                         {formatDate(v.created_at)}
                       </TableCell>
                       <TableCell>
-                        <Button variant="ghost" size="icon-xs">
-                          <Download className="size-3" />
-                        </Button>
+                        <PackageInstallCommand
+                          packageName={pkg.name}
+                          version={v.version}
+                          format={pkg.format}
+                          repositoryKey={pkg.repository_key}
+                          display="copy"
+                        />
                       </TableCell>
                     </TableRow>
                   ))}

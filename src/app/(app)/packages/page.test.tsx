@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 // The catalog listing reports the virtual key for packages served by a virtual
 // repository, so every link out of it has to carry that key to the detail view
@@ -28,6 +28,7 @@ const PACKAGE = {
   updated_at: "2026-01-02T00:00:00Z",
 };
 let listed: Record<string, unknown> = PACKAGE;
+let versions: Record<string, unknown>[] | undefined;
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -66,6 +67,7 @@ vi.mock("@tanstack/react-query", () => ({
         isLoading: false,
       };
     }
+    if (opts.queryKey[0] === "package-versions") return { data: versions, isLoading: false };
     return { data: undefined, isLoading: false };
   },
 }));
@@ -77,6 +79,7 @@ describe("PackagesPage virtual-repo context", () => {
     cleanup();
     vi.clearAllMocks();
     listed = PACKAGE;
+    versions = undefined;
   });
 
   it("links to the detail page with the row's repository key", () => {
@@ -108,5 +111,26 @@ describe("PackagesPage virtual-repo context", () => {
     expect(shown.length).toBeGreaterThan(0);
     for (const el of shown) expect(el).toHaveAttribute("data-sanitized", "true");
     expect(container.textContent).not.toMatch(/[\u202e\u200b]/);
+  });
+
+  it("has a working action in every row of the Versions tab (#1453)", async () => {
+    versions = ["4.17.21", "4.17.20"].map((version) => ({
+      version,
+      size_bytes: 1024,
+      download_count: 1,
+      created_at: "2026-01-01T00:00:00Z",
+    }));
+    const copy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    render(<PackagesPage />);
+    // Not user-event: without a layout the resize handle swallows its pointer events.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Versions (2)" }));
+
+    const row = screen.getByRole("row", { name: /4\.17\.20/ });
+    fireEvent.click(within(row).getByRole("button", { name: "Copy install command" }));
+    await waitFor(() => expect(copy).toHaveBeenCalledWith("npm install lodash@4.17.20"));
+    for (const button of within(screen.getByRole("table")).getAllByRole("button")) {
+      expect(button).toHaveAccessibleName();
+    }
   });
 });
