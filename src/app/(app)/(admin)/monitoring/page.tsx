@@ -121,9 +121,12 @@ export default function MonitoringPage() {
     onError: mutationErrorToast("Failed to suppress alert"),
   });
 
+  // The dialog has no form, so min and max of the input alone refuse nothing (#1481).
+  const hours = Number(suppressHours);
+  const hoursValid = Number.isInteger(hours) && hours >= 1 && hours <= 168;
+
   function handleSuppress() {
-    if (!suppressTarget) return;
-    const hours = parseInt(suppressHours, 10) || 1;
+    if (!suppressTarget || !hoursValid) return;
     const until = new Date(Date.now() + hours * 3600000).toISOString();
     suppressMutation.mutate({
       service_name: suppressTarget.service_name,
@@ -387,7 +390,15 @@ export default function MonitoringPage() {
               max={168}
               value={suppressHours}
               onChange={(e) => setSuppressHours(e.target.value)}
+              aria-invalid={!hoursValid}
+              aria-describedby="suppress-hours-hint"
             />
+            <p
+              id="suppress-hours-hint"
+              className={`text-xs ${hoursValid ? "text-muted-foreground" : "text-destructive"}`}
+            >
+              A whole number from 1 to 168.
+            </p>
           </div>
           <DialogFooter>
             <Button
@@ -398,7 +409,7 @@ export default function MonitoringPage() {
             </Button>
             <Button
               onClick={handleSuppress}
-              disabled={suppressMutation.isPending}
+              disabled={suppressMutation.isPending || !hoursValid}
             >
               {suppressMutation.isPending && (
                 <Loader2 className="size-4 mr-1.5 animate-spin" />
