@@ -281,6 +281,19 @@ function goToLogin(): void {
 }
 
 /**
+ * Backend 428: the account must change its password first. `/auth/me` does not
+ * report that, so after a page load this answer is the only sign of it (#1408).
+ * A 428 through the remote-instance proxy is about the account at the remote,
+ * which the form here cannot change.
+ */
+export function goToPasswordChange(url: string): void {
+  if (typeof window === 'undefined' || isProxiedRequest(url)) return;
+  const { pathname } = window.location;
+  if (pathname.startsWith('/login') || pathname.startsWith('/change-password')) return;
+  window.location.href = '/change-password';
+}
+
+/**
  * A 401 that refuses a password or two-factor code the user typed, not the
  * session. The server has checked it and may have counted it toward the
  * account lockout, so such a request must not be sent again.
@@ -359,6 +372,8 @@ client.interceptors.response.use(async (response, request) => {
       // Not JSON, ignore
     }
   }
+
+  if (response.status === 428) goToPasswordChange(request.url);
 
   if (response.ok && /\/api\/v1\/auth\/me$/.test(request.url)) signedIn = true;
   if (/\/api\/v1\/auth\/logout$/.test(request.url)) signedIn = false;

@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockRenewSession = vi.fn();
+const mockGoToPasswordChange = vi.fn();
 vi.mock("@/lib/sdk-client", () => ({
   getActiveInstanceBaseUrl: () => "http://localhost:8080",
   CSRF_HEADER_NAME: "X-Requested-With",
   CSRF_HEADER_VALUE: "XMLHttpRequest",
+  goToPasswordChange: (url: string) => mockGoToPasswordChange(url),
   renewSession: (...args: unknown[]) => mockRenewSession(...args),
 }));
 
@@ -164,6 +166,14 @@ describe("apiFetch", () => {
     );
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(mockFetch.mock.calls[1]).toEqual(mockFetch.mock.calls[0]);
+  });
+
+  it("leads to the password form on a 428 and does not repeat (#1408)", async () => {
+    mockFetch.mockImplementation(async () => new Response("rotate", { status: 428 }));
+
+    await expect(apiFetch("/api/v1/things")).rejects.toThrow("API error 428: rotate");
+    expect(mockGoToPasswordChange).toHaveBeenCalledWith("http://localhost:8080/api/v1/things");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("does not repeat a second time when the 401 stays", async () => {

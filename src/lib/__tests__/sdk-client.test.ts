@@ -1052,6 +1052,20 @@ describe("sdk-client", () => {
       expect(window.location.href).toBe("/login");
     });
 
+    it.each([
+      ["/repositories", "http://localhost:3000/api/v1/repositories", "/change-password"],
+      ["/login", "http://localhost:3000/api/v1/repositories", "start"],
+      ["/change-password", "http://localhost:3000/api/v1/repositories", "start"],
+      ["/repositories", "http://localhost:3000/api/v1/instances/r1/proxy/api/v1/repositories", "start"],
+    ])("on a 428, %s with a request to %s ends on %s (#1408)", async (pathname, url, href) => {
+      setupBrowserEnv({ pathname, href: "start" });
+      await import("../sdk-client");
+
+      const response = new Response("Password change required", { status: 428 });
+      expect(await responseInterceptors[0](response, new Request(url))).toBe(response);
+      expect(window.location.href).toBe(href);
+    });
+
     it("sends the browser to /login from renewSession only when a session has ended (#1381)", async () => {
       setupBrowserEnv();
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 401 })));

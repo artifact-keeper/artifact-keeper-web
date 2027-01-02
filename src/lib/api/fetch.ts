@@ -2,6 +2,7 @@ import {
   getActiveInstanceBaseUrl,
   CSRF_HEADER_NAME,
   CSRF_HEADER_VALUE,
+  goToPasswordChange,
   renewSession,
 } from '@/lib/sdk-client';
 import {
@@ -116,7 +117,8 @@ export function queryString(
 
 /**
  * `send`, and once more after a session refresh when the answer is a 401 for an
- * expired access token, as the SDK client does (#1381).
+ * expired access token, as the SDK client does (#1381). A 428 leads to the
+ * password form (#1408).
  */
 export async function fetchWithSession(
   url: string,
@@ -124,6 +126,7 @@ export async function fetchWithSession(
 ): Promise<Response> {
   const sentAt = performance.now();
   const response = await send();
+  if (response.status === 428) goToPasswordChange(url);
   if (response.status !== 401) return response;
   const body = await response.clone().text().catch(() => '');
   return (await renewSession(url, body, sentAt)) ? send() : response;
