@@ -311,6 +311,8 @@ export function SearchContent() {
 
   const handleSearch = useCallback(() => {
     setPage(1);
+    setFacetFormat(null);
+    setFacetRepository(null);
     setSearchTriggered(true);
     setSearchKey((k) => k + 1);
     updateUrl(activeTab);
@@ -762,9 +764,10 @@ export function SearchContent() {
               </div>
             </div>
 
-            {/* Facets: server-computed aggregations from OpenSearch. Clicking a
-                value filters the result set; the active value is highlighted
-                and can be cleared. Only shown for the index-backed tabs. */}
+            {/* Facets: clicking a value filters the result set; the active value
+                is highlighted and can be cleared. The server counts a facet over
+                everything the user can see, not over these results, so its count
+                is not shown. Not available for the checksum tab. */}
             {!loading &&
               !failed &&
               activeTab !== "checksum" &&
@@ -811,7 +814,6 @@ export function SearchContent() {
                             className="cursor-pointer gap-1"
                           >
                             {f.value}
-                            <span className="opacity-70">{f.count}</span>
                           </Badge>
                         </button>
                       ))}
@@ -839,7 +841,6 @@ export function SearchContent() {
                             className="cursor-pointer gap-1"
                           >
                             {f.value}
-                            <span className="opacity-70">{f.count}</span>
                           </Badge>
                         </button>
                       ))}

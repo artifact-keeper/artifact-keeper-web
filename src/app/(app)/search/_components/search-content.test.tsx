@@ -1144,4 +1144,38 @@ describe("SearchContent", () => {
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
     expect(lastSearch()).toMatchObject({ page: 1, sort_by: "size_bytes", sort_order: "asc" });
   });
+
+  // ---- Refine chips ----
+
+  it("shows no counts on the chips and drops a chip on a new search (#1367)", () => {
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: sampleResults,
+        pagination: { page: 1, per_page: 20, total: 2, total_pages: 1 },
+        facets: {
+          formats: [{ value: "maven", count: 155 }],
+          repositories: [{ value: "libs", count: 77 }],
+          content_types: [],
+        },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+    const facets = within(screen.getByTestId("search-facets"));
+    const lastSearch = () => vi.mocked(searchApi.advancedSearch).mock.lastCall?.[0];
+
+    expect(facets.getByRole("button", { name: "maven" })).toBeInTheDocument();
+    expect(facets.getByRole("button", { name: "libs" })).toBeInTheDocument();
+    expect(screen.queryByText("155")).not.toBeInTheDocument();
+    expect(screen.queryByText("77")).not.toBeInTheDocument();
+
+    fireEvent.click(facets.getByRole("button", { name: "maven" }));
+    fireEvent.click(facets.getByRole("button", { name: "libs" }));
+    expect(lastSearch()).toMatchObject({ format: "maven", repository_key: "libs" });
+
+    fireEvent.click(screen.getByText("Search"));
+    expect(lastSearch()).toMatchObject({ format: undefined, repository_key: undefined });
+  });
 });

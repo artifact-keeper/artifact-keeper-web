@@ -55,17 +55,19 @@ export interface ChecksumSearchParams {
   algorithm?: 'sha256' | 'sha1' | 'md5';
 }
 
-/** A single facet bucket: a value and how many results carry it. */
+/**
+ * A single facet bucket. `count` covers every artifact the caller can see, not
+ * the current results, so it must not be shown as a number of results.
+ */
 export interface SearchFacet {
   value: string;
   count: number;
 }
 
 /**
- * Aggregations returned alongside advanced search results. The OpenSearch
- * backend computes these server-side so the UI can show counts per format and
- * per repository without a second round trip. Each array is sorted by the
- * backend in descending count order.
+ * Aggregations returned alongside advanced search results, independent of the
+ * query and its filters (backend 1.13). Each array holds at most 20 values,
+ * sorted by the backend in descending count order.
  */
 export interface SearchFacets {
   formats: SearchFacet[];
