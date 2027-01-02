@@ -564,10 +564,10 @@ export function DashboardContent() {
         </section>
       )}
 
-      {/* Recent Repositories */}
+      {/* The first repositories by name, as the server sorts the list. */}
       <Card>
         <CardHeader>
-          <CardTitle>Recent Repositories</CardTitle>
+          <CardTitle>Repositories</CardTitle>
           <CardAction>
             <Button variant="ghost" size="sm" asChild>
               <Link href="/repositories">
