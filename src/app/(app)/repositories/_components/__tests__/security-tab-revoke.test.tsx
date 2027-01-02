@@ -108,10 +108,11 @@ function cve(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderTab() {
-  const client = new QueryClient({
+function renderTab(
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <SecurityTabContent artifact={ARTIFACT} />
@@ -229,5 +230,19 @@ describe("SecurityTabContent without admin rights (#1465)", () => {
     for (const name of [/acknowledge/i, /false positive/i, /reopen/i]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
+  });
+});
+
+describe("SecurityTabContent and the security dashboard (#1459)", () => {
+  it("has the dashboard count again after a status change", async () => {
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    sbom.updateCveStatus.mockResolvedValue(cve({ status: "acknowledged" }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["security", "dashboard"], {});
+    renderTab(client);
+    fireEvent.click(await screen.findByRole("button", { name: /^acknowledge$/i }));
+    await waitFor(() =>
+      expect(client.getQueryState(["security", "dashboard"])?.isInvalidated).toBe(true),
+    );
   });
 });

@@ -25,6 +25,7 @@ import { blastRadiusHref } from "@/lib/api/blast-radius";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
 import { useRepositories } from "@/hooks/use-repositories";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { invalidateGroup } from "@/lib/query-keys";
 import {
   isScanIncomplete,
   isScanNotCataloged,
@@ -262,11 +263,8 @@ function ScanDetailContent() {
       options: AcknowledgeOptions;
     }) => securityApi.acknowledgeFinding(findingId, reason, options),
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["security", "findings", id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["security", "scan", id] });
-      queryClient.invalidateQueries({ queryKey: ["security", "acknowledgements"] });
+      // The dashboard counts and scores change with a decision too (#1459).
+      invalidateGroup(queryClient, "security");
       setAckOpen(false);
       resetAckForm();
       toast.success("Finding acknowledged.");
@@ -280,11 +278,8 @@ function ScanDetailContent() {
         repository_id: viewingRepositoryId,
       }),
     onSuccess: (finding) => {
-      queryClient.invalidateQueries({
-        queryKey: ["security", "findings", id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["security", "scan", id] });
-      queryClient.invalidateQueries({ queryKey: ["security", "acknowledgements"] });
+      // The dashboard counts and scores change with a decision too (#1459).
+      invalidateGroup(queryClient, "security");
       setRevokeOpen(false);
       setRevokeFindingId(null);
       reportRevokeOutcome(

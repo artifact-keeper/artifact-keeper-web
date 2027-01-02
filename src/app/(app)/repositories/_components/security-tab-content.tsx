@@ -32,7 +32,11 @@ import { ArtifactScansSection } from "./artifact-scans-section";
 import { InstallScriptFindingsSummary } from "./install-script-findings-summary";
 import { ProxyScanPanel } from "./proxy-scan-panel";
 import { securityApi } from "@/lib/api/security";
-import { ARTIFACT_SCANS_PER_PAGE, artifactScansKey } from "@/lib/query-keys";
+import {
+  ARTIFACT_SCANS_PER_PAGE,
+  artifactScansKey,
+  invalidateGroup,
+} from "@/lib/query-keys";
 import {
   SCAN_STATUS_NOT_APPLICABLE,
   isScanFailed,
@@ -265,6 +269,8 @@ export function SecurityTabContent({
       sbomApi.updateCveStatus(cveId, { status, reason }),
     onSuccess: (entry, { status }) => {
       queryClient.invalidateQueries({ queryKey: ["cve-history", artifact.id] });
+      // The security dashboard counts the same decisions (#1459).
+      invalidateGroup(queryClient, "security");
       if (status !== "open") {
         toast.success("CVE status updated");
         return;
