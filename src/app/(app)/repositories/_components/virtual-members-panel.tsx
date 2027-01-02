@@ -2,10 +2,10 @@
 
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, ChevronUp, ChevronDown, Loader2, ShieldCheck } from "lucide-react";
+import { Plus, Trash2, ChevronUp, ChevronDown, ShieldCheck } from "lucide-react";
 
-import { useRepositories } from "@/hooks/use-repositories";
 import { repositoriesApi } from "@/lib/api/repositories";
+import { useAuth } from "@/providers/auth-provider";
 import { mutationErrorToast } from "@/lib/error-utils";
 import type { Repository, VirtualRepoMember } from "@/types";
 import { REPO_TYPE_COLORS } from "@/lib/utils";
@@ -23,12 +23,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
+import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 interface VirtualMembersPanelProps {
   repository: Repository;
@@ -43,6 +44,7 @@ export function memberTypeLabel(repoType: string): string {
 }
 
 export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   // Conda virtual channels exclude remote versions of a name any hosted member
   // publishes (backend 1.11.0, dependency-confusion guard); say so where the
@@ -54,37 +56,17 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
   const [memberToRemove, setMemberToRemove] = useState<VirtualRepoMember | null>(null);
 
   // Fetch members for this virtual repo
-  const { data: membersData, isLoading: membersLoading } = useQuery({
+  const { data: membersData, isLoading: membersLoading, error: membersError, refetch: refetchMembers } = useQuery({
     queryKey: ["virtual-members", repository.key],
     queryFn: () => repositoriesApi.listMembers(repository.key),
     enabled: repository.repo_type === "virtual",
   });
-
-  // Fetch all repositories to find eligible members
-  const { data: allReposData, isLoading: reposLoading } = useRepositories(
-    { per_page: 1000 },
-    { enabled: addDialogOpen },
-  );
 
   const members = useMemo(() => membersData?.members ?? [], [membersData?.members]);
   const sortedMembers = useMemo(
     () => [...members].sort((a, b) => a.priority - b.priority),
     [members]
   );
-
-  // Filter eligible repos: same format, local or remote only, not already a member
-  const eligibleRepos = useMemo(() => {
-    const items = allReposData?.items;
-    if (!items) return [];
-    const memberKeys = new Set(members.map((m) => m.member_repo_key));
-    return items.filter(
-      (r) =>
-        (r.repo_type === "local" || r.repo_type === "remote") &&
-        r.format === repository.format &&
-        !memberKeys.has(r.key) &&
-        r.key !== repository.key
-    );
-  }, [allReposData, members, repository.format, repository.key]);
 
   // Mutations
   const addMemberMutation = useMutation({
@@ -167,6 +149,11 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
           <p className="text-xs text-muted-foreground mt-0.5">
             Members are resolved in priority order (lower number = higher priority)
           </p>
+          {!user?.is_admin && (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Adding, removing and reordering members needs the admin permission on {repository.key}.
+            </p>
+          )}
         </div>
         <Button size="sm" onClick={() => setAddDialogOpen(true)}>
           <Plus className="size-4" />
@@ -194,12 +181,24 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
         </div>
       )}
 
-      {sortedMembers.length === 0 ? (
+      {membersError && !membersData ? (
+        <ListError
+          className="rounded-lg border"
+          error={membersError}
+          onRetry={refetchMembers}
+        />
+      ) : sortedMembers.length === 0 ? (
         <div className="border rounded-lg p-6 text-center text-muted-foreground">
-          <p className="text-sm">No member repositories configured.</p>
-          <p className="text-xs mt-1">
-            Add local or remote repositories to aggregate their artifacts.
-          </p>
+          {membersData?.notice ? (
+            <p className="text-sm">{membersData.notice}</p>
+          ) : (
+            <>
+              <p className="text-sm">No member repositories configured.</p>
+              <p className="text-xs mt-1">
+                Add local or remote repositories to aggregate their artifacts.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div className="border rounded-lg divide-y">
@@ -294,47 +293,18 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            {reposLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="size-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : eligibleRepos.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <p className="text-sm">No eligible repositories available.</p>
-                <p className="text-xs mt-1">
-                  Create a local or remote {repository.format.toUpperCase()} repository first.
-                </p>
-              </div>
-            ) : (
-              <div className="max-h-64 overflow-y-auto space-y-1">
-                {eligibleRepos.map((repo) => (
-                  <button
-                    key={repo.key}
-                    className="flex items-center gap-3 w-full p-2 rounded-md hover:bg-muted text-left"
-                    onClick={() => handleAddMember(repo.key)}
-                    disabled={addMemberMutation.isPending}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium text-sm truncate">{repo.name}</div>
-                      <div className="text-xs text-muted-foreground truncate">
-                        {repo.key}
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                        REPO_TYPE_COLORS[repo.repo_type] ?? ""
-                      }`}
-                    >
-                      {repo.repo_type}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <ListTruncationNotice
-              className="mt-3"
-              shown={allReposData?.items.length ?? 0}
-              total={allReposData?.pagination?.total ?? 0}
+            <RepositoryPicker
+              aria-label="Repository to add"
+              value=""
+              scopes={[
+                { format: repository.format, repo_type: "local" },
+                { format: repository.format, repo_type: "remote" },
+              ]}
+              filter={(r) => !members.some((m) => m.member_repo_key === r.key)}
+              getLabel={(r) => `${r.name === r.key ? r.key : `${r.name} (${r.key})`}, ${r.repo_type}`}
+              emptyMessage="No eligible repositories available."
+              disabled={addMemberMutation.isPending}
+              onSelect={(r) => r && handleAddMember(r.key)}
             />
           </div>
           <DialogFooter>

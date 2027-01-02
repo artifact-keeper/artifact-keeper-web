@@ -74,6 +74,15 @@ describe("HealthTabContent", () => {
     expect(bars[0]).toHaveAttribute("data-value", "82");
   });
 
+  it("says that the security value is the repository's, not the file's (#1391)", () => {
+    withHealth(makeHealth({ security_score: 0 }));
+    render(<HealthTabContent artifact={artifact} />);
+
+    expect(screen.getByText("Repository security")).toBeInTheDocument();
+    expect(screen.queryByText("Security")).toBeNull();
+    expect(screen.getByText(/security score of the whole repository/i)).toBeInTheDocument();
+  });
+
   it("shows an unrated artifact as Unrated, not 0/100 with an empty grade (#1280)", () => {
     withHealth(
       makeHealth({

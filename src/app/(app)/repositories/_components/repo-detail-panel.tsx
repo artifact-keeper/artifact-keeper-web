@@ -5,9 +5,11 @@ import { RepoDetailContent } from "./repo-detail-content";
 
 interface RepoDetailPanelProps {
   repoKey: string;
+  /** Called with the new key after a rename in Settings (#1402). */
+  onRenamed: (newKey: string) => void;
 }
 
-export function RepoDetailPanel({ repoKey }: RepoDetailPanelProps) {
+export function RepoDetailPanel({ repoKey, onRenamed }: RepoDetailPanelProps) {
   return (
     // Radix's ScrollArea viewport wraps its children in a `display: table`
     // div that sizes to the widest descendant, so a wide tab strip or table
@@ -17,7 +19,9 @@ export function RepoDetailPanel({ repoKey }: RepoDetailPanelProps) {
     // keep their own horizontal scroll.
     <ScrollArea className="h-full [&_[data-slot=scroll-area-viewport]>div]:!block">
       <div className="p-4 min-w-0">
-        <RepoDetailContent repoKey={repoKey} />
+        {/* Keyed so that unsaved edits, page, search and tab of one repository
+            do not carry over to the next one selected (#1363). */}
+        <RepoDetailContent key={repoKey} repoKey={repoKey} onRenamed={onRenamed} />
       </div>
     </ScrollArea>
   );

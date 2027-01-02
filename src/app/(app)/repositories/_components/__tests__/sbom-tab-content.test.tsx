@@ -14,6 +14,7 @@ const mockUseQuery = vi.hoisted(() => vi.fn());
 const mockMutate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
+  keepPreviousData: (prev: unknown) => prev,
   useMutation: () => ({ mutate: mockMutate, isPending: false }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
@@ -94,7 +95,7 @@ vi.mock("@/components/common/vuln-id-link", () => ({
 // Component under test
 // ---------------------------------------------------------------------------
 
-import { SbomTabContent } from "../sbom-tab-content";
+import { SbomTabContent, sbomFilename } from "../sbom-tab-content";
 
 function art(overrides: Partial<Artifact> = {}): Artifact {
   return {
@@ -147,5 +148,24 @@ describe("SbomTabContent — analyzable gating (artifact-keeper#2292)", () => {
     for (const btn of screen.getAllByRole("button", { name: /generate/i })) {
       expect(btn).not.toBeDisabled();
     }
+  });
+});
+
+describe("SBOM filenames (artifact-keeper#7679)", () => {
+  it("distinguishes wheels, source distributions and replaced files", () => {
+    const wheel = art({ name: "requests", version: "2.31.0" });
+    const report = "a".repeat(64);
+    const label = sbomFilename(wheel, "cyclonedx", report);
+    expect(label).toBe("requests-2.31.0-py3-none-any.whl-aaaaaaaaaaaa-sbom-cyclonedx.json");
+    expect(sbomFilename({ ...wheel, path: "requests/requests-2.31.0.tar.gz" }, "cyclonedx", report)).not.toBe(label);
+    expect(sbomFilename({ ...wheel, checksum_sha256: "abcdef0123456789" }, "cyclonedx", report)).toBe(label);
+    expect(sbomFilename(wheel, "cyclonedx", "b".repeat(64))).not.toBe(label);
+  });
+
+  it("adds missing versions and never uses a path as the download name", () => {
+    expect(sbomFilename(art({ path: "lib/tool", version: "1.2/rc" }), "spdx"))
+      .toBe("tool-1.2_rc-sbom-spdx.json");
+    expect(sbomFilename(art({ path: "a/..", checksum_sha256: "" }), "spdx"))
+      .toBe("artifact-sbom-spdx.json");
   });
 });

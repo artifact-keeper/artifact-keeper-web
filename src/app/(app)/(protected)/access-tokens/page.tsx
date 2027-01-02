@@ -41,6 +41,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { EmptyState } from "@/components/common/empty-state";
 import { TokenCreatedAlert } from "@/components/common/token-created-alert";
 import { TokenCreateForm } from "@/components/common/token-create-form";
+import { TokenExpiredBadge } from "@/components/common/token-expired-badge";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { selectorHasFilters } from "@/components/common/repo-selector-form";
 
@@ -179,7 +180,7 @@ export default function AccessTokensPage() {
     setTokenRepoSelector({});
   };
 
-  const { data: accessTokens = [], isLoading: tokensLoading } = useQuery({
+  const { data: accessTokens = [], isLoading: tokensLoading, error, refetch } = useQuery({
     queryKey: ["profile", "access-tokens"],
     queryFn: () => profileApi.listAccessTokens(),
   });
@@ -237,6 +238,7 @@ export default function AccessTokensPage() {
         <div className="flex items-center gap-2">
           <Key className="size-3.5 text-muted-foreground" />
           <span className="font-medium text-sm">{t.name}</span>
+          <TokenExpiredBadge expiresAt={t.expires_at} />
         </div>
       ),
     },
@@ -288,7 +290,7 @@ export default function AccessTokensPage() {
           : "A token can do only what your account can, in every repository your account can reach."}
       </p>
 
-      {accessTokens.length === 0 && !tokensLoading ? (
+      {accessTokens.length === 0 && !tokensLoading && !error ? (
         <EmptyState
           icon={Key}
           title="No access tokens"
@@ -299,6 +301,8 @@ export default function AccessTokensPage() {
           columns={tokenColumns}
           data={accessTokens}
           loading={tokensLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(t) => t.id}
           emptyMessage="No access tokens found."
         />

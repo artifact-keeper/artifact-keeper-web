@@ -1,6 +1,6 @@
 {
   "name": "artifact-keeper-web",
-  "version": "1.12.0",
+  "version": "1.13.6",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,6 +10,10 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
+    "test:contract": "node scripts/api-contract/check-apifetch.mjs && vitest run --config vitest.contract.config.ts",
+    "contract:allow": "node scripts/api-contract/check-apifetch.mjs --update",
+    "contract:baseline": "node scripts/api-contract/baseline.mjs",
+    "contract:generate": "node scripts/api-contract/generate.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:ci": "playwright test --reporter=github",
@@ -21,7 +25,7 @@
     "tutorial:generate-videos": "npx tsx e2e/tutorials/scripts/generate-videos.ts"
   },
   "dependencies": {
-    "@artifact-keeper/sdk": "^1.7.0",
+    "@artifact-keeper/sdk": "^1.13.11",
     "@hookform/resolvers": "^5.9.1",
     "@tanstack/react-query": "^5.101.4",
     "class-variance-authority": "^0.7.1",
@@ -49,7 +53,13 @@
       "sharp": "^0.35.4"
     },
     "js-yaml": "^4.3.2",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "@hey-api/shared": {
+      "semver": "^7.8.6"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    }
   },
   "devDependencies": {
     "@aws-sdk/client-polly": "^3.1169.0",

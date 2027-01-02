@@ -15,6 +15,7 @@ import type { Repository } from "@/types";
 import { backendAtLeast as realBackendAtLeast } from "@/lib/backend-version";
 
 import type { RpmRepodataCapabilities } from "@/lib/rpm-repodata";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 const depthSupport = vi.hoisted(() => ({
   data: { supported: true, min: 0, max: 1023, default: 0 } as RpmRepodataCapabilities | undefined,
@@ -299,11 +300,7 @@ vi.mock("@/components/ui/separator", () => ({
 }));
 
 // Candidate backing repositories for the MCP section (artifact-keeper#5253).
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: { items: [{ key: "npm-local", format: "npm", repo_type: "local" }] },
-  }),
-}));
+vi.mock("@/components/common/repository-picker");
 
 // The allowlist section has its own suite (conda-allowlist-settings.test.tsx);
 // here only where it appears matters.
@@ -559,8 +556,20 @@ describe("RepoSettingsTab - General Section", () => {
     await user.clear(keyInput);
     await user.type(keyInput, "My Repo!");
 
-    // Only lowercase alphanumeric, hyphens, and underscores should remain
+    // Only lowercase alphanumeric, hyphens, underscores and dots should remain
     expect((keyInput as HTMLInputElement).value).toBe("myrepo");
+  });
+
+  it("keeps a dot in the key, as the backend accepts it (#1505)", async () => {
+    const user = userEvent.setup();
+    render(<RepoSettingsTab repository={baseRepo} />, {
+      wrapper: createWrapper(),
+    });
+
+    const keyInput = screen.getByLabelText("Repository Key");
+    await user.clear(keyInput);
+    await user.type(keyInput, "my.repo_1-a");
+    expect((keyInput as HTMLInputElement).value).toBe("my.repo_1-a");
   });
 
   it("discards changes when discard button is clicked", async () => {
@@ -754,7 +763,7 @@ describe("RepoSettingsTab - Storage Section", () => {
     });
   });
 
-  it("sends update without quota_bytes when quota is cleared", async () => {
+  it("sends a null quota_bytes when quota is cleared (#1401)", async () => {
     mockUpdate.mockResolvedValue({
       ...baseRepo,
       quota_bytes: undefined,
@@ -771,7 +780,9 @@ describe("RepoSettingsTab - Storage Section", () => {
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => {
-      expect(mockUpdate).toHaveBeenCalledWith("maven-releases", {});
+      expect(mockUpdate).toHaveBeenCalledWith("maven-releases", {
+        quota_bytes: null,
+      });
     });
   });
 
@@ -1186,14 +1197,19 @@ describe("minutesToAge helper", () => {
   });
 
   it("prefers hours when not evenly divisible by days", () => {
-    expect(minutesToAge(90)).toEqual({ value: "2", unit: "hours" });
+    expect(minutesToAge(120)).toEqual({ value: "2", unit: "hours" });
     expect(minutesToAge(1500)).toEqual({ value: "25", unit: "hours" });
   });
 
-  it("returns the default value for null, undefined, or zero", () => {
+  it("shows exact minutes when the value is not in whole hours (#1497)", () => {
+    expect(minutesToAge(90)).toEqual({ value: "90", unit: "minutes" });
+    expect(minutesToAge(20)).toEqual({ value: "20", unit: "minutes" });
+    expect(minutesToAge(0)).toEqual({ value: "0", unit: "days" });
+  });
+
+  it("returns the default value for null or undefined", () => {
     expect(minutesToAge(null)).toEqual({ value: "3", unit: "days" });
     expect(minutesToAge(undefined)).toEqual({ value: "3", unit: "days" });
-    expect(minutesToAge(0)).toEqual({ value: "3", unit: "days" });
   });
 
   it("clamps negative values to the default", () => {
@@ -1285,7 +1301,7 @@ describe("RepoSettingsTab - Package Age Policy (#265)", () => {
     expect(duration.disabled).toBe(false);
   });
 
-  it("seeds the form with hours when minutes are not evenly divisible by a day", () => {
+  it("seeds the form with minutes when they are not evenly divisible by an hour", () => {
     const repoWithAgePolicy: Repository = {
       ...baseRepo,
       quarantine_enabled: true,
@@ -1297,7 +1313,7 @@ describe("RepoSettingsTab - Package Age Policy (#265)", () => {
     });
 
     const duration = screen.getByLabelText("Cooldown period") as HTMLInputElement;
-    expect(duration.value).toBe("3"); // 150/60 = 2.5, rounded to 3
+    expect(duration.value).toBe("150");
   });
 
   it("stays pristine (save disabled) when form matches persisted state", () => {
@@ -2006,8 +2022,6 @@ const debianRepo: Repository = {
   format: "debian",
   repo_type: "remote",
   upstream_url: "https://deb.example.com",
-  apt_origin: "acme",
-  apt_label: "Acme Mirror",
   debian: {
     distribution_paths: ["bookworm"],
     components: ["main"],
@@ -2119,9 +2133,8 @@ describe("RepoSettingsTab - 1.6.0 format-specific config (#602)", () => {
     });
 
     expect(screen.getByText("Debian / APT Configuration")).toBeTruthy();
-    expect(
-      (screen.getByLabelText(/^origin$/i) as HTMLInputElement).value
-    ).toBe("acme");
+    // Release metadata is refused on a Remote (#1415).
+    expect(screen.queryByLabelText(/^origin$/i)).toBeNull();
     expect(
       (screen.getByLabelText(/distributions/i) as HTMLInputElement).value
     ).toBe("bookworm");
@@ -2134,13 +2147,13 @@ describe("RepoSettingsTab - 1.6.0 format-specific config (#602)", () => {
     await waitFor(() => {
       expect(mockUpdate).toHaveBeenCalledWith(
         "deb-proxy",
-        expect.objectContaining({
-          apt_origin: "acme",
-          debian: expect.objectContaining({
+        {
+          debian: {
             components: ["main", "contrib"],
             distribution_paths: ["bookworm"],
-          }),
-        })
+            architectures: ["amd64"],
+          },
+        }
       );
     });
   });
@@ -3598,6 +3611,7 @@ describe("RepoSettingsTab - MCP registry", () => {
   });
 
   it("saves only the changed MCP keys and resets after the save", async () => {
+    serveRepositories([{ id: "n", key: "npm-local", format: "npm", repo_type: "local" }]);
     const user = userEvent.setup();
     show(mcpRepo);
     expect(screen.getByRole("heading", { name: "MCP Registry" })).toBeTruthy();

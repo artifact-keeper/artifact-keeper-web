@@ -78,6 +78,8 @@ vi.mock("lucide-react", () => {
     XCircle: stub("XCircle"),
     AlertTriangle: stub("AlertTriangle"),
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
     Package: stub("Package"),
     ArrowRight: stub("ArrowRight"),
     Shield: stub("Shield"),

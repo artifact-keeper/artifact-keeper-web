@@ -145,8 +145,8 @@ export function Argv({ argv, label }: { argv: string[]; label: string }) {
   );
 }
 
-function ServedFrom({ link, open }: { link: McpPackageLink; open: boolean }) {
-  if (open || !link.mirrored) {
+function ServedFrom({ link }: { link: McpPackageLink }) {
+  if (!link.mirrored) {
     return (
       <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -188,12 +188,10 @@ function ServedFrom({ link, open }: { link: McpPackageLink; open: boolean }) {
 
 function PackageCard({
   link,
-  open,
   bundle,
   bundleUrl,
 }: {
   link: McpPackageLink;
-  open: boolean;
   bundle?: McpBundle;
   bundleUrl?: string;
 }) {
@@ -212,7 +210,7 @@ function PackageCard({
       {(p.environmentVariables?.length ?? 0) > 0 && (
         <McpInputsTable inputs={p.environmentVariables ?? []} caption={`Environment of ${p.identifier}`} />
       )}
-      <ServedFrom link={link} open={open} />
+      <ServedFrom link={link} />
       {p.registryType === "mcpb" && <McpBundlePanel bundle={bundle} downloadUrl={bundleUrl ?? p.identifier} />}
     </article>
   );
@@ -263,7 +261,6 @@ export function PackagesSection({
             <PackageCard
               key={l.index}
               link={l}
-              open={policy === "open"}
               bundle={bundles?.find((b) => b.index === l.index)}
               bundleUrl={bundleUrls?.[l.index]}
             />

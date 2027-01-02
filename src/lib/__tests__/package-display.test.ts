@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatPackageDownloads, formatVersionLabel } from "../package-display";
+import { comparePackageDownloads, formatPackageDownloads, formatVersionLabel } from "../package-display";
 
 describe("formatVersionLabel", () => {
   it("shows a Hugging Face revision verbatim, without a v prefix", () => {
@@ -61,5 +61,11 @@ describe("formatPackageDownloads", () => {
     expect(formatPackageDownloads(-1)).toBeNull();
     expect(formatPackageDownloads(Number.NaN)).toBeNull();
     expect(formatPackageDownloads(Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+describe("comparePackageDownloads", () => {
+  it("puts the most downloaded first and packages without a count last", () => {
+    expect([null, 3, 0, null, 12].sort(comparePackageDownloads)).toEqual([12, 3, 0, null, null]);
   });
 });

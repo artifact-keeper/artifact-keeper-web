@@ -337,6 +337,16 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Integration")).toBeDefined();
   });
 
+  it.each([
+    [true, ["Migration", "Sync Policies", "Format Handlers"], []],
+    [false, [], ["Migration", "Sync Policies", "Format Handlers"]],
+  ])("shows the admin-only integration pages only to admins (admin: %s) (#1472)", (isAdmin, shown, hidden) => {
+    authState({ isAuthenticated: true, isAdmin });
+    render(<AppSidebar />);
+    for (const title of ["Peers", "Webhooks", ...shown]) expect(screen.getByText(title)).toBeDefined();
+    for (const title of hidden) expect(screen.queryByText(title)).toBeNull();
+  });
+
   it("hides admin sections for non-admin users", () => {
     authState({ isAuthenticated: true, isAdmin: false });
 
@@ -519,12 +529,12 @@ describe("AppSidebar", () => {
     expect(screen.queryByText("Scan Results")).toBeNull();
   });
 
-  it("renders the Rate Limits admin entry (#270)", () => {
+  it("has no Rate Limits entry, because no server has its endpoints (#1470)", () => {
     authState({ isAuthenticated: true, isAdmin: true });
 
     render(<AppSidebar />);
 
-    expect(screen.getByText("Rate Limits")).toBeDefined();
+    expect(screen.queryByText("Rate Limits")).toBeNull();
   });
 
   it("renders the Audit Log admin entry (#568)", () => {

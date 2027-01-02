@@ -43,14 +43,11 @@ const decisions = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("@/lib/api/acknowledgements", () => ({ acknowledgementsApi: decisions }));
 
 vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: {
-      items: [
-        { id: "dev-repo", key: "libs-dev" },
-        { id: "prod-repo", key: "libs-prod" },
-      ],
-    },
-  }),
+  useRepositoryLookup: () =>
+    new Map([
+      ["dev-repo", { key: "libs-dev" }],
+      ["prod-repo", { key: "libs-prod" }],
+    ]),
 }));
 
 // Native select stub (this directory's convention), labelled by the trigger.
@@ -166,10 +163,11 @@ function finding(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderPage() {
-  const client = new QueryClient({
+function renderPage(
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <SecurityScanDetailPage />
@@ -209,6 +207,34 @@ beforeEach(() => {
   );
   // Not allowed to act everywhere unless a test says so.
   decisions.list.mockRejectedValue(new Error("forbidden"));
+});
+
+describe("the security dashboard after a decision (#1459)", () => {
+  const COUNTS = [
+    ["security", "dashboard"],
+    ["security", "scores"],
+  ];
+
+  it.each([
+    ["acknowledged", false, async () => submitAck(await openAckDialog())],
+    ["reopened", true, revoke],
+  ])("counts again once a finding is %s", async (_, isAcknowledged, decide) => {
+    api.listFindings.mockResolvedValue({
+      items: [finding({ is_acknowledged: isAcknowledged })],
+      total: 1,
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 120_000 } },
+    });
+    for (const key of COUNTS) client.setQueryData(key, {});
+    renderPage(client);
+    await decide();
+    await waitFor(() => {
+      for (const key of COUNTS) {
+        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      }
+    });
+  });
 });
 
 describe("which repository a decision names", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Search, Plus, X } from "lucide-react";
 
@@ -45,12 +45,23 @@ export function selectorHasFilters(selector: RepoSelector): boolean {
 interface RepoSelectorFormProps {
   readonly value: RepoSelector;
   readonly onChange: (selector: RepoSelector) => void;
+  /** Told whether a label is typed but not added yet, so not part of `value` (#1392). */
+  readonly onPendingLabelChange?: (pending: boolean) => void;
 }
 
-export function RepoSelectorForm({ value, onChange }: RepoSelectorFormProps) {
+export function RepoSelectorForm({
+  value,
+  onChange,
+  onPendingLabelChange,
+}: RepoSelectorFormProps) {
   const [labelKey, setLabelKey] = useState("");
   const [labelValue, setLabelValue] = useState("");
   const [previewResults, setPreviewResults] = useState<MatchedRepository[] | null>(null);
+
+  const labelPending = labelKey.trim() !== "" || labelValue.trim() !== "";
+  useEffect(() => {
+    onPendingLabelChange?.(labelPending);
+  }, [labelPending, onPendingLabelChange]);
 
   const previewMutation = useMutation({
     mutationFn: (selector: RepoSelector) =>
@@ -192,12 +203,18 @@ export function RepoSelectorForm({ value, onChange }: RepoSelectorFormProps) {
             type="button"
             variant="outline"
             size="icon"
+            aria-label="Add label"
             onClick={addLabel}
             disabled={!labelKey.trim() || !labelValue.trim()}
           >
             <Plus className="size-4" />
           </Button>
         </div>
+        {labelPending && (
+          <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+            This label is not added yet. Add it with the plus button or clear both fields.
+          </p>
+        )}
       </div>
 
       {/* Preview */}

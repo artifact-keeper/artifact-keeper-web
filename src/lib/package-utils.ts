@@ -10,6 +10,8 @@ export interface InstallLocation {
   /** Registry host as the client sees it, e.g. `window.location.host`. */
   host?: string;
   repoKey?: string;
+  /** Scheme the host is reached on, `https:` unless given. */
+  protocol?: string;
 }
 
 /** The registry host the browser reached the UI on, or undefined server-side. */
@@ -17,14 +19,23 @@ export function currentRegistryHost(): string | undefined {
   return typeof window !== "undefined" ? window.location.host : undefined;
 }
 
+/**
+ * Names and versions come from uploaded files. A command that puts them into a
+ * shell line is only offered when they consist of the characters that the
+ * format itself allows, none of which the shell or the client interprets.
+ */
+function isShellSafe(...values: string[]): boolean {
+  return values.every((value) => /^[A-Za-z0-9_][\w.+~^/-]*$/.test(value));
+}
+
 export function getInstallCommand(
   packageName: string,
   version: string | undefined,
   format: string,
   location: InstallLocation = {}
-): string {
+): string | null {
   const v = version || "latest";
-  const { host, repoKey } = location;
+  const { host, repoKey, protocol = "https:" } = location;
   // `host/repoKey/name` is how the OCI surface addresses a repository's image;
   // the Setup Guide emits the same shape for `docker pull` and `helm push`.
   const ociRef =
@@ -67,7 +78,9 @@ export function getInstallCommand(
     case "nuget":
       return `dotnet add package ${packageName} --version ${v}`;
     case "go":
-      return `go get ${packageName}@v${v}`;
+      if (!isShellSafe(packageName, v)) return null;
+      // The backend stores Go versions with their leading `v`.
+      return `go get ${packageName}@${!version || v.startsWith("v") ? v : `v${v}`}`;
     case "rubygems":
       return `gem install ${packageName} -v ${v}`;
     case "docker":
@@ -117,10 +130,23 @@ export function getInstallCommand(
       return `knife supermarket install ${packageName} ${v}`;
     case "conan":
       return `conan install ${packageName}/${v}@`;
-    case "vscode":
-      return `code --install-extension ${packageName}@${v}`;
-    case "jetbrains":
-      return `Download ${packageName} v${v}`;
+    case "vscode": {
+      // `code --install-extension <id>` asks the gallery that VS Code is set up
+      // for, by default the public Marketplace. Only a public repository can be
+      // such a gallery, so the file is downloaded from this one and installed.
+      const [publisher, ...rest] = packageName.split(".");
+      const name = rest.join(".");
+      if (!version || !isShellSafe(publisher, name, version) || /\//.test(packageName + version)) return null;
+      const base = host && repoKey
+        ? `${protocol}//${host}/vscode/${encodeURIComponent(repoKey)}`
+        : "https://<registry>/vscode/<repo>";
+      const file = `${packageName}-${version}.vsix`;
+      const url = `${base}/extensions/${publisher}/${name}/${encodeURIComponent(version)}/download`;
+      return (
+        `curl -fL -H "Authorization: Bearer $AK_TOKEN" -o ${file} ${url} &&\n` +
+        `code --install-extension ${file}`
+      );
+    }
     case "agentplugins": {
       // `ak agent plugins install` resolves the version itself; pin it only
       // when one is known (artifact-keeper#5251).
@@ -158,7 +184,10 @@ export function getInstallCommand(
     case "bazel":
       return `bazel_dep(name = "${packageName}", version = "${v}")`;
     case "rpm":
-      return `rpm -i ${packageName}-${v}.rpm`;
+      if (!isShellSafe(packageName, v)) return null;
+      // dnf finds the architecture itself, in the repository of the Setup Guide.
+      // The stored version is `version-release`.
+      return version ? `sudo dnf install ${packageName}-${v}` : `sudo dnf install ${packageName}`;
     case "debian":
       return `apt-get install ${packageName}=${v}`;
     case "oras":
@@ -168,17 +197,27 @@ export function getInstallCommand(
       return `bower install ${packageName}#${v}`;
     case "gitlfs":
       return `git lfs pull ${packageName}`;
-    case "mlmodel":
-      return `Download ${packageName} v${v}`;
     case "opkg":
       return `opkg install ${packageName}`;
-    case "p2":
-      return `Download ${packageName} v${v}`;
-    case "protobuf":
-      return `Download ${packageName} v${v}`;
     default:
-      return `Download ${packageName} v${v}`;
+      // No client command: callers must resolve the version's actual files.
+      return null;
   }
+}
+
+export function getPackageDownloadCommand(
+  baseUrl: string,
+  repoKey: string,
+  path: string,
+): string {
+  const segments = path.split("/");
+  if (segments.some((part) => !part || part === "." || part === "..") || /[\\\x00-\x1f\x7f]/.test(path)) {
+    throw new Error("Unsafe artifact path");
+  }
+  const url = `${baseUrl.replace(/\/$/, "")}/api/v1/repositories/${encodeURIComponent(repoKey)}/download/${segments.map(encodeURIComponent).join("/")}`;
+  // -O would name the file from the encoded URL (`a%2Bb.tgz`), so name it explicitly.
+  const name = segments[segments.length - 1].replaceAll("'", "'\\''");
+  return `curl -fL -H "Authorization: Bearer $AK_TOKEN" -o '${name}' '${url.replaceAll("'", "%27")}'`;
 }
 
 export const FORMAT_OPTIONS: string[] = [
@@ -235,6 +274,7 @@ export const FORMAT_OPTIONS: string[] = [
   "cran",
   "vagrant",
   "opkg",
+  "pacman",
   "p2",
   "bazel",
   "protobuf",

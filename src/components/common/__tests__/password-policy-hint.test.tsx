@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
@@ -8,19 +8,19 @@ vi.mock("lucide-react", () => ({
   X: (props: any) => <span data-testid="icon-x" {...props} />,
 }));
 
-const mockGetPasswordPolicy = vi.fn();
+const POLICY = {
+  min_length: 8,
+  require_uppercase: true,
+  require_lowercase: true,
+  require_digit: true,
+  require_special: false,
+  history_count: 5,
+};
+const query = vi.hoisted(() => ({ data: undefined as object | null | undefined }));
 
 vi.mock("@/lib/api/settings", () => ({
   settingsApi: {
-    getPasswordPolicy: (...args: unknown[]) => mockGetPasswordPolicy(...args),
-    DEFAULT_PASSWORD_POLICY: {
-      min_length: 8,
-      require_uppercase: true,
-      require_lowercase: true,
-      require_digit: true,
-      require_special: false,
-      history_count: 5,
-    },
+    getPasswordPolicy: vi.fn(),
   },
 }));
 
@@ -30,12 +30,22 @@ vi.mock("@/lib/utils", () => ({
 
 // Mock TanStack Query to return data synchronously
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ data: undefined, isLoading: false, error: null }),
+  useQuery: () => query,
 }));
 
 import { PasswordPolicyHint } from "@/components/common/password-policy-hint";
 
 describe("PasswordPolicyHint", () => {
+  beforeEach(() => {
+    query.data = POLICY;
+  });
+
+  it.each([null, undefined, {}])("claims no rule when the server reports none: %s (#1379)", (data) => {
+    query.data = data;
+    const { container } = render(<PasswordPolicyHint />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();

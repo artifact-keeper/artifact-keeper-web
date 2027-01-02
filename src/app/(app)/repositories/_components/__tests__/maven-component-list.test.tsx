@@ -392,6 +392,21 @@ describe("MavenComponentList", () => {
       expect(onFileSelect).not.toHaveBeenCalled();
     });
 
+    it("links the POM download to the format route when the caller gives one (#1330)", async () => {
+      render(
+        <MavenComponentList
+          components={[COMP_A]}
+          formatDownloadPath={(path) => `/maven/maven-releases/${path}`}
+        />,
+      );
+      await userEvent.click(screen.getByRole("button", { name: /org\.junit\.jupiter/ }));
+      await screen.findByTestId("maven-component-files");
+      expect(screen.getByRole("link", { name: `Download ${POM}` })).toHaveAttribute(
+        "href",
+        `/maven/maven-releases/${POM_PATH}`,
+      );
+    });
+
     it("never nests a link inside the button", async () => {
       await expandA();
       const button = screen.getByRole("button", { name: `Open details for ${POM}` });

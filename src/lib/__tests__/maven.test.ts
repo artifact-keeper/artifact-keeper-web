@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildMavenSearchQuery,
+  buildMavenSearchParams,
   groupIdToPath,
   mavenFilePath,
   isPomFile,
@@ -12,55 +12,32 @@ import {
   buildPomDependencySnippet,
 } from "../maven";
 
-describe("buildMavenSearchQuery", () => {
-  it("joins all supplied fields with spaces", () => {
-    expect(
-      buildMavenSearchQuery({
-        groupId: "org.junit.jupiter",
-        artifactId: "junit-jupiter-api",
-        version: "5.11.0",
-        classifier: "sources",
-        extension: "jar",
-      }),
-    ).toBe("org junit jupiter junit-jupiter-api 5.11.0 sources jar");
-  });
+describe("buildMavenSearchParams (#1366)", () => {
+  const gav = { groupId: "com.example", artifactId: "demo", version: "1.0.0" };
 
-  it("splits a dotted groupId into separate terms (#475)", () => {
-    // The backend FTS vector tokenizes the artifact path on `/`, so the
-    // groupId is stored as one lexeme per segment; the dotted form as a
-    // single term can never match.
-    expect(buildMavenSearchQuery({ groupId: "com.example.team" })).toBe(
-      "com example team",
-    );
-    // A dotless groupId is a single term, unchanged.
-    expect(buildMavenSearchQuery({ groupId: "junit" })).toBe("junit");
-  });
-
-  it("skips empty and whitespace-only fields", () => {
-    expect(
-      buildMavenSearchQuery({
-        groupId: "com.example",
-        artifactId: "",
-        version: "   ",
-        classifier: undefined,
-      }),
-    ).toBe("com example");
-  });
-
-  it("trims surrounding whitespace from each field", () => {
-    expect(
-      buildMavenSearchQuery({ groupId: "  com.example  ", artifactId: " lib " }),
-    ).toBe("com example lib");
-  });
-
-  it("strips a leading dot from the extension", () => {
-    expect(buildMavenSearchQuery({ artifactId: "lib", extension: ".pom" })).toBe(
-      "lib pom",
-    );
-  });
-
-  it("returns an empty string when nothing is supplied", () => {
-    expect(buildMavenSearchQuery({})).toBe("");
+  it.each([
+    [{ groupId: "com.example" }, { path: "com/example" }],
+    [{ groupId: " com.example ", artifactId: " demo " }, { path: "com/example/demo" }],
+    [gav, { path: "com/example/demo/1.0.0" }],
+    [{ groupId: "com.example", version: "1.0.0" }, { path: "com/example", query: "1.0.0" }],
+    [{ artifactId: "demo" }, { query: "demo" }],
+    [{ artifactId: "demo", version: "1.0.0" }, { query: "demo 1.0.0" }],
+    [{ version: "1.0.0" }, { query: "1.0.0" }],
+    [{}, {}],
+    [{ ...gav, extension: ".jar" }, { path: "com/example/demo/1.0.0/demo-1.0.0.jar" }],
+    [{ ...gav, classifier: "sources" }, { path: "com/example/demo/1.0.0/demo-1.0.0-sources." }],
+    [
+      { ...gav, classifier: "sources", extension: "jar" },
+      { path: "com/example/demo/1.0.0/demo-1.0.0-sources.jar" },
+    ],
+    // Without the whole path to the file these two cannot be searched for.
+    [{ artifactId: "demo", extension: "jar" }, { query: "demo" }],
+    [
+      { ...gav, version: "1.0-SNAPSHOT", extension: "jar" },
+      { path: "com/example/demo/1.0-SNAPSHOT" },
+    ],
+  ])("%j", (fields, expected) => {
+    expect(buildMavenSearchParams(fields)).toEqual(expected);
   });
 });
 

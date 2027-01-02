@@ -11,6 +11,12 @@ import type {
 
 vi.mock("@/lib/sdk-client", () => ({}));
 
+const mockApiFetch = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/fetch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/fetch")>()),
+  apiFetch: (...args: unknown[]) => mockApiFetch(...args),
+}));
+
 const mockGenerateSbom = vi.fn();
 const mockListSboms = vi.fn();
 const mockGetSbom = vi.fn();
@@ -251,6 +257,84 @@ describe("sbomApi", () => {
     mockGetSbomComponents.mockResolvedValue({ data: undefined, error: "fail" });
     const mod = await import("../sbom");
     await expect(mod.sbomApi.getComponents("sbom1")).rejects.toBe("fail");
+  });
+
+  it("getComponentsPage sends page and per_page and maps the paged shape", async () => {
+    mockApiFetch.mockResolvedValue({
+      items: [SDK_COMPONENT],
+      pagination: { page: 2, per_page: 10, total: 55, total_pages: 6 },
+    });
+    const mod = await import("../sbom");
+    const out = await mod.sbomApi.getComponentsPage("sbom 1", {
+      page: 2,
+      perPage: 10,
+    });
+    expect(mockApiFetch).toHaveBeenCalledWith(
+      "/api/v1/sbom/sbom%201/components?page=2&per_page=10",
+    );
+    expect(out.items[0].name).toBe("lib-a");
+    expect(out.items[0].cpe).toBeNull();
+    expect(out.pagination).toEqual({
+      page: 2,
+      per_page: 10,
+      total: 55,
+      total_pages: 6,
+    });
+  });
+
+  it("getComponentsPage slices a bare array client-side", async () => {
+    const all = Array.from({ length: 25 }, (_, i) => ({
+      ...SDK_COMPONENT,
+      id: `c${i + 1}`,
+      name: `lib-${i + 1}`,
+    }));
+    mockApiFetch.mockResolvedValue(all);
+    const mod = await import("../sbom");
+    const out = await mod.sbomApi.getComponentsPage("sbom1", {
+      page: 3,
+      perPage: 10,
+    });
+    expect(out.items.map((c) => c.id)).toEqual([
+      "c21",
+      "c22",
+      "c23",
+      "c24",
+      "c25",
+    ]);
+    expect(out.pagination).toEqual({
+      page: 3,
+      per_page: 10,
+      total: 25,
+      total_pages: 3,
+    });
+  });
+
+  it("getComponentsPage reports one page for an empty bare array", async () => {
+    mockApiFetch.mockResolvedValue([]);
+    const mod = await import("../sbom");
+    const out = await mod.sbomApi.getComponentsPage("sbom1", {
+      page: 1,
+      perPage: 10,
+    });
+    expect(out.items).toEqual([]);
+    expect(out.pagination.total).toBe(0);
+    expect(out.pagination.total_pages).toBe(1);
+  });
+
+  it("getComponentsPage propagates HTTP errors", async () => {
+    mockApiFetch.mockRejectedValue(new Error("API error 500: boom"));
+    const mod = await import("../sbom");
+    await expect(
+      mod.sbomApi.getComponentsPage("sbom1", { page: 1, perPage: 10 }),
+    ).rejects.toThrow("API error 500");
+  });
+
+  it("getComponentsPage rejects an unexpected body", async () => {
+    mockApiFetch.mockResolvedValue({ nope: true });
+    const mod = await import("../sbom");
+    await expect(
+      mod.sbomApi.getComponentsPage("sbom1", { page: 1, perPage: 10 }),
+    ).rejects.toThrow(/Unexpected response shape/);
   });
 
   it("convert returns converted SBOM", async () => {

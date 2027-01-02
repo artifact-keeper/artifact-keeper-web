@@ -22,6 +22,7 @@ import type {
   UpdateLifecyclePolicyRequest,
   PolicyExclusions,
   PolicyExecutionResult,
+  ProxyCacheResult,
   ListPoliciesQuery,
 } from '@/types/lifecycle';
 import { assertData } from '@/lib/api/fetch';
@@ -30,7 +31,13 @@ import { unwrap } from '@/lib/sdk-utils';
 
 const LIFECYCLE_URL = '/api/v1/admin/lifecycle';
 
-function adaptScope(sdk: SdkLifecyclePolicy): Pick<
+// The SDK requires the scope fields; a backend before 1.11.0 does not send them.
+type WireLifecyclePolicy = Omit<SdkLifecyclePolicy, 'applies_to_all' | 'repository_ids'> & {
+  applies_to_all?: unknown;
+  repository_ids?: unknown;
+};
+
+function adaptScope(sdk: WireLifecyclePolicy): Pick<
   LifecyclePolicy, 'applies_to_all' | 'repository_ids' | 'scope_source'
 > {
   // Only old responses with BOTH fields absent may use the legacy projection.
@@ -168,6 +175,8 @@ function adaptPolicyExecutionResult(
     bytes_matched: readBytesMatched(sdk),
     bytes_freed: sdk.bytes_freed,
     errors: sdk.errors,
+    // Not in the generated SDK yet (artifact-keeper#3734).
+    proxy_cache: (sdk as { proxy_cache?: ProxyCacheResult }).proxy_cache,
   };
 }
 
@@ -225,21 +234,29 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * untouched — so a policy with no exclusions posts exactly the config it
  * posted before this feature (the backend treats an absent block and empty
  * arrays identically), and an `exclude` block typed by hand into the raw
- * config survives. When the editor does hold entries it is authoritative: it
- * covers both lists, so it replaces any `exclude` already in the config
- * rather than merging into it. A non-object config is passed through for the
- * backend to refuse with its own message.
+ * config survives. When the editor does hold entries it is authoritative for
+ * the two lists it covers: they replace `versions` and `version_patterns` in
+ * any `exclude` already in the config. Every other key of that block, such as
+ * `labels` (artifact-keeper#7223), is kept, or saving a version would drop the
+ * labels and the next run would delete what they protect. A non-object config
+ * is passed through for the backend to refuse with its own message.
  */
 export function withExclusions(
   config: Record<string, unknown>,
   exclusions: PolicyExclusions
 ): Record<string, unknown> {
-  const exclude: Record<string, string[]> = {};
+  if (exclusions.versions.length === 0 && exclusions.version_patterns.length === 0) {
+    return config;
+  }
+  if (!isPlainObject(config)) return config;
+  const existing = config[EXCLUDE_CONFIG_KEY];
+  const exclude: Record<string, unknown> = isPlainObject(existing) ? { ...existing } : {};
+  delete exclude.versions;
+  delete exclude.version_patterns;
   if (exclusions.versions.length > 0) exclude.versions = exclusions.versions;
   if (exclusions.version_patterns.length > 0) {
     exclude.version_patterns = exclusions.version_patterns;
   }
-  if (Object.keys(exclude).length === 0 || !isPlainObject(config)) return config;
   return { ...config, [EXCLUDE_CONFIG_KEY]: exclude };
 }
 

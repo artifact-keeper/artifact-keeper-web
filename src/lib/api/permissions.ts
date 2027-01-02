@@ -9,7 +9,6 @@ import {
 import type {
   PermissionResponse,
   PermissionListResponse,
-  CreatedPermissionRow,
   CreatePermissionRequest as SdkCreatePermissionRequest,
 } from '@artifact-keeper/sdk';
 import type { PaginatedResponse } from '@/types';
@@ -20,7 +19,12 @@ export type PermissionAction = 'read' | 'write' | 'delete' | 'admin';
 // 'project' rules (backend migration 155) grant every repository in the
 // project; the backend lists them like any other rule.
 export type PermissionTargetType = 'repository' | 'group' | 'artifact' | 'project';
-export type PermissionPrincipalType = 'user' | 'service_account' | 'group';
+// 'anonymous' (artifact-keeper#1849) is everyone who is not signed in. Such a
+// rule has a nil principal_id and can only grant read.
+export type PermissionPrincipalType = 'user' | 'service_account' | 'group' | 'anonymous';
+
+/** What limits a rule, e.g. `allowed_cidrs` or `mcp_namespaces`; `{}` when nothing does. */
+export type PermissionConditions = Record<string, unknown>;
 
 export interface Permission {
   id: string;
@@ -31,6 +35,7 @@ export interface Permission {
   target_id: string;
   target_name?: string;
   actions: PermissionAction[];
+  conditions?: PermissionConditions;
   created_at: string;
   updated_at: string;
 }
@@ -41,6 +46,8 @@ export interface CreatePermissionRequest {
   target_type: PermissionTargetType;
   target_id: string;
   actions: PermissionAction[];
+  /** An update replaces the whole rule: left out, the stored conditions are removed (#1355). */
+  conditions?: PermissionConditions;
 }
 
 export interface ListPermissionsParams {
@@ -56,6 +63,7 @@ const PRINCIPAL_TYPES = new Set<PermissionPrincipalType>([
   'user',
   'service_account',
   'group',
+  'anonymous',
 ]);
 const TARGET_TYPES = new Set<PermissionTargetType>(['repository', 'group', 'artifact', 'project']);
 const ACTIONS = new Set<PermissionAction>(['read', 'write', 'delete', 'admin']);
@@ -95,10 +103,10 @@ function narrowActions(actions: string[]): PermissionAction[] {
   return narrowed;
 }
 
-function adaptPermission(sdk: PermissionResponse | CreatedPermissionRow): Permission {
+function adaptPermission(sdk: PermissionResponse): Permission {
   const created_at = sdk.created_at;
-  // CreatedPermissionRow lacks updated_at and *_name fields; default updated_at
-  // to created_at and leave name fields undefined.
+  // Older backends answered a create without updated_at and the *_name fields;
+  // default updated_at to created_at and leave the names undefined.
   const updated_at = 'updated_at' in sdk ? sdk.updated_at : created_at;
   const principal_name = 'principal_name' in sdk ? (sdk.principal_name ?? undefined) : undefined;
   const target_name = 'target_name' in sdk ? (sdk.target_name ?? undefined) : undefined;
@@ -111,6 +119,8 @@ function adaptPermission(sdk: PermissionResponse | CreatedPermissionRow): Permis
     target_id: sdk.target_id,
     target_name,
     actions: narrowActions(sdk.actions),
+    // Not in the generated SDK yet (artifact-keeper#1849).
+    conditions: (sdk as { conditions?: PermissionConditions }).conditions,
     created_at,
     updated_at,
   };
@@ -123,13 +133,16 @@ function adaptPermissionList(sdk: PermissionListResponse): PaginatedResponse<Per
   };
 }
 
-function toSdkRequest(req: CreatePermissionRequest): SdkCreatePermissionRequest {
+function toSdkRequest(
+  req: CreatePermissionRequest
+): SdkCreatePermissionRequest & { conditions?: PermissionConditions } {
   return {
     principal_type: req.principal_type,
     principal_id: req.principal_id,
     target_type: req.target_type,
     target_id: req.target_id,
     actions: req.actions,
+    conditions: req.conditions,
   };
 }
 

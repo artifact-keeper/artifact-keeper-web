@@ -6,7 +6,7 @@ import { Loader2, Plus, Trash2, Route, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { repositoriesApi, type RoutingRule } from "@/lib/api/repositories";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import type { Repository } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ListError } from "@/components/common/list-error";
 
 interface RoutingRulesSettingsProps {
   repository: Repository;
@@ -44,7 +45,7 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
     [repository.key]
   );
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey,
     queryFn: () => repositoriesApi.getRoutingRules(repository.key),
   });
@@ -63,9 +64,8 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
   // via aria-describedby so it is announced rather than only shown in a toast.
   const [addError, setAddError] = useState<string | null>(null);
 
-  // Whether the locally edited rules differ from the server copy. Computed
+  // Whether the rules were edited since the last sync. Computed
   // before the resync below so the resync can avoid clobbering unsaved edits.
-  const serverRules = data?.rules ?? [];
   // `dirty` is only meaningful after the first sync. Before the initial seed
   // (syncedRef === null), local `rules` is still [] while the server may already
   // have rules, so a raw length/content comparison would report dirty and the
@@ -74,11 +74,11 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
   // unsaved edits once a sync has happened.
   const dirty =
     syncedRef !== null &&
-    (serverRules.length !== rules.length ||
+    (syncedRef.length !== rules.length ||
       rules.some(
         (rule, i) =>
-          rule.path_pattern !== serverRules[i]?.path_pattern ||
-          rule.rewrite_to !== serverRules[i]?.rewrite_to
+          rule.path_pattern !== syncedRef[i]?.path_pattern ||
+          rule.rewrite_to !== syncedRef[i]?.rewrite_to
       ));
 
   // Resync only when there are no unsaved edits. React Query hands back a fresh
@@ -90,12 +90,19 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
     setRules(data.rules);
   }
 
+  /** Take over what the backend has stored now, so that nothing counts as edited. */
+  const adoptStored = (stored: RoutingRule[]) => {
+    queryClient.setQueryData(queryKey, { repository_key: repository.key, rules: stored });
+    setSyncedRef(stored);
+    setRules(stored);
+    queryClient.invalidateQueries({ queryKey });
+  };
+
   const saveMutation = useMutation({
     mutationFn: (next: RoutingRule[]) =>
       repositoriesApi.setRoutingRules(repository.key, next),
     onSuccess: (resp) => {
-      setRules(resp.rules);
-      queryClient.invalidateQueries({ queryKey });
+      adoptStored(resp.rules);
       toast.success("Routing rules saved");
     },
     onError: mutationErrorToast("Failed to save routing rules"),
@@ -104,14 +111,16 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
   const clearMutation = useMutation({
     mutationFn: () => repositoriesApi.deleteRoutingRules(repository.key),
     onSuccess: () => {
-      setRules([]);
-      queryClient.invalidateQueries({ queryKey });
+      adoptStored([]);
       toast.success("Routing rules cleared");
     },
     onError: mutationErrorToast("Failed to clear routing rules"),
   });
 
   const isBusy = saveMutation.isPending || clearMutation.isPending;
+  // Add and Remove store the whole list, so they would store unsaved edits
+  // along with it, or drop rules that could not be read (#1500).
+  const listLocked = isBusy || dirty || !data;
 
   const handleAdd = () => {
     const pattern = draft.path_pattern.trim();
@@ -120,24 +129,16 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
       setAddError("Both pattern and rewrite target are required.");
       return;
     }
-    // The pattern is a regex evaluated by the backend; reject an invalid one
-    // here so the operator gets immediate, associated feedback instead of a
-    // 400 at save time.
-    try {
-      new RegExp(pattern);
-    } catch {
-      setAddError("Path pattern is not a valid regular expression.");
-      return;
-    }
+    // Only the backend can judge the pattern: its regex engine is not the
+    // browser's and knows syntax such as `(?i)` (#1499).
     setAddError(null);
     const next = [...rules, { path_pattern: pattern, rewrite_to: rewrite }];
     saveMutation.mutate(next, {
-      onSuccess: (resp) => {
-        setRules(resp.rules);
+      onSuccess: () => {
         setDraft({ path_pattern: "", rewrite_to: "" });
-        queryClient.invalidateQueries({ queryKey });
         toast.success("Routing rule added");
       },
+      onError: (err) => setAddError(toUserMessage(err, "Failed to save routing rules")),
     });
   };
 
@@ -149,9 +150,7 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
       return;
     }
     saveMutation.mutate(next, {
-      onSuccess: (resp) => {
-        setRules(resp.rules);
-        queryClient.invalidateQueries({ queryKey });
+      onSuccess: () => {
         toast.success("Routing rule removed");
       },
     });
@@ -193,7 +192,14 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
         </div>
       ) : (
         <div className="space-y-4">
-          {rules.length === 0 ? (
+          {error && !data ? (
+            <ListError
+              className="rounded-md border"
+              title="Couldn't load the routing rules"
+              error={error}
+              onRetry={refetch}
+            />
+          ) : rules.length === 0 ? (
             <div className="rounded-md border border-dashed p-6 text-center">
               <p className="text-sm text-muted-foreground">
                 No routing rules configured. Requests are forwarded upstream
@@ -242,7 +248,7 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
                         size="icon-xs"
                         className="text-destructive hover:text-destructive"
                         onClick={() => handleRemove(index)}
-                        disabled={isBusy}
+                        disabled={listLocked}
                         aria-label={`Remove rule ${index + 1}`}
                       >
                         <Trash2 className="size-3.5" />
@@ -274,11 +280,18 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setRules(data?.rules ?? [])}
+                onClick={() => {
+                  const stored = data?.rules ?? [];
+                  setSyncedRef(stored);
+                  setRules(stored);
+                }}
                 disabled={isBusy}
               >
                 Discard
               </Button>
+              <p role="status" className="text-xs text-muted-foreground">
+                Save or discard these changes before you add or remove a rule.
+              </p>
             </div>
           )}
 
@@ -332,7 +345,7 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
             </p>
             <Button
               onClick={handleAdd}
-              disabled={isBusy || !draft.path_pattern.trim() || !draft.rewrite_to.trim()}
+              disabled={listLocked || !draft.path_pattern.trim() || !draft.rewrite_to.trim()}
               size="sm"
             >
               {saveMutation.isPending ? (

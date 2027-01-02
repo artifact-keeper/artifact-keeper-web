@@ -131,7 +131,7 @@ describe("AccountAccess", () => {
     const user = userEvent.setup();
     renderAccess({ initialAdding: true });
     await user.click(screen.getByRole("combobox", { name: "Repositories" }));
-    await user.type(screen.getByRole("textbox", { name: "Search repositories" }), "npm");
+    await user.type(screen.getByPlaceholderText("Search repositories..."), "npm");
     await waitFor(() =>
       expect(mockReposList).toHaveBeenLastCalledWith(expect.objectContaining({ q: "npm" })),
     );

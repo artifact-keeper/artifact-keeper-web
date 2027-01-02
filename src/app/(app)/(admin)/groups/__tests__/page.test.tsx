@@ -391,6 +391,18 @@ describe("GroupsPage", () => {
     expect(screen.getByText("engineering")).toBeInTheDocument();
   });
 
+  it("opens an empty create form after a cancelled edit (#1477)", () => {
+    setupMocks();
+    render(<GroupsPage />);
+    fireEvent.click(screen.getByTestId("icon-Pencil").closest("button")!);
+    expect(screen.getByLabelText("Description")).toHaveValue("Engineers");
+    fireEvent.click(screen.getByText("Cancel"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Create Group" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+  });
+
   describe("add member picker (#564)", () => {
     it("queries users with perPage 100 and no search when the dialog opens", async () => {
       mockAdminListUsersPage.mockResolvedValue({ items: [], total: 0 });

@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { peersApi } from "@/lib/api/replication";
 import type { PeerInstance } from "@/lib/api/replication";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { useAuth } from "@/providers/auth-provider";
 import { formatBytes, isSafeUrl } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,28 @@ const STATUS_COLORS: Record<string, "green" | "red" | "blue" | "yellow" | "defau
 
 // -- page --
 
+/**
+ * The server answers the peer list with an empty one for everybody but an
+ * administrator, so do not present that as "no peers" (#1472).
+ */
 export default function PeersPage() {
+  const { user } = useAuth();
+  if (!user?.is_admin) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Peers" />
+        <EmptyState
+          icon={Server}
+          title="Peers are visible to administrators only"
+          description="Ask an administrator if you need to know which peers exist."
+        />
+      </div>
+    );
+  }
+  return <PeersContent />;
+}
+
+function PeersContent() {
   const queryClient = useQueryClient();
 
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
@@ -100,8 +122,14 @@ export default function PeersPage() {
     api_key: "",
   });
 
+  /** Every way to close the dialog drops what was typed, the API key too (#1514). */
+  function changeCreateOpen(open: boolean) {
+    setCreateOpen(open);
+    if (!open) setForm({ name: "", endpoint_url: "", region: "", api_key: "" });
+  }
+
   // -- queries --
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["peers", statusFilter === "__all__" ? undefined : statusFilter],
     queryFn: () =>
       peersApi.list({
@@ -110,9 +138,17 @@ export default function PeersPage() {
       }),
   });
 
+  // The cards describe all peers, whatever the table is filtered by (#1513).
+  // Without a filter this is the same cache entry as the query above.
+  const { data: allData } = useQuery({
+    queryKey: ["peers", undefined],
+    queryFn: () => peersApi.list({ per_page: 100 }),
+  });
+
   const peers = data?.items ?? [];
-  const onlineCount = peers.filter((p) => p.status === "online").length;
-  const syncingCount = peers.filter((p) => p.status === "syncing").length;
+  const allPeers = allData?.items ?? [];
+  const onlineCount = allPeers.filter((p) => p.status === "online").length;
+  const syncingCount = allPeers.filter((p) => p.status === "syncing").length;
 
   // -- mutations --
   const registerMutation = useMutation({
@@ -120,8 +156,7 @@ export default function PeersPage() {
       peersApi.register(req),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["peers"] });
-      setCreateOpen(false);
-      setForm({ name: "", endpoint_url: "", region: "", api_key: "" });
+      changeCreateOpen(false);
       toast.success("Peer registered successfully");
     },
     onError: mutationErrorToast("Failed to register peer"),
@@ -337,7 +372,7 @@ export default function PeersPage() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total Peers</p>
-              <p className="text-2xl font-semibold">{peers.length}</p>
+              <p className="text-2xl font-semibold">{allData ? allPeers.length : "-"}</p>
             </div>
             <Server className="size-8 text-muted-foreground/30" />
           </CardContent>
@@ -347,7 +382,7 @@ export default function PeersPage() {
             <div>
               <p className="text-sm text-muted-foreground">Online</p>
               <p className="text-2xl font-semibold text-emerald-600">
-                {onlineCount}
+                {allData ? onlineCount : "-"}
               </p>
             </div>
             <Wifi className="size-8 text-emerald-200" />
@@ -358,7 +393,7 @@ export default function PeersPage() {
             <div>
               <p className="text-sm text-muted-foreground">Syncing</p>
               <p className="text-2xl font-semibold text-blue-600">
-                {syncingCount}
+                {allData ? syncingCount : "-"}
               </p>
             </div>
             <Loader2 className="size-8 text-blue-200" />
@@ -392,7 +427,7 @@ export default function PeersPage() {
       </div>
 
       {/* Table */}
-      {peers.length === 0 && !isLoading ? (
+      {peers.length === 0 && !isLoading && !error && statusFilter === "__all__" ? (
         <EmptyState
           icon={Server}
           title="No peers"
@@ -409,8 +444,10 @@ export default function PeersPage() {
           columns={columns}
           data={peers}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(p) => p.id}
-          emptyMessage="No peers found."
+          emptyMessage="No peers with this status."
         />
       )}
       <ListTruncationNotice shown={peers.length} total={data?.total ?? 0} />
@@ -418,11 +455,7 @@ export default function PeersPage() {
       {/* -- Register Peer Dialog -- */}
       <Dialog
         open={createOpen}
-        onOpenChange={(o) => {
-          setCreateOpen(o);
-          if (!o)
-            setForm({ name: "", endpoint_url: "", region: "", api_key: "" });
-        }}
+        onOpenChange={changeCreateOpen}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -501,7 +534,7 @@ export default function PeersPage() {
               <Button
                 variant="outline"
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => changeCreateOpen(false)}
               >
                 Cancel
               </Button>

@@ -12,10 +12,11 @@ import {
   FolderTree,
   GitBranch,
   FileJson,
+  ExternalLink,
 } from "lucide-react";
 
 import { packagesApi } from "@/lib/api/packages";
-import { getInstallCommand, currentRegistryHost } from "@/lib/package-utils";
+import { PackageInstallCommand } from "@/components/package/install-command";
 import { formatPackageDownloads, formatVersionLabel } from "@/lib/package-display";
 import { formatBytes, formatDate } from "@/lib/utils";
 import type { Package, PackageVersion } from "@/types/packages";
@@ -33,7 +34,6 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
-import { CopyButton } from "@/components/common/copy-button";
 import { PackageFileTree } from "@/components/package/file-tree";
 import { repositoryRelativeTreePath } from "@/lib/package-files";
 import {
@@ -42,6 +42,8 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { FileViewer } from "@/components/package/file-viewer";
+import { useFormatHandlers } from "@/hooks/use-format-handlers";
+import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TreeNode } from "@/types/tree";
 import { PackageDependencies } from "./package-dependencies";
@@ -49,6 +51,7 @@ import { PackageMetadataViewer } from "./package-metadata-viewer";
 import { McpServerGallery } from "./mcp-server-gallery";
 import { isMcpFormat } from "@/lib/mcp/format";
 import { SafeText } from "@/components/common/safe-text";
+import { ListError } from "@/components/common/list-error";
 
 interface PackagesTabContentProps {
   repositoryKey: string;
@@ -69,6 +72,7 @@ export function PackagesTabContent(props: PackagesTabContentProps) {
 function CatalogPackagesTab({
   repositoryKey,
   repositoryFormat,
+  repositoryType,
 }: PackagesTabContentProps) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -76,7 +80,7 @@ function CatalogPackagesTab({
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
 
   // Fetch packages for this repository
-  const { data: packagesData, isLoading: packagesLoading } = useQuery({
+  const { data: packagesData, isLoading: packagesLoading, error: packagesError, refetch: refetchPackages } = useQuery({
     queryKey: ["repo-packages", repositoryKey, search, page, pageSize],
     queryFn: () =>
       packagesApi.list({
@@ -101,7 +105,7 @@ function CatalogPackagesTab({
   });
 
   // Fetch versions for selected package
-  const { data: packageVersions, isLoading: versionsLoading } = useQuery({
+  const { data: packageVersions, isLoading: versionsLoading, error: versionsError, refetch: refetchVersions } = useQuery({
     queryKey: ["package-versions", selectedPackageId],
     queryFn: () => packagesApi.getVersions(selectedPackageId!),
     enabled: !!selectedPackageId,
@@ -124,8 +128,11 @@ function CatalogPackagesTab({
         pkg={selectedPkg}
         versions={packageVersions ?? []}
         versionsLoading={versionsLoading}
+        versionsError={versionsError}
+        onRetryVersions={refetchVersions}
         repositoryKey={repositoryKey}
         repositoryFormat={repositoryFormat}
+        repositoryType={repositoryType}
         onBack={handleBack}
       />
     );
@@ -229,6 +236,8 @@ function CatalogPackagesTab({
           setPage(1);
         }}
         loading={packagesLoading}
+        error={packagesError}
+        onRetry={refetchPackages}
         emptyMessage="No packages in this repository yet."
         rowKey={(p) => p.id}
         onRowClick={handleSelectPackage}
@@ -239,34 +248,45 @@ function CatalogPackagesTab({
 
 // --- Package Detail View (drill-down) ---
 
+function packageHomepage(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value.trim())) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password) return url.href;
+  } catch {
+    // Malformed package metadata should not prevent the overview from loading.
+  }
+}
+
 function PackageDetailView({
   pkg,
   versions,
   versionsLoading,
+  versionsError,
+  onRetryVersions,
   repositoryKey,
   repositoryFormat,
+  repositoryType,
   onBack,
 }: {
   pkg: Package;
   versions: PackageVersion[];
   versionsLoading: boolean;
+  versionsError: unknown;
+  onRetryVersions: () => unknown;
   repositoryKey: string;
   repositoryFormat: string;
+  repositoryType?: string;
   onBack: () => void;
 }) {
   const [selectedFile, setSelectedFile] = useState<TreeNode | null>(null);
-  const installLocation = { host: currentRegistryHost(), repoKey: repositoryKey };
-  const installCmd = getInstallCommand(
-    pkg.name,
-    pkg.version,
-    repositoryFormat,
-    installLocation
-  );
+  const { data: formatHandlers } = useFormatHandlers();
   // Hidden when the backend has no observed count (#1085).
   const downloads = formatPackageDownloads(pkg.download_count);
-  const license = (pkg.metadata as Record<string, unknown> | undefined)?.license as string | undefined;
-  const author = (pkg.metadata as Record<string, unknown> | undefined)?.author as string | undefined;
-  const meta = pkg.metadata as Record<string, unknown> | undefined;
+  const meta = pkg.metadata;
+  const license = typeof meta?.license === "string" ? meta.license : undefined;
+  const author = typeof meta?.author === "string" ? meta.author : undefined;
+  const homepage = packageHomepage(meta?.homepage_url);
 
   return (
     <div className="space-y-6">
@@ -321,19 +341,30 @@ function PackageDetailView({
           {/* Install command */}
           <div>
             <h4 className="text-sm font-medium mb-2">Install</h4>
-            <div className="relative">
-              <pre className="rounded-lg bg-muted p-3 text-xs font-mono overflow-x-auto pr-10">
-                {installCmd}
-              </pre>
-              <div className="absolute top-2 right-2">
-                <CopyButton value={installCmd} />
-              </div>
-            </div>
+            <PackageInstallCommand
+              packageName={pkg.name}
+              version={pkg.version}
+              format={repositoryFormat}
+              repositoryKey={repositoryKey}
+            />
           </div>
 
           {/* Metadata grid */}
           <div>
-            <h4 className="text-sm font-medium mb-2">Details</h4>
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="text-sm font-medium">Details</h4>
+              {homepage && (
+                <a
+                  href={homepage}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  Homepage
+                  <ExternalLink aria-hidden="true" className="size-3.5" />
+                </a>
+              )}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <MetadataItem label="Format" value={repositoryFormat} />
               <MetadataItem label="Repository" value={pkg.repository_key} />
@@ -361,6 +392,8 @@ function PackageDetailView({
             <div className="flex items-center justify-center py-12">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>
+          ) : versionsError && versions.length === 0 ? (
+            <ListError error={versionsError} onRetry={onRetryVersions} />
           ) : versions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Tag className="size-8 text-muted-foreground/40 mb-2" />
@@ -397,14 +430,12 @@ function PackageDetailView({
                       {formatDate(v.created_at)}
                     </TableCell>
                     <TableCell>
-                      <CopyButton
-                        value={getInstallCommand(
-                          pkg.name,
-                          v.version,
-                          repositoryFormat,
-                          installLocation
-                        )}
-                        label="Copy install command"
+                      <PackageInstallCommand
+                        packageName={pkg.name}
+                        version={v.version}
+                        format={repositoryFormat}
+                        repositoryKey={repositoryKey}
+                        display="copy"
                       />
                     </TableCell>
                   </TableRow>
@@ -422,7 +453,7 @@ function PackageDetailView({
               className="border rounded-lg overflow-hidden"
               style={{ height: "calc(100vh - 20rem)" }}
             >
-              <ResizablePanel defaultSize={35} minSize={20} maxSize={50}>
+              <ResizablePanel defaultSize="35%" minSize="20%" maxSize="50%">
                 <ScrollArea className="h-full">
                   <PackageFileTree
                     repositoryKey={repositoryKey}
@@ -434,10 +465,15 @@ function PackageDetailView({
                 </ScrollArea>
               </ResizablePanel>
               <ResizableHandle withHandle />
-              <ResizablePanel defaultSize={65} minSize={40}>
+              <ResizablePanel defaultSize="65%" minSize="40%">
                 <FileViewer
                   repositoryKey={repositoryKey}
                   filePath={repositoryRelativeTreePath(repositoryKey, selectedFile.path)}
+                  downloadPath={formatRouteDownloadPathFor(
+                    { key: repositoryKey, format: repositoryFormat, repo_type: repositoryType },
+                    repositoryRelativeTreePath(repositoryKey, selectedFile.path),
+                    formatHandlers,
+                  )}
                   fileName={selectedFile.name}
                   fileSize={selectedFile.metadata?.artifact?.size_bytes}
                   onClose={() => setSelectedFile(null)}

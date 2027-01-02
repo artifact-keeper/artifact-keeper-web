@@ -214,7 +214,7 @@ export function McpServerDetail({ pkg }: { pkg: Package }) {
 
   const { namespace, shortName } = splitServerName(name);
   const risk = server
-    ? assessRisk({ server, status, source, policy, pins, health: healthQ.data, capabilities: capsQ.data })
+    ? assessRisk({ server, status, source, pins, health: healthQ.data, capabilities: capsQ.data })
     : null;
   const secrets = server ? secretsOf(server) : [];
   const isLatest = !!(entry && officialMeta(entry)?.isLatest);

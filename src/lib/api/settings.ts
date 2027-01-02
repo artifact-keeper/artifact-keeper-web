@@ -3,13 +3,14 @@ import { getSettings } from "@artifact-keeper/sdk";
 import { z } from "zod";
 import { apiFetch, assertData } from "@/lib/api/fetch";
 
+/** The password rules the server reports; a field it does not report is missing. */
 export interface PasswordPolicy {
-  min_length: number;
-  require_uppercase: boolean;
-  require_lowercase: boolean;
-  require_digit: boolean;
-  require_special: boolean;
-  history_count: number;
+  min_length?: number;
+  require_uppercase?: boolean;
+  require_lowercase?: boolean;
+  require_digit?: boolean;
+  require_special?: boolean;
+  history_count?: number;
 }
 
 export type SmtpTlsMode = "none" | "starttls" | "tls";
@@ -61,20 +62,6 @@ export interface StorageSettings {
   storage_path: string;
   max_upload_size_bytes: number;
 }
-
-/**
- * Default password policy used when the server doesn't expose policy
- * fields or the settings endpoint is unavailable. These match the
- * backend defaults defined in the Rust configuration.
- */
-const DEFAULT_PASSWORD_POLICY: PasswordPolicy = {
-  min_length: 8,
-  require_uppercase: true,
-  require_lowercase: true,
-  require_digit: true,
-  require_special: false,
-  history_count: 5,
-};
 
 // Zod schemas for the password-policy and SMTP fields the backend appends to
 // the SystemSettings response but the SDK doesn't yet model. The settings
@@ -129,7 +116,8 @@ const SmtpExtSchema = z
  * trip. See #349.
  */
 export interface AdminSettings {
-  passwordPolicy: PasswordPolicy;
+  /** `null` when the server does not report one */
+  passwordPolicy: PasswordPolicy | null;
   storageSettings: StorageSettings;
   smtpConfig: SmtpConfig;
   /**
@@ -206,7 +194,12 @@ function parseExceptionRequestUrl(data: unknown): string | null | undefined {
   return typeof v === "string" && v.trim() !== "" ? v : null;
 }
 
-function parsePasswordPolicy(data: unknown): PasswordPolicy {
+/**
+ * Only what the server reports. A missing field stays missing: a default of
+ * the web would claim a rule the server may not have (#1379). Backends up to
+ * 1.13.11 report no policy at all, which gives `null`.
+ */
+function parsePasswordPolicy(data: unknown): PasswordPolicy | null {
   const parsed = PasswordPolicyExtSchema.safeParse(data);
   if (!parsed.success) {
     throw new Error(
@@ -214,26 +207,12 @@ function parsePasswordPolicy(data: unknown): PasswordPolicy {
     );
   }
   const ext = parsed.data;
-  const serverPolicy = ext.password_policy ?? {};
-
-  return {
-    min_length:
-      serverPolicy.min_length ??
-      ext.password_min_length ??
-      DEFAULT_PASSWORD_POLICY.min_length,
-    require_uppercase:
-      serverPolicy.require_uppercase ?? DEFAULT_PASSWORD_POLICY.require_uppercase,
-    require_lowercase:
-      serverPolicy.require_lowercase ?? DEFAULT_PASSWORD_POLICY.require_lowercase,
-    require_digit:
-      serverPolicy.require_digit ?? DEFAULT_PASSWORD_POLICY.require_digit,
-    require_special:
-      serverPolicy.require_special ?? DEFAULT_PASSWORD_POLICY.require_special,
-    history_count:
-      serverPolicy.history_count ??
-      ext.password_history_count ??
-      DEFAULT_PASSWORD_POLICY.history_count,
+  const policy: PasswordPolicy = {
+    ...ext.password_policy,
+    min_length: ext.password_policy?.min_length ?? ext.password_min_length,
+    history_count: ext.password_policy?.history_count ?? ext.password_history_count,
   };
+  return Object.values(policy).some((v) => v !== undefined) ? policy : null;
 }
 
 function parseSmtpConfig(data: unknown): SmtpConfig {
@@ -265,8 +244,6 @@ function parseSmtpConfig(data: unknown): SmtpConfig {
 }
 
 export const settingsApi = {
-  DEFAULT_PASSWORD_POLICY,
-
   /**
    * Fetch all admin settings slices (password policy, storage, SMTP) in a
    * single HTTP round trip. The admin Settings page used to call
@@ -330,12 +307,13 @@ export const settingsApi = {
   },
 
   /**
-   * Fetch the password policy from system settings.
+   * Fetch the password policy from system settings, `null` when the server
+   * does not report one.
    *
    * Throws on SDK error or unparseable response. See #347 for why we
    * surface failures rather than silently returning defaults.
    */
-  getPasswordPolicy: async (): Promise<PasswordPolicy> => {
+  getPasswordPolicy: async (): Promise<PasswordPolicy | null> => {
     const { data, error } = await getSettings();
     if (error) {
       throw new Error(`Failed to load password policy: ${String(error)}`);

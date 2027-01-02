@@ -100,6 +100,10 @@ const mockWebhooksApi = {
   listDeliveries: vi.fn(),
   redeliver: vi.fn(),
 };
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { is_admin: true } }),
+}));
+
 vi.mock("@/lib/api/webhooks", () => ({
   webhooksApi: mockWebhooksApi,
 }));

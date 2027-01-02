@@ -88,7 +88,24 @@ describe("promotionRulesApi", () => {
     });
     const out = await promotionRulesApi.evaluate("r1");
     expect(m.evaluateRule).toHaveBeenCalledWith({ path: { id: "r1" } });
-    expect(out).toEqual({ rule_id: "r1", rule_name: "promote-stable", passed: 7, failed: 2, total: 9 });
+    expect(out).toEqual({ rule_id: "r1", rule_name: "promote-stable", passed: 7, failed: 2, total: 9, warnings: [] });
+  });
+
+  it("evaluate counts the artifacts of each warning (artifact-keeper#7692)", async () => {
+    const entry = (warnings?: string[]) => ({ artifact_id: "a", passed: true, violations: [], warnings });
+    m.evaluateRule.mockResolvedValue({
+      data: {
+        rule_id: "r1",
+        rule_name: "promote-stable",
+        passed: 4,
+        failed: 0,
+        total_artifacts: 4,
+        results: [entry(["No license is known"]), entry(["No license is known"]), entry([]), entry()],
+      },
+      error: undefined,
+    });
+    const out = await promotionRulesApi.evaluate("r1");
+    expect(out.warnings).toEqual([{ message: "No license is known", artifacts: 2 }]);
   });
 
   it("evaluate throws on error", async () => {

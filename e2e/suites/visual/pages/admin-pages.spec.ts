@@ -36,6 +36,34 @@ const VULN_DB_REPORT = {
   ],
 };
 
+/**
+ * The backend scheduler's first health check lands 15-44s after boot, racing
+ * the screenshot, so the monitoring alerts and health log are stubbed with two
+ * fixed checks.
+ */
+const MONITORING_ALERTS = ['database', 'storage'].map((service_name) => ({
+  service_name,
+  current_status: 'healthy',
+  consecutive_failures: 0,
+  last_alert_sent_at: null,
+  suppressed_until: null,
+  updated_at: '2026-11-23T12:00:30Z',
+}));
+
+const MONITORING_HEALTH_LOG = [
+  ['2026-11-23T12:00:30Z', 'healthy'],
+  ['2026-11-23T12:00:00Z', null],
+].flatMap(([checked_at, previous_status]) =>
+  ['storage', 'database'].map((service_name) => ({
+    service_name,
+    status: 'healthy',
+    previous_status,
+    message: null,
+    response_time_ms: service_name === 'database' ? 1 : 0,
+    checked_at,
+  })),
+);
+
 test.describe('Visual regression: admin pages', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/api/v1/admin/security/vuln-db', (route) =>
@@ -43,6 +71,20 @@ test.describe('Visual regression: admin pages', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(VULN_DB_REPORT),
+      }),
+    );
+    await page.route('**/api/v1/admin/monitoring/alerts', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MONITORING_ALERTS),
+      }),
+    );
+    await page.route('**/api/v1/admin/monitoring/health-log*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MONITORING_HEALTH_LOG),
       }),
     );
   });

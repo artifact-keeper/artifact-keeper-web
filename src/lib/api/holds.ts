@@ -1,4 +1,7 @@
-import { apiFetch } from '@/lib/api/fetch';
+import '@/lib/sdk-client';
+import { holdsSummary, listQuarantine } from '@artifact-keeper/sdk';
+import type { HoldsSummaryResponse, QuarantineHoldResponse } from '@artifact-keeper/sdk';
+import { unwrap } from '@/lib/sdk-utils';
 
 /**
  * Counts the released holds API actually returns. `policyBlocked` is absent
@@ -48,35 +51,8 @@ export interface QuarantineHoldPage {
   total: number;
 }
 
-interface HoldsSummaryDto {
-  age_gate_pending: number;
-  quarantine_active: number;
-  quarantine_rejected: number;
-  policy_blocked?: number;
-}
-
-interface QuarantineHoldDto {
-  source?: string;
-  artifact_id: string | null;
-  name: string;
-  version: string | null;
-  path?: string;
-  repository_key: string;
-  repository_format: string;
-  quarantine_status: string;
-  kind: string;
-  quarantine_until: string | null;
-  remaining_seconds: number | null;
-  quarantine_reason: string | null;
-  created_at: string;
-  is_blocked: boolean;
-  hold_source?: string | null;
-}
-
-interface PaginatedDto<T> {
-  items: T[];
-  pagination: { total: number };
-}
+/** Backend 1.11.x omitted `policy_blocked`; keep it optional. */
+type HoldsSummaryDto = HoldsSummaryResponse & { policy_blocked?: number };
 
 function adaptKind(raw: string): HoldKind {
   if (raw === 'expired' || raw === 'rejected') return raw;
@@ -88,20 +64,20 @@ export function quarantineHoldKey(hold: Pick<QuarantineHold, 'source' | 'reposit
   return `${hold.source}:${hold.repositoryKey}:${hold.path || hold.artifactId || ''}`;
 }
 
-function adaptHold(dto: QuarantineHoldDto): QuarantineHold {
+function adaptHold(dto: QuarantineHoldResponse): QuarantineHold {
   return {
     source: dto.source ?? 'hosted',
-    artifactId: dto.artifact_id,
+    artifactId: dto.artifact_id ?? null,
     name: dto.name,
-    version: dto.version,
+    version: dto.version ?? null,
     path: dto.path ?? '',
     repositoryKey: dto.repository_key,
     repositoryFormat: dto.repository_format,
     quarantineStatus: dto.quarantine_status,
     kind: adaptKind(dto.kind),
-    quarantineUntil: dto.quarantine_until,
-    remainingSeconds: dto.remaining_seconds,
-    quarantineReason: dto.quarantine_reason,
+    quarantineUntil: dto.quarantine_until ?? null,
+    remainingSeconds: dto.remaining_seconds ?? null,
+    quarantineReason: dto.quarantine_reason ?? null,
     createdAt: dto.created_at,
     isBlocked: dto.is_blocked,
     ...(dto.hold_source ? { holdSource: dto.hold_source } : {}),
@@ -141,7 +117,7 @@ export function joinHoldKinds(kinds: readonly HoldKind[]): string {
 
 export const holdsApi = {
   summary: async (): Promise<HoldsSummary> => {
-    const dto = await apiFetch<HoldsSummaryDto>('/api/v1/admin/holds/summary');
+    const dto = await unwrap(holdsSummary()) as HoldsSummaryDto;
     return {
       ageGatePending: dto.age_gate_pending,
       quarantineActive: dto.quarantine_active,
@@ -156,15 +132,14 @@ export const holdsApi = {
     page?: number;
     perPage?: number;
   } = {}): Promise<QuarantineHoldPage> => {
-    const query = new URLSearchParams();
-    if (params.kinds?.length) query.set('kind', params.kinds.join(','));
-    if (params.repositoryKey) query.set('repository_key', params.repositoryKey);
-    if (params.page) query.set('page', String(params.page));
-    query.set('per_page', String(params.perPage ?? 100));
-    const qs = query.toString();
-    const dto = await apiFetch<PaginatedDto<QuarantineHoldDto>>(
-      `/api/v1/admin/holds/quarantine${qs ? `?${qs}` : ''}`,
-    );
+    const dto = await unwrap(listQuarantine({
+      query: {
+        ...(params.kinds?.length ? { kind: params.kinds.join(',') } : {}),
+        ...(params.repositoryKey ? { repository_key: params.repositoryKey } : {}),
+        ...(params.page ? { page: params.page } : {}),
+        per_page: params.perPage ?? 100,
+      },
+    }));
     return { items: dto.items.map(adaptHold), total: dto.pagination.total };
   },
 };

@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -25,12 +26,11 @@ const mutationConfigs: MutationConfig[] = [];
 const mutateFns: Array<ReturnType<typeof vi.fn>> = [];
 const mockInvalidate = vi.fn();
 let rulesResponse: { data: unknown; isLoading?: boolean; isError?: boolean; error?: unknown } = { data: [], isLoading: false };
-let reposData: unknown = { items: [] };
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
-    const key = (opts.queryKey as string[])[0];
-    if (key === "repositories") return { data: reposData };
     if (opts.enabled !== false) {
       try {
         opts.queryFn();
@@ -50,7 +50,14 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 const mockToastSuccess = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => mockToastSuccess(...a), error: vi.fn() } }));
+const mockToastWarning = vi.fn();
+vi.mock("sonner", () => ({
+  toast: {
+    success: (...a: unknown[]) => mockToastSuccess(...a),
+    warning: (...a: unknown[]) => mockToastWarning(...a),
+    error: vi.fn(),
+  },
+}));
 
 const api = { list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), evaluate: vi.fn() };
 vi.mock("@/lib/api/promotion-rules", () => ({
@@ -121,7 +128,15 @@ const RULE = {
   created_at: "x",
   updated_at: "y",
 };
-const REPOS = { items: [{ id: "src", key: "staging-npm" }, { id: "tgt", key: "release-npm" }] };
+const REPOS = {
+  items: [
+    { id: "src", key: "staging-npm", repo_type: "staging", format: "npm" },
+    { id: "tgt", key: "release-npm", repo_type: "local", format: "npm" },
+    { id: "pypi", key: "release-pypi", repo_type: "local", format: "pypi" },
+    { id: "proxy", key: "remote-npm", repo_type: "remote", format: "npm" },
+    { id: "group", key: "virtual-npm", repo_type: "virtual", format: "npm" },
+  ],
+};
 
 const saveMutate = () => mutateFns[mutateFns.length - 3];
 const deleteMutate = () => mutateFns[mutateFns.length - 2];
@@ -133,7 +148,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   isAdmin = true;
   rulesResponse = { data: [], isLoading: false };
-  reposData = { items: [] };
+  serveRepositories([]);
 });
 afterEach(() => cleanup());
 
@@ -164,7 +179,7 @@ describe("PromotionRulesPage", () => {
 
   it("lists rules with resolved repo keys and badges", () => {
     rulesResponse = { data: [RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     expect(screen.getByText("promote-stable")).toBeInTheDocument();
     expect(screen.getByText("staging-npm")).toBeInTheDocument();
@@ -174,7 +189,7 @@ describe("PromotionRulesPage", () => {
 
   it("creates a rule (name + source + target selected)", async () => {
     const user = userEvent.setup();
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     await user.click(screen.getByRole("button", { name: /new rule/i }));
     await user.type(screen.getByLabelText("Name"), "promote-x");
@@ -189,9 +204,31 @@ describe("PromotionRulesPage", () => {
     );
   });
 
+  it("offers only pairs that can be promoted (artifact-keeper#7715)", async () => {
+    const user = userEvent.setup();
+    serveRepositories(REPOS.items);
+    render(<PromotionRulesPage />);
+    await user.click(screen.getByRole("button", { name: /new rule/i }));
+    const keys = (label: string) =>
+      within(screen.getByLabelText(label))
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+        .filter(Boolean);
+    expect(keys("Source repository")).toEqual(["staging-npm", "release-npm", "release-pypi"]);
+
+    await user.selectOptions(screen.getByLabelText("Source repository"), "src");
+    expect(keys("Target repository")).toEqual(["release-npm"]);
+    await user.selectOptions(screen.getByLabelText("Target repository"), "tgt");
+
+    // The same repository is no target for itself, and the choice is dropped.
+    await user.selectOptions(screen.getByLabelText("Source repository"), "tgt");
+    expect(keys("Target repository")).toEqual([]);
+    expect(screen.getByLabelText("Target repository")).toHaveValue("");
+  });
+
   it("captures every gate field on create", async () => {
     const user = userEvent.setup();
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     await user.click(screen.getByRole("button", { name: /new rule/i }));
     await user.type(screen.getByLabelText("Name"), "full-rule");
@@ -223,7 +260,7 @@ describe("PromotionRulesPage", () => {
   it("locks source/target when editing", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     await user.click(screen.getByRole("button", { name: /Edit promote-stable/i }));
     // source/target render as disabled inputs (not selects) in edit mode
@@ -236,7 +273,7 @@ describe("PromotionRulesPage", () => {
   it("a name-only edit preserves allowed_licenses + max_artifact_age_days (no silent gate wipe)", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     await user.click(screen.getByRole("button", { name: /Edit promote-stable/i }));
     // openEdit must have round-tripped the existing gates into the form
@@ -256,7 +293,7 @@ describe("PromotionRulesPage", () => {
   it("evaluates a rule", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     await user.click(screen.getByRole("button", { name: /Evaluate promote-stable/i }));
     expect(evalMutate()).toHaveBeenCalledWith("r1");
@@ -265,7 +302,7 @@ describe("PromotionRulesPage", () => {
   it("deletes via confirm", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<PromotionRulesPage />);
     await user.click(screen.getByRole("button", { name: /Delete promote-stable/i }));
     const dialog = await screen.findByRole("alertdialog");
@@ -284,9 +321,19 @@ describe("PromotionRulesPage", () => {
     expect(updateArg).not.toHaveProperty("target_repo_id");
     // gates must survive the update (PUT replace semantics — dropping them would wipe the gate)
     expect(updateArg).toMatchObject({ name: "y", max_cve_severity: "high", min_health_score: 90, max_artifact_age_days: 30, allowed_licenses: ["MIT"] });
+    // emptied numbers are removed, not left out (artifact-keeper#7690)
+    save.mutationFn({ id: "r1", form: { name: "y", source_repo_id: "s", target_repo_id: "t", auto_promote: false, require_signature: true, is_enabled: true, max_cve_severity: "any", min_health_score: undefined, min_staging_hours: undefined, max_artifact_age_days: undefined, allowed_licenses: "" } });
+    expect(api.update.mock.calls[1][1]).toMatchObject({ max_cve_severity: null, min_health_score: null, min_staging_hours: null, max_artifact_age_days: null });
     del.mutationFn("r1");
     expect(api.remove).toHaveBeenCalledWith("r1");
-    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 1, failed: 0, total: 1 });
+    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 1, failed: 0, total: 1, warnings: [] });
     expect(mockToastSuccess).toHaveBeenCalled();
+    expect(mockToastWarning).not.toHaveBeenCalled();
+    // artifact-keeper#7692
+    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 2, failed: 0, total: 2, warnings: [{ message: "No license is known", artifacts: 2 }] });
+    expect(mockToastWarning).toHaveBeenCalledWith(
+      '"promote-stable": 2/2 pass, 0 fail',
+      { description: "2 artifacts: No license is known" },
+    );
   });
 });

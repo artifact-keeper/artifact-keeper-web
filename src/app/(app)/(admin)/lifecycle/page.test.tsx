@@ -35,7 +35,7 @@ vi.mock("@/lib/api/lifecycle", async (importOriginal) => ({
 }));
 vi.mock("@/lib/sdk-client", () => ({}));
 vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const policy: LifecyclePolicy = {
   id: "p1", name: "Cleanup", description: null, enabled: true, policy_type: "max_age_days",
@@ -445,5 +445,85 @@ describe("LifecyclePage edit", () => {
     await waitFor(() => expect(api.create).toHaveBeenCalledWith(
       expect.objectContaining({ cron_schedule: "0 3 * * *" }),
     ));
+  });
+});
+
+describe("LifecyclePage run results", () => {
+  const result = {
+    policy_id: "p1", policy_name: "Cleanup", dry_run: false, artifacts_matched: 2,
+    artifacts_removed: 2, bytes_matched: 1024, bytes_freed: 1024, errors: [] as string[],
+  };
+
+  async function run(button: RegExp) {
+    api.list.mockResolvedValue([policy]);
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByText("Cleanup");
+    await user.click(screen.getByRole("button", { name: button }));
+  }
+
+  it("reports a clean run as a success", async () => {
+    api.execute.mockResolvedValue(result);
+    await run(/^Execute policy/);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Removed 2 artifacts (1 KiB freed)"));
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("warns with the error text when a run had errors (#1376)", async () => {
+    api.execute.mockResolvedValue({ ...result, errors: ["entry 'left-pad' was kept"] });
+    await run(/^Execute policy/);
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      "Removed 2 artifacts (1 KiB freed), with 1 error(s)",
+      { description: "entry 'left-pad' was kept" },
+    ));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("names the policies that failed under Execute All (#1376)", async () => {
+    api.executeAll.mockResolvedValue([
+      result,
+      { ...result, policy_name: "Broken", artifacts_removed: 0, bytes_freed: 0, errors: ["a", "b", "c", "d"] },
+    ]);
+    await run(/^Execute All$/);
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      expect.stringContaining("with 4 error(s)"),
+      { description: "Broken: a; Broken: b; Broken: c; and 1 more" },
+    ));
+  });
+
+  it("counts removed cached files (#1375)", async () => {
+    const cached = {
+      ...result, artifacts_removed: 0, bytes_freed: 0,
+      proxy_cache: { entries_matched: 1, entries_removed: 1, bytes_matched: 2048, bytes_freed: 2048 },
+    };
+    api.execute.mockResolvedValue(cached);
+    api.executeAll.mockResolvedValue([result, cached]);
+    await run(/^Execute policy/);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      "Removed 0 artifacts and 1 cached file (2 KiB freed)",
+    ));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Execute All" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      "Executed 2 policies: 2 artifacts and 1 cached file removed, 3 KiB freed",
+    ));
+  });
+});
+
+describe("LifecyclePage exclusions typed but not added (#1394)", () => {
+  it("saves them with the policy and forgets them afterwards", async () => {
+    renderPage();
+    const user = await openCreate();
+    await user.type(screen.getByLabelText("Keep these versions"), "stable[Enter]latest");
+    await user.type(screen.getByLabelText("Keep versions matching"), "^v1");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+      config: { days: 90, exclude: { versions: ["stable", "latest"], version_patterns: ["^v1"] } },
+    })));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openCreate();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+    expect(api.create.mock.calls[1][0].config).toEqual({ days: 90 });
   });
 });

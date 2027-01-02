@@ -2,16 +2,15 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 
 import { useDocumentTitle } from "@/hooks/use-document-title";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { acknowledgementsApi } from "@/lib/api/acknowledgements";
 import { describeRevokeById, reportRevokeOutcome } from "@/lib/acknowledgements";
-import { isForbiddenError, mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { isForbiddenError, mutationErrorToast } from "@/lib/error-utils";
 import type { AcknowledgementDecision } from "@/types/security";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { PageHeader } from "@/components/common/page-header";
+import { ListError } from "@/components/common/list-error";
 
 const CREATED_VIA_LABELS: Record<string, string> = {
   api: "Direct",
@@ -64,9 +64,7 @@ export default function AcknowledgementsPage() {
   const [advisory, setAdvisory] = useState("");
   const [revokeId, setRevokeId] = useState<string | null>(null);
 
-  const { data: repositories } = useRepositories({ per_page: 1000 });
-
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [
       "security",
       "acknowledgements",
@@ -86,6 +84,8 @@ export default function AcknowledgementsPage() {
     retry: false,
   });
 
+  const repositories = useRepositoryLookup((data?.items ?? []).map((d) => d.repository_id));
+
   const revokeMutation = useMutation({
     mutationFn: (id: string) => acknowledgementsApi.revoke(id),
     onSuccess: (outcome) => {
@@ -98,7 +98,7 @@ export default function AcknowledgementsPage() {
 
   function repositoryLabel(id: string | null): string {
     if (id === null) return "Every repository";
-    return repositories?.items?.find((r) => r.id === id)?.key ?? id.slice(0, 8);
+    return repositories.get(id)?.key ?? id.slice(0, 8);
   }
 
   const columns: DataTableColumn<AcknowledgementDecision>[] = [
@@ -237,18 +237,23 @@ export default function AcknowledgementsPage() {
       </div>
 
       {isError && (
-        <Alert variant="destructive" data-testid="acknowledgements-error">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Could not load decisions</AlertTitle>
-          <AlertDescription>
-            {isForbiddenError(error)
+        <ListError
+          className="rounded-md border"
+          data-testid="acknowledgements-error"
+          title="Could not load decisions"
+          message={
+            isForbiddenError(error)
               ? "This list covers every repository, so it needs an administrator with an unrestricted credential and an instance-wide role. Repository roles alone are not enough, and creating a repository grants those. A decision can still be revoked from its finding."
-              : toUserMessage(error, "The decisions could not be loaded.")}
-          </AlertDescription>
-        </Alert>
+              : undefined
+          }
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
-      {!isError && (
+      {(data || !isError) && (
         <DataTable
           columns={columns}
           data={data?.items ?? []}

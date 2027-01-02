@@ -94,7 +94,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   isAdmin = true;
   api.listQuarantine.mockResolvedValue({ items: [], total: 0 });
-  api.post.mockResolvedValue({});
+  api.post.mockImplementation((path: string) => Promise.resolve({
+    artifact_id: "a1",
+    new_status: String(path).includes("/reject") ? "rejected" : "released",
+    message: "ok",
+  }));
   api.getHealth.mockResolvedValue({ version: "1.12.4" });
   api.getById.mockResolvedValue({ path: IMAGE.path, checksum_sha256: reviewed });
 });
@@ -218,7 +222,13 @@ describe("QuarantineHoldsPage", () => {
   it.each(["Release", "Reject"])("applies %s to the displayed image after its tag moves", async (label) => {
     const user = userEvent.setup();
     api.listQuarantine.mockResolvedValue({ items: [IMAGE], total: 1 });
-    api.post.mockResolvedValue({ held_digest: `sha256:${reviewed}`, moved_to_digest: `sha256:${replacement}` });
+    api.post.mockResolvedValue({
+      artifact_id: "a1",
+      new_status: label === "Reject" ? "rejected" : "released",
+      message: "ok",
+      held_digest: `sha256:${reviewed}`,
+      moved_to_digest: `sha256:${replacement}`,
+    });
     const client = renderQueue();
     await user.click(await screen.findByRole("button", { name: `${label} leftpad@1.0.0 in npm-local` }));
     expect(await screen.findByText(`sha256:${reviewed}`)).toBeVisible();

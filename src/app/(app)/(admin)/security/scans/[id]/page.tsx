@@ -23,12 +23,14 @@ import { securityApi } from "@/lib/api/security";
 import { acknowledgementsApi } from "@/lib/api/acknowledgements";
 import { blastRadiusHref } from "@/lib/api/blast-radius";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
-import { useRepositories } from "@/hooks/use-repositories";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
+import { mutationErrorToast } from "@/lib/error-utils";
+import { invalidateGroup } from "@/lib/query-keys";
 import {
   isScanIncomplete,
   isScanNotCataloged,
   NOT_CATALOGED_EXPLANATION,
+  SCAN_STATUS_NOT_APPLICABLE,
 } from "@/lib/scan-utils";
 import type {
   AcknowledgeOptions,
@@ -66,6 +68,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { ScanTypeBadge } from "@/components/common/scan-type-badge";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
 import { asVulnDbReport, useVulnDbStatus } from "@/components/security/vuln-db-panel";
+import { ListError } from "@/components/common/list-error";
 import {
   dbAgeAtScan,
   formatDbAge,
@@ -190,9 +193,9 @@ function ScanDetailContent() {
   const scanDbStale = !!scan && wasDbStaleAtScan(scan, vulnDbMaxAge);
   const scanDbAge = scan ? dbAgeAtScan(scan) : null;
 
-  const { data: repositories } = useRepositories({ per_page: 1000 });
+  const repositories = useRepositoryLookup([viewingRepositoryId]);
   const viewingRepositoryLabel = viewingRepositoryId
-    ? (repositories?.items?.find((r) => r.id === viewingRepositoryId)?.key ??
+    ? (repositories.get(viewingRepositoryId)?.key ??
       viewingRepositoryId.slice(0, 8))
     : null;
 
@@ -214,8 +217,8 @@ function ScanDetailContent() {
   const {
     data: findingsData,
     isLoading: findingsLoading,
-    isError: findingsError,
-    error: findingsErrorValue,
+    error: findingsError,
+    refetch: refetchFindings,
   } = useQuery({
     queryKey: [
       "security",
@@ -262,11 +265,8 @@ function ScanDetailContent() {
       options: AcknowledgeOptions;
     }) => securityApi.acknowledgeFinding(findingId, reason, options),
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["security", "findings", id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["security", "scan", id] });
-      queryClient.invalidateQueries({ queryKey: ["security", "acknowledgements"] });
+      // The dashboard counts and scores change with a decision too (#1459).
+      invalidateGroup(queryClient, "security");
       setAckOpen(false);
       resetAckForm();
       toast.success("Finding acknowledged.");
@@ -280,11 +280,8 @@ function ScanDetailContent() {
         repository_id: viewingRepositoryId,
       }),
     onSuccess: (finding) => {
-      queryClient.invalidateQueries({
-        queryKey: ["security", "findings", id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["security", "scan", id] });
-      queryClient.invalidateQueries({ queryKey: ["security", "acknowledgements"] });
+      // The dashboard counts and scores change with a decision too (#1459).
+      invalidateGroup(queryClient, "security");
       setRevokeOpen(false);
       setRevokeFindingId(null);
       reportRevokeOutcome(
@@ -297,7 +294,7 @@ function ScanDetailContent() {
     onError: mutationErrorToast("Failed to revoke acknowledgment"),
   });
 
-  const findings = findingsError ? [] : (findingsData?.items ?? []);
+  const findings = findingsData?.items ?? [];
   const hasFilters =
     severityFilter !== "__all__" || sourceFilter !== "" || cveFilter !== "";
 
@@ -547,7 +544,9 @@ function ScanDetailContent() {
                   variant="outline"
                   className={`border font-medium capitalize text-xs ${STATUS_BADGE[scan.status] ?? ""}`}
                 >
-                  {scan.status}
+                  {scan.status === SCAN_STATUS_NOT_APPLICABLE
+                    ? "Not applicable"
+                    : scan.status}
                 </Badge>
               </div>
               <div>
@@ -810,42 +809,45 @@ function ScanDetailContent() {
       {/* A rejected filter value comes back as a 400 naming the accepted set —
           show the backend's own text rather than an empty findings table. */}
       {findingsError && (
-        <Alert variant="destructive" data-testid="findings-error">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Could not load findings</AlertTitle>
-          <AlertDescription>
-            {toUserMessage(
-              findingsErrorValue,
-              "The findings could not be loaded.",
-            )}
-          </AlertDescription>
-        </Alert>
+        <ListError
+          className="rounded-md border"
+          data-testid="findings-error"
+          title="Could not load findings"
+          error={findingsError}
+          onRetry={refetchFindings}
+          stale={!!findingsData}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
       {/* Findings table */}
-      <DataTable
-        columns={columns}
-        data={findings}
-        total={findingsError ? 0 : findingsData?.total}
-        page={page}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(s) => {
-          setPageSize(s);
-          setPage(1);
-        }}
-        loading={findingsLoading}
-        emptyMessage={
-          scan && isScanIncomplete(scan.status)
-            ? scan.status === "failed" || scan.status === "error"
-              ? "No findings available. The scan did not complete successfully."
-              : "Scan is still in progress."
-            : hasFilters
-              ? "No findings match these filters."
-              : "No findings for this scan."
-        }
-        rowKey={(r) => r.id}
-      />
+      {(findingsData || !findingsError) && (
+        <DataTable
+          columns={columns}
+          data={findings}
+          total={findingsData?.total}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+          loading={findingsLoading}
+          emptyMessage={
+            scan?.status === SCAN_STATUS_NOT_APPLICABLE
+              ? "This scanner does not apply to this artifact, so it checked nothing."
+              : scan && isScanIncomplete(scan.status)
+                ? scan.status === "failed" || scan.status === "error"
+                  ? "No findings available. The scan did not complete successfully."
+                  : "Scan is still in progress."
+                : hasFilters
+                  ? "No findings match these filters."
+                  : "No findings for this scan."
+          }
+          rowKey={(r) => r.id}
+        />
+      )}
 
       {/* Acknowledge Finding Dialog */}
       <Dialog

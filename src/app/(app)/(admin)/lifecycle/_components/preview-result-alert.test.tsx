@@ -66,6 +66,29 @@ describe("PreviewResultAlert", () => {
       />
     );
 
-    expect(screen.getByText(/1 error\(s\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/1 error\(s\):/)).toBeInTheDocument();
+    expect(screen.getByText("repository locked")).toBeInTheDocument();
+  });
+
+  it("counts the cached files of a remote repository (#1375)", () => {
+    const proxy_cache = {
+      entries_matched: 2, entries_removed: 0, bytes_matched: 42744, bytes_freed: 0, skipped_reason: null,
+    };
+    render(<PreviewResultAlert result={{ ...DRY_RUN, artifacts_matched: 0, bytes_matched: 0, proxy_cache }} />);
+    expect(
+      screen.getByText(/Would delete 0 artifacts and 2 cached files and reclaim 41\.74 KiB/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not cleaned/)).not.toBeInTheDocument();
+  });
+
+  it("says why the cache is left alone (#1375)", () => {
+    const proxy_cache = {
+      entries_matched: 0, entries_removed: 0, bytes_matched: 0, bytes_freed: 0,
+      skipped_reason: "global policies do not reach a cache",
+    };
+    render(<PreviewResultAlert result={{ ...DRY_RUN, proxy_cache }} />);
+    expect(
+      screen.getByText("Cached files are not cleaned: global policies do not reach a cache.")
+    ).toBeInTheDocument();
   });
 });

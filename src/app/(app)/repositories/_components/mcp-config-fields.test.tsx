@@ -21,8 +21,10 @@ import {
   type McpConfigFieldsProps,
   type McpConfigValue,
 } from "./mcp-config-fields";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // Native <select> standing in for Radix Select; keeps `disabled`.
+vi.mock("@/components/common/repository-picker");
 vi.mock("@/components/ui/select", () => ({
   Select: ({
     value,
@@ -91,13 +93,13 @@ function renderFields(props: Partial<McpConfigFieldsProps> = {}, initial: McpCon
       <McpConfigFields
         idPrefix="t"
         repoType="local"
-        repositories={REPOS}
         {...props}
         value={value}
         onChange={setValue}
       />
     );
   }
+  serveRepositories(REPOS);
   render(<Harness />);
   return seen;
 }
@@ -194,7 +196,7 @@ describe("MCP config helpers", () => {
     expect(mcpCreateKeys("local").has("mcp_namespace_allow")).toBe(true);
     expect(
       buildMcpCreateFields({ ...EMPTY_MCP_CONFIG, mcp_package_policy: "open", mcp_package_repos: { npm: "x" } }, "local"),
-    ).toEqual({ mcp_package_policy: "open" });
+    ).toEqual({ mcp_package_policy: "open", mcp_package_repos: { npm: "x" } });
     expect(buildMcpCreateFields(EMPTY_MCP_CONFIG, "remote")).toEqual({});
     expect(buildMcpCreateFields({ ...EMPTY_MCP_CONFIG, mcp_probe_remotes: "hosted_only" }, "remote")).toEqual({
       mcp_probe_remotes: "hosted_only",
@@ -294,7 +296,7 @@ describe("McpConfigFields - hosted", () => {
     renderFields();
     const options = (type: string) =>
       Array.from(
-        (within(screen.getByTestId(`mcp-backing-${type}`)).getByTestId("mock-select") as HTMLSelectElement).options,
+        (within(screen.getByTestId(`mcp-backing-${type}`)).getByRole("combobox") as HTMLSelectElement).options,
       ).map((o) => o.textContent);
     expect(options("npm")).toEqual(["None", "npm-local (local)", "yarn-remote (remote)"]);
     expect(options("oci")).toEqual(["None", "docker-local (local)"]);
@@ -304,28 +306,29 @@ describe("McpConfigFields - hosted", () => {
 
   it("keeps a stored backing repository the list does not carry", () => {
     renderFields({}, { ...EMPTY_MCP_CONFIG, mcp_package_repos: { cargo: "cargo-hidden" } });
-    const select = within(screen.getByTestId("mcp-backing-cargo")).getByTestId("mock-select") as HTMLSelectElement;
+    const select = within(screen.getByTestId("mcp-backing-cargo")).getByRole("combobox") as HTMLSelectElement;
     expect(select.value).toBe("cargo-hidden");
   });
 
   it("picks and clears a backing repository", () => {
     const seen = renderFields();
-    const select = within(screen.getByTestId("mcp-backing-npm")).getByTestId("mock-select");
+    const select = within(screen.getByTestId("mcp-backing-npm")).getByRole("combobox");
     fireEvent.change(select, { target: { value: "npm-local" } });
     expect(seen.value.mcp_package_repos).toEqual({ npm: "npm-local" });
-    fireEvent.change(select, { target: { value: "__none__" } });
+    fireEvent.change(select, { target: { value: "" } });
     expect(seen.value.mcp_package_repos.npm).toBeUndefined();
   });
 
-  it("hides the pickers and warns under the open policy", async () => {
+  it("keeps the pickers under the open policy, which resolves packages too (#1434)", async () => {
     const user = userEvent.setup();
     const seen = renderFields();
     expect(screen.getByLabelText(/Own repositories/)).toHaveProperty("checked", true);
-    expect(screen.getByText(/served with Artifact Keeper coordinates and gated/)).toBeTruthy();
-    await user.click(screen.getByLabelText(/Open catalog: packages are not resolved or gated/));
+    expect(screen.getByText(/must be hosted or proxied by this instance/)).toBeTruthy();
+    await user.click(screen.getByLabelText(/Open: also accept packages that name another registry/));
     expect(seen.value.mcp_package_policy).toBe("open");
-    expect(screen.queryByTestId("mcp-backing-npm")).toBeNull();
-    expect(screen.getByRole("note").textContent).toMatch(/list of links/);
+    expect(screen.getByTestId("mcp-backing-npm")).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/looked up by name and version in the backing repository/);
+    expect(screen.queryByText(/not resolved|nothing is resolved/)).toBeNull();
   });
 
   it("toggles the namespace-grant requirement and links to the grants", async () => {
@@ -344,7 +347,7 @@ describe("McpConfigFields - hosted", () => {
     expect(screen.queryByRole("button", { name: "Remove com.acme" })).toBeNull();
     expect(screen.queryAllByRole("button", { name: /^Add to / })).toHaveLength(0);
     expect((screen.getByLabelText(/Own repositories/) as HTMLInputElement).matches(":disabled")).toBe(true);
-    expect(within(screen.getByTestId("mcp-backing-npm")).getByTestId("mock-select")).toHaveProperty("disabled", true);
+    expect(within(screen.getByTestId("mcp-backing-npm")).getByRole("combobox")).toHaveProperty("disabled", true);
     expect(screen.getByLabelText("Require a namespace grant to publish")).toHaveProperty("disabled", true);
   });
 

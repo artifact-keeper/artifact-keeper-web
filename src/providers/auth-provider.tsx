@@ -328,6 +328,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMustChangePassword(false);
       setPasswordExpiresAt(null);
       setSetupRequired(false);
+      // The backend has ended every session of the user. A full page load, so
+      // that nothing of the old one is left, with the notice on the login page:
+      // a toast here would be gone with the page (#1487).
+      window.location.assign("/login?password_changed=1");
     },
     [user]
   );

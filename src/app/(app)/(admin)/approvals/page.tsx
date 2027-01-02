@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/providers/auth-provider";
 import { approvalsApi } from "@/lib/api/approvals";
+import { artifactsApi } from "@/lib/api/artifacts";
 import { mutationErrorToast } from "@/lib/error-utils";
 import type { ApprovalRequest } from "@/types/promotion";
 import { APPROVAL_STATUS_COLORS } from "@/types/promotion";
@@ -50,6 +51,30 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // -- helpers --
+
+/** The server leaves the name out for accounts that were deleted. */
+function requester(request: ApprovalRequest): string {
+  return request.requested_by_username ?? request.requested_by;
+}
+
+/**
+ * Name and version of the artifact (#1419). A request only carries its id, so
+ * the id stays when the artifact cannot be loaded, as when it was deleted.
+ */
+function ArtifactLabel({ id }: { id: string }) {
+  const { data } = useQuery({
+    queryKey: ["artifact", id],
+    queryFn: () => artifactsApi.getById(id),
+    staleTime: 5 * 60_000,
+  });
+  if (!data) return <span className="font-mono text-xs">{id}</span>;
+  return (
+    <span title={data.path}>
+      {data.name}
+      {data.version && ` ${data.version}`}
+    </span>
+  );
+}
 
 function PolicySummary({ request }: { request: ApprovalRequest }) {
   const result = request.policy_result;
@@ -123,6 +148,8 @@ export default function ApprovalsPage() {
   const {
     data: pendingData,
     isLoading: pendingLoading,
+    error: pendingError,
+    refetch: refetchPending,
   } = useQuery({
     queryKey: ["approvals", "pending", pendingPage],
     queryFn: () =>
@@ -136,6 +163,8 @@ export default function ApprovalsPage() {
   const {
     data: historyData,
     isLoading: historyLoading,
+    error: historyError,
+    refetch: refetchHistory,
   } = useQuery({
     queryKey: ["approvals", "history", historyPage, historyStatus],
     queryFn: () =>
@@ -147,9 +176,27 @@ export default function ApprovalsPage() {
     enabled: !!user?.is_admin && activeTab === "history",
   });
 
+  // One row each: only the total is read.
+  const { data: approvedTotal } = useQuery({
+    queryKey: ["approvals", "total", "approved"],
+    queryFn: () => approvalsApi.listHistory({ status: "approved", per_page: 1 }),
+    select: (data) => data.pagination.total,
+    enabled: !!user?.is_admin,
+  });
+  const { data: rejectedTotal } = useQuery({
+    queryKey: ["approvals", "total", "rejected"],
+    queryFn: () => approvalsApi.listHistory({ status: "rejected", per_page: 1 }),
+    select: (data) => data.pagination.total,
+    enabled: !!user?.is_admin,
+  });
+
   const pendingItems = pendingData?.items ?? [];
   const historyItems = historyData?.items ?? [];
   const pendingTotal = pendingData?.pagination?.total ?? 0;
+  // Deciding the last requests of a page leaves it empty: go back to the last
+  // page that still has some.
+  const lastPendingPage = Math.max(1, Math.ceil(pendingTotal / perPage));
+  if (pendingData && pendingPage > lastPendingPage) setPendingPage(lastPendingPage);
 
   // -- mutations --
 
@@ -215,8 +262,8 @@ export default function ApprovalsPage() {
     header: "Artifact",
     accessor: (r) => r.artifact_id,
     cell: (r) => (
-      <span className="text-sm font-medium font-mono truncate max-w-[200px] block">
-        {r.artifact_id}
+      <span className="text-sm font-medium truncate max-w-[280px] block">
+        <ArtifactLabel id={r.artifact_id} />
       </span>
     ),
   };
@@ -242,10 +289,10 @@ export default function ApprovalsPage() {
     {
       id: "requested_by",
       header: "Requested By",
-      accessor: (r) => r.requested_by,
+      accessor: requester,
       sortable: true,
       cell: (r) => (
-        <span className="text-sm text-muted-foreground">{r.requested_by}</span>
+        <span className="text-sm text-muted-foreground">{requester(r)}</span>
       ),
     },
     {
@@ -313,20 +360,20 @@ export default function ApprovalsPage() {
     {
       id: "requested_by",
       header: "Requested By",
-      accessor: (r) => r.requested_by,
+      accessor: requester,
       sortable: true,
       cell: (r) => (
-        <span className="text-sm text-muted-foreground">{r.requested_by}</span>
+        <span className="text-sm text-muted-foreground">{requester(r)}</span>
       ),
     },
     {
       id: "reviewed_by",
       header: "Reviewed By",
-      accessor: (r) => r.reviewed_by ?? "",
+      accessor: (r) => r.reviewed_by_username ?? r.reviewed_by ?? "",
       sortable: true,
       cell: (r) => (
         <span className="text-sm text-muted-foreground">
-          {r.reviewed_by ?? "-"}
+          {r.reviewed_by_username ?? r.reviewed_by ?? "-"}
         </span>
       ),
     },
@@ -384,18 +431,19 @@ export default function ApprovalsPage() {
             icon={Clock}
             label="Pending Requests"
             value={pendingTotal}
+            unavailable={!pendingData}
             color={pendingTotal > 0 ? "yellow" : "green"}
           />
           <StatCard
             icon={CheckCircle2}
             label="Approved"
-            value={historyData?.items?.filter((i) => i.status === "approved").length ?? 0}
+            value={approvedTotal ?? "-"}
             color="green"
           />
           <StatCard
             icon={XCircle}
             label="Rejected"
-            value={historyData?.items?.filter((i) => i.status === "rejected").length ?? 0}
+            value={rejectedTotal ?? "-"}
             color="red"
           />
         </div>
@@ -429,7 +477,7 @@ export default function ApprovalsPage() {
               data={[]}
               loading
             />
-          ) : pendingItems.length === 0 ? (
+          ) : pendingItems.length === 0 && !pendingError ? (
             <EmptyState
               icon={Inbox}
               title="No pending approvals"
@@ -445,6 +493,8 @@ export default function ApprovalsPage() {
               onPageChange={setPendingPage}
               rowKey={(r) => r.id}
               emptyMessage="No pending approval requests."
+              error={pendingError}
+              onRetry={refetchPending}
             />
           )}
         </TabsContent>
@@ -479,7 +529,7 @@ export default function ApprovalsPage() {
               data={[]}
               loading
             />
-          ) : historyItems.length === 0 ? (
+          ) : historyItems.length === 0 && !historyError ? (
             <EmptyState
               icon={ClipboardCheck}
               title="No approval history"
@@ -495,6 +545,8 @@ export default function ApprovalsPage() {
               onPageChange={setHistoryPage}
               rowKey={(r) => r.id}
               emptyMessage="No approval history found."
+              error={historyError}
+              onRetry={refetchHistory}
             />
           )}
         </TabsContent>
@@ -524,10 +576,10 @@ export default function ApprovalsPage() {
           {actionDialog && (
             <div className="space-y-4">
               <div className="rounded-md border p-3 space-y-2 text-sm">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4">
                   <span className="text-muted-foreground">Artifact</span>
-                  <span className="font-mono text-xs">
-                    {actionDialog.request.artifact_id}
+                  <span className="min-w-0 break-all text-right font-medium">
+                    <ArtifactLabel id={actionDialog.request.artifact_id} />
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -544,7 +596,7 @@ export default function ApprovalsPage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Requested by</span>
-                  <span>{actionDialog.request.requested_by}</span>
+                  <span>{requester(actionDialog.request)}</span>
                 </div>
               </div>
 

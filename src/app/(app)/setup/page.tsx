@@ -41,6 +41,8 @@ import {
   StepsList,
   type SetupStep,
 } from "@/components/setup/repo-setup-guide";
+import { ListError } from "@/components/common/list-error";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Re-exported for the #362 tests that import `repoKeyToGradleId` from this page.
 export { repoKeyToGradleId } from "@/components/setup/repo-setup-guide";
@@ -178,7 +180,7 @@ const FORMAT_CATEGORIES: { key: string; label: string; formats: string[] }[] = [
   {
     key: "linux",
     label: "Linux",
-    formats: ["debian", "rpm", "alpine", "opkg"],
+    formats: ["debian", "rpm", "alpine", "opkg", "pacman"],
   },
   {
     key: "ecosystem",
@@ -210,7 +212,7 @@ export default function SetupPage() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
-  const { data: repositoriesData } = useRepositories({ per_page: 100 });
+  const { data: repositoriesData, isLoading, error, refetch } = useRepositories({ per_page: 100 });
 
   const repositories = repositoriesData?.items ?? [];
 
@@ -308,7 +310,16 @@ export default function SetupPage() {
           </div>
 
           {/* Repos grouped by format */}
-          {reposByFormat.length === 0 ? (
+          {error && !repositoriesData ? (
+            <ListError
+              className="rounded-md border"
+              title="Couldn't load the repositories"
+              error={error}
+              onRetry={refetch}
+            />
+          ) : isLoading ? (
+            <Skeleton className="h-40 w-full" />
+          ) : reposByFormat.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <Package className="size-10 text-muted-foreground/40 mx-auto mb-3" />

@@ -16,7 +16,7 @@
  */
 
 import { toast } from "sonner";
-import { bodyCode, overloadRetryAfter } from "@/lib/api/overload";
+import { bodyCode, bodyMessage, overloadRetryAfter } from "@/lib/api/overload";
 
 /** Return the value if it is a non-empty string, otherwise undefined. */
 function nonEmptyString(value: unknown): string | undefined {
@@ -67,7 +67,12 @@ function extractHttpStatus(error: Record<string, unknown>): number | undefined {
 function extractDetail(error: unknown): string | undefined {
   if (typeof error === 'string') return nonEmptyString(error);
 
-  if (error instanceof Error) return nonEmptyString(error.message);
+  if (error instanceof Error) {
+    // `ApiError` keeps the raw body; its message is that body in an envelope (#1471).
+    const { body } = error as { body?: unknown };
+    const said = typeof body === 'string' ? bodyMessage(body) : undefined;
+    return said ?? nonEmptyString(error.message);
+  }
 
   if (!isPlainObject(error)) return undefined;
 
@@ -110,16 +115,11 @@ const STATUS_MESSAGES: Readonly<Record<number, string>> = {
 };
 
 /**
- * The three 409s worth explaining, matched on the backend's own wording.
+ * The two 409s worth explaining, matched on the backend's own wording.
  * A conflict that matches none of them keeps its original message, so
  * unrelated "already exists" conflicts are not mislabelled.
  */
 const CONFLICT_MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
-  [
-    /\bartifact already exists\b/i,
-    'This Maven snapshot is already published at these exact coordinates and is ' +
-      'immutable. Publish a new timestamped snapshot instead of overwriting it.',
-  ],
   [
     /\bsaml\b/i,
     'A SAML configuration already uses that name or slug. Pick a different one — ' +
@@ -249,7 +249,7 @@ export function apiErrorHint(error: unknown): string | undefined {
  * toast text. If the backend already supplied a message, that message is
  * shown verbatim (no double-decoration). See #355.
  *
- * A handful of statuses (423, 451, and three specific 409s) get author-written
+ * A handful of statuses (423, 451, and two specific 409s) get author-written
  * copy instead of the backend body, which for those is either structured JSON
  * or too terse to act on — see `apiErrorHint`.
  *
@@ -306,6 +306,12 @@ export function isForbiddenError(error: unknown): boolean {
     msg.includes('admin access') ||
     /\bhttp 403\b/.test(msg)
   );
+}
+
+/** Whether the backend said that the thing does not exist, and not merely that the request failed. */
+export function isNotFoundError(error: unknown): boolean {
+  if (!isPlainObject(error)) return false;
+  return extractHttpStatus(error) === 404 || errorCode(error) === 'NOT_FOUND';
 }
 
 /**

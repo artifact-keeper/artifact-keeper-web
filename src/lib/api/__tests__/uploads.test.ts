@@ -4,10 +4,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mocks - declared before imports so vitest hoists them
 // ---------------------------------------------------------------------------
 
+const mockRenewSession = vi.fn();
 vi.mock("@/lib/sdk-client", () => ({
   getActiveInstanceBaseUrl: () => "http://localhost:8080",
   CSRF_HEADER_NAME: "X-Requested-With",
   CSRF_HEADER_VALUE: "XMLHttpRequest",
+  renewSession: (...args: unknown[]) => mockRenewSession(...args),
 }));
 
 // Mock the SDK functions that the refactored module now calls
@@ -133,6 +135,15 @@ describe("uploads API client", () => {
       expect(result).toEqual(responseData);
     });
 
+    it("refuses an answer that carries no session", async () => {
+      mockCreateSession.mockResolvedValue(
+        sdkOk({ already_present: true, artifact_id: "a1", checksum_sha256: "abc", path: "a", size: 1 }),
+      );
+      await expect(
+        createUploadSession({ repository_key: "r", artifact_path: "a", total_size: 1, checksum_sha256: "abc" }),
+      ).rejects.toThrow("the server returned no session");
+    });
+
     it("throws on SDK error", async () => {
       mockCreateSession.mockResolvedValue(
         sdkErr({ code: "INTERNAL", message: "internal" }, 500)
@@ -152,6 +163,20 @@ describe("uploads API client", () => {
   // ---- uploadChunk ----
 
   describe("uploadChunk", () => {
+    it("sends the same chunk again after the session was refreshed (#1381)", async () => {
+      mockRenewSession.mockResolvedValue(true);
+      mockFetch
+        .mockResolvedValueOnce(new Response("expired", { status: 401 }))
+        .mockResolvedValueOnce(new Response('{"chunk_index":0}', { status: 200 }));
+
+      const blob = new Blob(["x"]);
+      await expect(uploadChunk("sess-001", 0, 1, 1, blob)).resolves.toEqual({ chunk_index: 0 });
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch.mock.calls[1]).toEqual(mockFetch.mock.calls[0]);
+      expect(mockFetch.mock.calls[1][1].body).toBe(blob);
+    });
+
     it("sends PATCH with correct Content-Range header", async () => {
       const chunkResult: ChunkResult = {
         chunk_index: 0,
@@ -264,9 +289,9 @@ describe("uploads API client", () => {
       expect(result).toEqual(session);
     });
 
-    it("throws UploadSessionExpiredError on 410 status", async () => {
+    it.each([404, 410])("throws UploadSessionExpiredError on %i status", async (status) => {
       mockGetSessionStatus.mockResolvedValue(
-        sdkErr({ code: "EXPIRED", message: "expired" }, 410)
+        sdkErr({ error: "session not found" }, status)
       );
 
       await expect(getUploadSession("old-sess")).rejects.toThrow(
@@ -276,11 +301,11 @@ describe("uploads API client", () => {
 
     it("throws generic error for other failure statuses", async () => {
       mockGetSessionStatus.mockResolvedValue(
-        sdkErr({ code: "NOT_FOUND", message: "not found" }, 404)
+        sdkErr({ code: "INTERNAL", message: "internal" }, 500)
       );
 
-      await expect(getUploadSession("missing-sess")).rejects.toThrow(
-        "Failed to get upload session: not found"
+      await expect(getUploadSession("sess-001")).rejects.toThrow(
+        "Failed to get upload session: internal"
       );
     });
   });
@@ -303,6 +328,22 @@ describe("uploads API client", () => {
         path: { session_id: "sess-001" },
       });
       expect(result).toEqual(completeResult);
+    });
+
+    it("does not report an upload that is still being processed as finished", async () => {
+      mockComplete.mockResolvedValue(sdkOk({
+          session_id: "sess-001",
+          status: "finalizing",
+          repository_key: "r",
+          artifact_path: "a",
+          total_size: 1,
+          bytes_received: 1,
+          chunks_total: 1,
+          chunks_completed: 1,
+          created_at: "2026-01-01T00:00:00Z",
+          expires_at: "2026-01-02T00:00:00Z",
+        }, 202));
+      await expect(completeUploadSession("sess-001")).rejects.toThrow("still processing");
     });
 
     it("throws ChecksumMismatchError on a 409 whose body is a checksum mismatch", async () => {
@@ -380,6 +421,21 @@ describe("uploads API client", () => {
         "Failed to finalize upload: internal error"
       );
     });
+  });
+
+  it.each([
+    // Exact shape of the upload endpoints' errors (upload.rs map_upload_err).
+    [{ error: "invalid chunk: artifact_path must be relative" }, "invalid chunk: artifact_path must be relative"],
+    [{}, "the server gave no reason"],
+  ])("names the backend's reason for %j (#1398)", async (body, reason) => {
+    for (const mock of [mockCreateSession, mockGetSessionStatus, mockComplete, mockCancel]) {
+      mock.mockResolvedValue(sdkErr(body, 400));
+    }
+    const params = { repository_key: "r", artifact_path: "/a", total_size: 1, checksum_sha256: "c" };
+    await expect(createUploadSession(params)).rejects.toThrow(`Failed to create upload session: ${reason}`);
+    await expect(getUploadSession("s")).rejects.toThrow(`Failed to get upload session: ${reason}`);
+    await expect(completeUploadSession("s")).rejects.toThrow(`Failed to finalize upload: ${reason}`);
+    await expect(cancelUploadSession("s")).rejects.toThrow(`Failed to cancel upload: ${reason}`);
   });
 
   // ---- quota and size refusals ----

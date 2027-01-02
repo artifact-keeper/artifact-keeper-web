@@ -13,7 +13,6 @@ import type { Artifact } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Table,
   TableBody,
@@ -28,6 +27,7 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { CopyButton } from "@/components/common/copy-button";
+import { ListError } from "@/components/common/list-error";
 
 interface ArtifactVersionsSectionProps {
   repoKey: string;
@@ -57,7 +57,8 @@ export function ArtifactVersionsSection({
   const {
     data,
     isLoading,
-    isError,
+    error,
+    refetch,
   } = useQuery({
     queryKey: ["artifact-versions", repoKey, artifact.path],
     queryFn: () => versionsApi.list(repoKey, artifact.path),
@@ -101,14 +102,15 @@ export function ArtifactVersionsSection({
     );
   }
 
-  if (isError) {
+  if (error && !data) {
     return (
-      <Alert data-testid="artifact-versions-error">
-        <History className="size-4" />
-        <AlertDescription>
-          Version history is unavailable for this artifact right now.
-        </AlertDescription>
-      </Alert>
+      <ListError
+        className="rounded-md border"
+        data-testid="artifact-versions-error"
+        title="Version history is unavailable for this artifact right now."
+        error={error}
+        onRetry={refetch}
+      />
     );
   }
 
@@ -196,7 +198,7 @@ export function ArtifactVersionsSection({
               {showUploader && (
                 <TableCell>
                   <span className="text-xs text-muted-foreground">
-                    {v.uploaded_by ?? "unknown"}
+                    {v.uploaded_by_username ?? v.uploaded_by ?? "unknown"}
                   </span>
                 </TableCell>
               )}

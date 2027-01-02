@@ -851,6 +851,24 @@ describe("SSO OIDC allow_legacy_rsa_keys toggle", () => {
   });
 });
 
+describe("SSO OIDC clearing the admin group (#1359)", () => {
+  it("sends null, which removes the key under the backend's merge-patch", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: /Edit OIDC provider Corporate IdP/i }),
+    );
+    await user.clear(await screen.findByDisplayValue("artifact-keeper-admins"));
+    await user.click(screen.getByRole("button", { name: /Save Changes/i }));
+    await waitFor(() => {
+      expect(mockSsoApi.updateOidc).toHaveBeenCalledTimes(1);
+    });
+    const [, payload] = mockSsoApi.updateOidc.mock.calls[0];
+    expect(payload.attribute_mapping.admin_group).toBeNull();
+    expect(payload.attribute_mapping.custom_claim).toBe("department_code");
+  });
+});
+
 describe("SSO OIDC identity provider sign-out settings (#1272)", () => {
   const LOGOUT_SWITCH = /Sign out of the identity provider/i;
   const REDIRECT_URI = /Post-logout redirect URI/i;
@@ -967,5 +985,103 @@ describe("SSO OIDC identity provider sign-out settings (#1272)", () => {
     ];
     expect(payload.attribute_mapping?.rp_initiated_logout).toBe(true);
     expect(payload.attribute_mapping).not.toHaveProperty("post_logout_redirect_uri");
+    expect(payload.attribute_mapping).not.toHaveProperty("admin_group");
+  });
+
+  it("removes an emptied claim, so that the default applies (#1498)", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: /Edit OIDC provider Corporate IdP/i }),
+    );
+    await user.clear(await screen.findByLabelText("Username Claim"));
+    await user.click(screen.getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() => expect(mockSsoApi.updateOidc).toHaveBeenCalledTimes(1));
+    const [, payload] = mockSsoApi.updateOidc.mock.calls[0];
+    expect(payload.attribute_mapping.username_claim).toBeNull();
+    expect(payload.attribute_mapping.email_claim).toBe("email");
+  });
+});
+
+describe("SSO clearing optional fields (#1361)", () => {
+  const LDAP = {
+    id: "ldap-1",
+    name: "Directory",
+    server_url: "ldaps://ldap.example.com",
+    bind_dn: "cn=reader,dc=example",
+    has_bind_password: true,
+    user_base_dn: "ou=people,dc=example",
+    user_filter: "(uid={0})",
+    group_base_dn: "ou=groups,dc=example",
+    group_filter: "(member={0})",
+    username_attribute: "uid",
+    email_attribute: "mail",
+    display_name_attribute: "cn",
+    groups_attribute: "memberOf",
+    admin_group_dn: null,
+    use_starttls: false,
+    is_enabled: true,
+    priority: 0,
+  };
+
+  async function edit(kind: "LDAP" | "SAML", name: string, labels: RegExp[]) {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: `Edit ${kind} provider ${name}` }),
+    );
+    for (const label of labels) await user.clear(screen.getByLabelText(label));
+    await user.click(screen.getByRole("button", { name: /Save Changes/i }));
+  }
+
+  beforeEach(() => {
+    mockSsoApi.listLdap.mockResolvedValue([LDAP]);
+    mockSsoApi.updateLdap.mockResolvedValue(LDAP);
+  });
+
+  it("sends an empty string for an emptied field, and omits one that was never set", async () => {
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.13.12" });
+    await edit("LDAP", "Directory", [/^Bind DN$/, /^Group Filter$/]);
+    await waitFor(() => expect(mockSsoApi.updateLdap).toHaveBeenCalledTimes(1));
+    const [, payload] = mockSsoApi.updateLdap.mock.calls[0];
+    expect(payload).toMatchObject({
+      bind_dn: "",
+      group_filter: "",
+      group_base_dn: "ou=groups,dc=example",
+    });
+    expect(payload.admin_group_dn).toBeUndefined();
+  });
+
+  it("clears the SAML admin group on a server that supports it", async () => {
+    mockGetHealth.mockResolvedValue({ status: "healthy", version: "1.13.12" });
+    await edit("SAML", "Corporate SAML IdP", [/^Admin Group$/]);
+    await waitFor(() => expect(mockSsoApi.updateSaml).toHaveBeenCalledTimes(1));
+    expect(mockSsoApi.updateSaml.mock.calls[0][1].admin_group).toBe("");
+  });
+
+  it.each([
+    ["an older server", { status: "healthy", version: "1.13.11" }],
+    ["a server of unknown version", { status: "healthy" }],
+  ])("saves nothing and says why on %s", async (_, health) => {
+    const { toast } = await import("sonner");
+    mockGetHealth.mockResolvedValue(health);
+    await edit("SAML", "Corporate SAML IdP", [/^Admin Group$/]);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("cannot clear: Admin Group")),
+    );
+    cleanup();
+    await edit("LDAP", "Directory", [/^Bind DN$/]);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("cannot clear: Bind DN")),
+    );
+    expect(mockSsoApi.updateSaml).not.toHaveBeenCalled();
+    expect(mockSsoApi.updateLdap).not.toHaveBeenCalled();
+  });
+
+  it("still clears the group filter on an older server, where that is harmless", async () => {
+    await edit("LDAP", "Directory", [/^Group Filter$/]);
+    await waitFor(() => expect(mockSsoApi.updateLdap).toHaveBeenCalledTimes(1));
+    expect(mockSsoApi.updateLdap.mock.calls[0][1].group_filter).toBe("");
   });
 });

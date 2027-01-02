@@ -11,11 +11,15 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { CopyButton } from "@/components/common/copy-button";
-import { DataTablePagination } from "@/components/common/data-table-pagination";
+import {
+  DataTablePagination,
+  useStepBackFromEmptyPage,
+} from "@/components/common/data-table-pagination";
+import { ListError } from "@/components/common/list-error";
 import { formatBytes } from "@/lib/utils";
 import type { DockerTag } from "@/types";
 
-import { truncateDigest } from "../_lib/docker-grouping";
+import { isMultiArch, truncateDigest } from "../_lib/docker-grouping";
 
 interface DockerTagListProps {
   /** Server-grouped tag rollups (`?group_by=docker_tag`, backend ak#1336). */
@@ -37,6 +41,11 @@ interface DockerTagListProps {
   onScan?: (tag: DockerTag) => void;
   scanPending?: boolean;
   emptyMessage?: string;
+  /** The backend's `/health` version, it decides how the multi-arch badge is read */
+  backendVersion?: string | null;
+  /** As in `DataTable` */
+  error?: unknown;
+  onRetry?: () => unknown;
 }
 
 /**
@@ -73,6 +82,8 @@ function scanStatusLabel(status: string | null | undefined): string {
 export function DockerTagList({
   tags,
   loading = false,
+  error,
+  onRetry,
   total,
   page = 1,
   pageSize = 20,
@@ -81,9 +92,18 @@ export function DockerTagList({
   onTagClick,
   onScan,
   scanPending = false,
+  backendVersion,
   // M7: actionable default — tells users how to add a tag, not just that there isn't one.
   emptyMessage = "No image tags found. Push an image (`docker push <registry>/<image>:<tag>`) to see it here, or switch to Flat view to inspect raw blobs.",
 }: DockerTagListProps) {
+  useStepBackFromEmptyPage({
+    empty: !loading && tags.length === 0,
+    total,
+    page,
+    pageSize,
+    onPageChange,
+  });
+
   if (loading) {
     return (
       // M3: announce loading to AT so SR users hear "Loading image tags" instead
@@ -103,6 +123,17 @@ export function DockerTagList({
     );
   }
 
+  if (!tags.length && error) {
+    return (
+      <ListError
+        className="rounded-md border"
+        error={error}
+        onRetry={onRetry}
+        onPreviousPage={page > 1 && onPageChange ? () => onPageChange(page - 1) : undefined}
+      />
+    );
+  }
+
   if (!tags.length) {
     return (
       <div
@@ -116,6 +147,7 @@ export function DockerTagList({
 
   return (
     <div className="space-y-3" data-testid="docker-tag-list">
+      {!!error && <ListError stale error={error} onRetry={onRetry} />}
       {/*
         N4: 6-column table will overflow at 360px viewports.  Wrap in
         overflow-x-auto so the page itself doesn't horizontally scroll.
@@ -189,7 +221,7 @@ export function DockerTagList({
                         >
                           {t.tag}
                         </span>
-                        {t.is_index && (
+                        {isMultiArch(t, backendVersion) && (
                           <Badge variant="outline" className="shrink-0 font-normal">
                             multi-arch
                           </Badge>

@@ -40,6 +40,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ListError } from "@/components/common/list-error";
 
 interface PromotionHistoryProps {
   repoKey: string;
@@ -52,7 +53,6 @@ const STATUS_OPTIONS: Array<{
   { value: "__all__", label: "All statuses" },
   { value: "promoted", label: "Promoted" },
   { value: "rejected", label: "Rejected" },
-  { value: "pending_approval", label: "Pending Approval" },
 ];
 
 export function PromotionHistory({ repoKey }: PromotionHistoryProps) {
@@ -60,7 +60,7 @@ export function PromotionHistory({ repoKey }: PromotionHistoryProps) {
   const [statusFilter, setStatusFilter] = useState("__all__");
   const pageSize = 20;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["promotion-history", repoKey, page, pageSize, statusFilter],
     queryFn: () =>
       promotionApi.getPromotionHistory(repoKey, {
@@ -100,7 +100,7 @@ export function PromotionHistory({ repoKey }: PromotionHistoryProps) {
             setPage(1);
           }}
         >
-          <SelectTrigger className="h-8 w-[180px] text-xs">
+          <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Filter by status">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
@@ -113,13 +113,25 @@ export function PromotionHistory({ repoKey }: PromotionHistoryProps) {
         </Select>
       </div>
 
-      {entries.length === 0 ? (
+      {error && entries.length === 0 ? (
+        <ListError
+          error={error}
+          onRetry={refetch}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
+      ) : entries.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
           <ArrowRight className="size-8 mb-2 opacity-50" />
-          <p className="text-sm">No promotion history yet.</p>
-          <p className="text-xs mt-1">
-            Promotions from this staging repository will appear here.
-          </p>
+          {statusFilter === "__all__" ? (
+            <>
+              <p className="text-sm">No promotion history yet.</p>
+              <p className="text-xs mt-1">
+                Promotions from this staging repository will appear here.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm">No entries match this filter.</p>
+          )}
         </div>
       ) : (
         <ScrollArea className="h-[400px]">

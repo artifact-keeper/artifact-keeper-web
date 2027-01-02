@@ -105,16 +105,13 @@ export const GRADE_COLORS: Record<string, string> = {
   F: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
 };
 
+/** The check types the backend runs and stores; a gate compares these names. */
 export const CHECK_TYPES = [
-  "security",
-  "license",
-  "quality",
-  "metadata",
+  "metadata_completeness",
+  "helm_lint",
 ] as const;
 
 export const CHECK_TYPE_LABELS: Record<string, string> = {
-  security: "Security",
-  license: "License",
-  quality: "Quality",
-  metadata: "Metadata",
+  metadata_completeness: "Metadata completeness",
+  helm_lint: "Helm lint",
 };

@@ -94,7 +94,7 @@ export function McpSecurityTab({ repoKey, name, version, server, pins, policy, s
     queryKey: mcpKeys.capabilities(repoKey, name, version),
     queryFn: () => mcpApi.capabilities(repoKey, name, version),
   });
-  const risk = assessRisk({ server, status, source, policy, pins, health, capabilities });
+  const risk = assessRisk({ server, status, source, pins, health, capabilities });
   const pinned = packageLinks(server, pins, policy).filter((l) => l.mirrored);
 
   return (
@@ -102,10 +102,11 @@ export function McpSecurityTab({ repoKey, name, version, server, pins, policy, s
       {policy === "open" && (server.packages?.length ?? 0) > 0 && (
         <Alert className="border-amber-300 dark:border-amber-800">
           <AlertTriangle aria-hidden="true" />
-          <AlertTitle>Open catalog</AlertTitle>
+          <AlertTitle>Open package policy</AlertTitle>
           <AlertDescription>
-            This repository serves package references as published. They are not resolved, scanned or held by
-            Artifact Keeper, so a vulnerable package does not hide this server.
+            A package of this repository may name another registry. Artifact Keeper looks it up by name and version
+            in the backing repository, serves it from there and holds it like any other, so the same name has to
+            mean the same package.
           </AlertDescription>
         </Alert>
       )}

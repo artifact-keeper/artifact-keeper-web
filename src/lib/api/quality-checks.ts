@@ -24,6 +24,8 @@ export interface QualityCheck {
   medium_count: number;
   low_count: number;
   info_count: number;
+  /** How many of `issues_count` are suppressed; 0 on backends before 1.13.11. */
+  suppressed_count: number;
   error_message: string | null;
   completed_at: string | null;
   created_at: string;
@@ -46,6 +48,12 @@ export interface QualityIssue {
 export interface ListChecksParams {
   repository_id?: string;
   artifact_id?: string;
+}
+
+export interface QualityCheckPage {
+  items: QualityCheck[];
+  /** All matching checks, not only the ones on this page. */
+  total: number;
 }
 
 /** Paginated envelope returned by GET /api/v1/admin/quality-checks (#2419). */
@@ -73,6 +81,8 @@ function adaptCheck(sdk: CheckResponse): QualityCheck {
     medium_count: sdk.medium_count,
     low_count: sdk.low_count,
     info_count: sdk.info_count,
+    // Not in the SDK yet (artifact-keeper#7708).
+    suppressed_count: (sdk as { suppressed_count?: number }).suppressed_count ?? 0,
     error_message: sdk.error_message ?? null,
     completed_at: sdk.completed_at ?? null,
     created_at: sdk.created_at,
@@ -95,7 +105,9 @@ function adaptIssue(sdk: IssueResponse): QualityIssue {
 }
 
 export const qualityChecksApi = {
-  list: async (params: ListChecksParams = {}): Promise<QualityCheck[]> => {
+  list: async (
+    params: ListChecksParams & { page?: number; per_page?: number } = {},
+  ): Promise<QualityCheckPage> => {
     // The admin quality-checks view needs a list-all (or filter-by-repo) view.
     // The artifact-scoped GET /api/v1/quality/checks 400s without `artifact_id`
     // (its #2334 contract), so this goes through the dedicated admin list-all
@@ -108,11 +120,14 @@ export const qualityChecksApi = {
     const qs = new URLSearchParams();
     if (params.repository_id) qs.set('repository_id', params.repository_id);
     if (params.artifact_id) qs.set('artifact_id', params.artifact_id);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.per_page) qs.set('per_page', String(params.per_page));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     const data = await apiFetch<QualityCheckListResponse>(
       `/api/v1/admin/quality-checks${suffix}`,
     );
-    return assertData(data, 'qualityChecksApi.list').items.map(adaptCheck);
+    const { items, total } = assertData(data, 'qualityChecksApi.list');
+    return { items: items.map(adaptCheck), total };
   },
 
   get: async (id: string): Promise<QualityCheck> => {

@@ -400,6 +400,18 @@ describe("AccessTokensPage", () => {
     setupDefaultMocks();
   });
 
+  it("marks an expired token (#1479)", () => {
+    const token = {
+      id: "t1", name: "old", token_prefix: "ak_old", created_at: "2019-01-01T00:00:00Z",
+      expires_at: "2020-01-01T00:00:00Z", last_used_at: null, scopes: ["read:artifacts"],
+    };
+    setupDefaultMocks({
+      accessTokens: [token, { ...token, id: "t2", name: "new", expires_at: "2999-01-01T00:00:00Z" }],
+    });
+    render(<AccessTokensPage />);
+    expect(screen.getAllByText("Expired")).toHaveLength(1);
+  });
+
   it("renders page header with title and description", () => {
     render(<AccessTokensPage />);
 

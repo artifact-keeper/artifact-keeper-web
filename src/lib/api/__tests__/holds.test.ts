@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const mockApiFetch = vi.fn();
-vi.mock("../fetch", () => ({
-  apiFetch: (...args: unknown[]) => mockApiFetch(...args),
+const sdk = vi.hoisted(() => ({
+  holdsSummary: vi.fn(),
+  listQuarantine: vi.fn(),
 }));
+vi.mock("@artifact-keeper/sdk", () => sdk);
+vi.mock("@/lib/sdk-client", () => ({}));
 
 import {
   holdsApi,
@@ -18,15 +20,18 @@ beforeEach(() => {
 
 describe("holdsApi.summary", () => {
   it("adapts snake_case counts", async () => {
-    mockApiFetch.mockResolvedValue({
-      age_gate_pending: 2,
-      quarantine_active: 3,
-      quarantine_rejected: 1,
+    sdk.holdsSummary.mockResolvedValue({
+      data: {
+        age_gate_pending: 2,
+        quarantine_active: 3,
+        quarantine_rejected: 1,
+      },
+      error: undefined,
     });
 
     const summary = await holdsApi.summary();
 
-    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/admin/holds/summary");
+    expect(sdk.holdsSummary).toHaveBeenCalledWith();
     expect(summary).toEqual({
       ageGatePending: 2,
       quarantineActive: 3,
@@ -38,27 +43,30 @@ describe("holdsApi.summary", () => {
 
 describe("holdsApi.listQuarantine", () => {
   it("sends kind and per_page and adapts rows", async () => {
-    mockApiFetch.mockResolvedValue({
-      items: [
-        {
-          source: "hosted",
-          artifact_id: "a1",
-          name: "leftpad",
-          version: "1.0.0",
-          path: "leftpad-1.0.0.tgz",
-          repository_key: "npm-local",
-          repository_format: "npm",
-          quarantine_status: "quarantined",
-          kind: "active",
-          quarantine_until: "2026-09-17T00:00:00Z",
-          remaining_seconds: 3600,
-          quarantine_reason: "upload hold",
-          created_at: "2026-09-16T00:00:00Z",
-          is_blocked: true,
-          hold_source: "upload",
-        },
-      ],
-      pagination: { total: 1 },
+    sdk.listQuarantine.mockResolvedValue({
+      data: {
+        items: [
+          {
+            source: "hosted",
+            artifact_id: "a1",
+            name: "leftpad",
+            version: "1.0.0",
+            path: "leftpad-1.0.0.tgz",
+            repository_key: "npm-local",
+            repository_format: "npm",
+            quarantine_status: "quarantined",
+            kind: "active",
+            quarantine_until: "2026-09-17T00:00:00Z",
+            remaining_seconds: 3600,
+            quarantine_reason: "upload hold",
+            created_at: "2026-09-16T00:00:00Z",
+            is_blocked: true,
+            hold_source: "upload",
+          },
+        ],
+        pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 },
+      },
+      error: undefined,
     });
 
     const page = await holdsApi.listQuarantine({
@@ -66,9 +74,9 @@ describe("holdsApi.listQuarantine", () => {
       perPage: 100,
     });
 
-    expect(mockApiFetch).toHaveBeenCalledWith(
-      "/api/v1/admin/holds/quarantine?kind=active%2Crejected&per_page=100",
-    );
+    expect(sdk.listQuarantine).toHaveBeenCalledWith({
+      query: { kind: "active,rejected", per_page: 100 },
+    });
     expect(page.total).toBe(1);
     expect(page.items[0]).toMatchObject({
       source: "hosted",
@@ -83,26 +91,29 @@ describe("holdsApi.listQuarantine", () => {
   });
 
   it("sends page and repository_key and leaves holdSource unset when omitted", async () => {
-    mockApiFetch.mockResolvedValue({
-      items: [
-        {
-          source: "hosted",
-          artifact_id: "a1",
-          name: "leftpad",
-          version: "1.0.0",
-          path: "leftpad-1.0.0.tgz",
-          repository_key: "npm-local",
-          repository_format: "npm",
-          quarantine_status: "quarantined",
-          kind: "active",
-          quarantine_until: null,
-          remaining_seconds: null,
-          quarantine_reason: null,
-          created_at: "2026-09-16T00:00:00Z",
-          is_blocked: true,
-        },
-      ],
-      pagination: { total: 1 },
+    sdk.listQuarantine.mockResolvedValue({
+      data: {
+        items: [
+          {
+            source: "hosted",
+            artifact_id: "a1",
+            name: "leftpad",
+            version: "1.0.0",
+            path: "leftpad-1.0.0.tgz",
+            repository_key: "npm-local",
+            repository_format: "npm",
+            quarantine_status: "quarantined",
+            kind: "active",
+            quarantine_until: null,
+            remaining_seconds: null,
+            quarantine_reason: null,
+            created_at: "2026-09-16T00:00:00Z",
+            is_blocked: true,
+          },
+        ],
+        pagination: { page: 2, per_page: 100, total: 1, total_pages: 1 },
+      },
+      error: undefined,
     });
 
     const page = await holdsApi.listQuarantine({
@@ -112,33 +123,41 @@ describe("holdsApi.listQuarantine", () => {
       perPage: 100,
     });
 
-    expect(mockApiFetch).toHaveBeenCalledWith(
-      "/api/v1/admin/holds/quarantine?kind=active&repository_key=npm-local&page=2&per_page=100",
-    );
+    expect(sdk.listQuarantine).toHaveBeenCalledWith({
+      query: {
+        kind: "active",
+        repository_key: "npm-local",
+        page: 2,
+        per_page: 100,
+      },
+    });
     expect(page.items[0].holdSource).toBeUndefined();
   });
 
   it("falls unknown kinds back to active", async () => {
-    mockApiFetch.mockResolvedValue({
-      items: [
-        {
-          source: "proxy-cache",
-          artifact_id: null,
-          path: "simple/x/x-1.0.whl",
-          name: "x",
-          version: null,
-          repository_key: "generic",
-          repository_format: "generic",
-          quarantine_status: "quarantined",
-          kind: "mystery",
-          quarantine_until: null,
-          remaining_seconds: null,
-          quarantine_reason: null,
-          created_at: "2026-09-16T00:00:00Z",
-          is_blocked: true,
-        },
-      ],
-      pagination: { total: 1 },
+    sdk.listQuarantine.mockResolvedValue({
+      data: {
+        items: [
+          {
+            source: "proxy-cache",
+            artifact_id: null,
+            path: "simple/x/x-1.0.whl",
+            name: "x",
+            version: null,
+            repository_key: "generic",
+            repository_format: "generic",
+            quarantine_status: "quarantined",
+            kind: "mystery",
+            quarantine_until: null,
+            remaining_seconds: null,
+            quarantine_reason: null,
+            created_at: "2026-09-16T00:00:00Z",
+            is_blocked: true,
+          },
+        ],
+        pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 },
+      },
+      error: undefined,
     });
 
     const page = await holdsApi.listQuarantine();

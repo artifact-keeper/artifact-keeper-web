@@ -1,17 +1,14 @@
 "use client";
 
+import type { Repository } from "@/types";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCw, Zap } from "lucide-react";
-import { toast } from "sonner";
+import { RefreshCw, Zap } from "lucide-react";
 
-import "@/lib/sdk-client";
-import { listScanConfigs } from "@artifact-keeper/sdk";
 import { securityApi } from "@/lib/api/security";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { artifactsApi } from "@/lib/api/artifacts";
-import { useRepositories } from "@/hooks/use-repositories";
 import { scanDetailHref } from "@/lib/acknowledgements";
 import {
   isScanIncomplete,
@@ -20,13 +17,13 @@ import {
   isScanNotCataloged,
   isScanRowVisible,
   NOT_CATALOGED_EXPLANATION,
+  toastScanTriggered,
 } from "@/lib/scan-utils";
 import type { ScanResult } from "@/types/security";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import {
   Select,
   SelectTrigger,
@@ -51,7 +48,8 @@ import {
   SCAN_TYPES,
   scanTypeLabel,
 } from "@/components/common/scan-type-badge";
-import { unwrap } from "@/lib/sdk-utils";
+import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 // -- status & severity color maps --
 
@@ -119,9 +117,7 @@ export default function SecurityScansPage() {
   // -- trigger scan dialog --
   const [triggerOpen, setTriggerOpen] = useState(false);
   const [scanMode, setScanMode] = useState<"repo" | "artifact">("repo");
-  const [selectedRepoId, setSelectedRepoId] = useState<string | undefined>(
-    undefined
-  );
+  const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | undefined>(
     undefined
   );
@@ -133,7 +129,7 @@ export default function SecurityScansPage() {
   const status = statusFilter === "__all__" ? undefined : statusFilter;
   const scanType = scanTypeFilter === "__all__" ? undefined : scanTypeFilter;
 
-  const { data, isLoading, isFetching, isError, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["security", "scans", page, pageSize, status, scanType],
     queryFn: () =>
       securityApi.listScans({
@@ -145,55 +141,32 @@ export default function SecurityScansPage() {
     retry: false,
   });
 
-  const { data: reposPage } = useRepositories(
-    { per_page: 100 },
-    { enabled: triggerOpen },
-  );
-  const repos = reposPage?.items;
-
   // A scanner that does not handle an artifact's format records one
   // `not_applicable` row per artifact it skipped, which on a mixed instance is
   // most of the list and is never what someone opening this page is looking
   // for. Hidden unless that status is picked explicitly. The backend has no
   // "exclude this status" parameter, so the page filters what it was sent and
   // says how many rows that removed.
-  const rows = isError ? [] : (data?.items ?? []);
+  const rows = data?.items ?? [];
   const visibleScans = rows.filter((r) => isScanRowVisible(r.status, statusFilter));
   const hiddenCount = rows.length - visibleScans.length;
 
-  const { data: scanConfigs } = useQuery({
-    queryKey: ["security", "scan-configs"],
-    queryFn: async () => {
-      const data = await unwrap(listScanConfigs());
-      return new Set(
-        ((data as Array<{ repository_id: string }>) ?? []).map(
-          (c) => c.repository_id
-        )
-      );
-    },
-    enabled: triggerOpen,
-  });
-
-  // Find the repo key from repo id for the artifact list API call
-  const selectedRepoKey = selectedRepoId
-    ? (repos ?? []).find((r) => r.id === selectedRepoId)?.key
-    : undefined;
 
   const { data: artifactsList, isLoading: artifactsLoading } = useQuery({
-    queryKey: ["artifacts-for-scan", selectedRepoKey],
-    queryFn: () => artifactsApi.list(selectedRepoKey!, { per_page: 100 }),
-    enabled: scanMode === "artifact" && !!selectedRepoKey,
+    queryKey: ["artifacts-for-scan", selectedRepo?.key],
+    queryFn: () => artifactsApi.list(selectedRepo!.key, { per_page: 100 }),
+    enabled: scanMode === "artifact" && !!selectedRepo,
   });
 
   const triggerScanMutation = useMutation({
     mutationFn: securityApi.triggerScan,
-    onSuccess: (res) => {
+    onSuccess: (res, request) => {
       queryClient.invalidateQueries({ queryKey: ["security", "scans"] });
       setTriggerOpen(false);
-      setSelectedRepoId(undefined);
+      setSelectedRepo(null);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
-      toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
+      toastScanTriggered(res, request);
     },
     onError: mutationErrorToast("Failed to trigger scan"),
   });
@@ -422,37 +395,42 @@ export default function SecurityScansPage() {
 
       {/* A rejected filter value comes back as a 400 naming the accepted set —
           show the backend's own text rather than an empty table. */}
-      {isError && (
-        <Alert variant="destructive" data-testid="scans-error">
-          <AlertTriangle className="size-4" />
-          <AlertTitle>Could not load scans</AlertTitle>
-          <AlertDescription>
-            {toUserMessage(error, "The scan list could not be loaded.")}
-          </AlertDescription>
-        </Alert>
+      {error && (
+        <ListError
+          className="rounded-md border"
+          data-testid="scans-error"
+          title="Could not load scans"
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
       {/* Data table */}
-      <DataTable
-        columns={columns}
-        data={visibleScans}
-        total={data?.total}
-        page={page}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(s) => {
-          setPageSize(s);
-          setPage(1);
-        }}
-        loading={isLoading}
-        emptyMessage={
-          hiddenCount > 0
-            ? "Every scan on this page is not applicable, so none is listed. Try the next page, or pick the \"Not applicable\" status."
-            : "No scan results found."
-        }
-        rowKey={(r) => r.id}
-        onRowClick={(r) => router.push(scanDetailHref(r))}
-      />
+      {(data || !error) && (
+        <DataTable
+          columns={columns}
+          data={visibleScans}
+          total={data?.total}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+          loading={isLoading}
+          emptyMessage={
+            hiddenCount > 0
+              ? "Every scan on this page is not applicable, so none is listed. Try the next page, or pick the \"Not applicable\" status."
+              : "No scan results found."
+          }
+          // A reused scan reports the id of its source, so the id alone repeats (#1389).
+          rowKey={(r) => `${r.id}:${r.artifact_id}`}
+          onRowClick={(r) => router.push(scanDetailHref(r))}
+        />
+      )}
 
       {hiddenCount > 0 && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -469,7 +447,7 @@ export default function SecurityScansPage() {
         onOpenChange={(o) => {
           setTriggerOpen(o);
           if (!o) {
-            setSelectedRepoId(undefined);
+            setSelectedRepo(null);
             setSelectedArtifactId(undefined);
             setScanMode("repo");
           }
@@ -520,37 +498,21 @@ export default function SecurityScansPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Repository</Label>
-              <Select
-                value={selectedRepoId ?? ""}
-                onValueChange={(v) => {
-                  setSelectedRepoId(v || undefined);
+              <Label htmlFor="trigger-scan-repository">Repository</Label>
+              <RepositoryPicker
+                id="trigger-scan-repository"
+                placeholder="Select a repository..."
+                value={selectedRepo?.id ?? ""}
+                getLabel={(r) => `${r.name || r.key} (${r.format})`}
+                onSelect={(r) => {
+                  setSelectedRepo(r);
                   setSelectedArtifactId(undefined);
                 }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a repository..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {(repos ?? []).map((r) => {
-                    const enabled = scanConfigs?.has(r.id) ?? true;
-                    return (
-                      <SelectItem
-                        key={r.id}
-                        value={r.id}
-                        disabled={!enabled}
-                      >
-                        {r.name || r.key} ({r.format})
-                        {!enabled && " -- scanning disabled"}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+              />
             </div>
 
             {/* Artifact selector (only in artifact mode) */}
-            {scanMode === "artifact" && selectedRepoId && (
+            {scanMode === "artifact" && selectedRepo && (
               <div className="space-y-2">
                 <Label>Artifact</Label>
                 <Select
@@ -592,7 +554,7 @@ export default function SecurityScansPage() {
               variant="outline"
               onClick={() => {
                 setTriggerOpen(false);
-                setSelectedRepoId(undefined);
+                setSelectedRepo(null);
                 setSelectedArtifactId(undefined);
                 setScanMode("repo");
               }}
@@ -602,12 +564,12 @@ export default function SecurityScansPage() {
             <Button
               disabled={
                 triggerScanMutation.isPending ||
-                (scanMode === "repo" ? !selectedRepoId : !selectedArtifactId)
+                (scanMode === "repo" ? !selectedRepo : !selectedArtifactId)
               }
               onClick={() => {
-                if (scanMode === "repo" && selectedRepoId) {
+                if (scanMode === "repo" && selectedRepo) {
                   triggerScanMutation.mutate({
-                    repository_id: selectedRepoId,
+                    repository_id: selectedRepo.id,
                   });
                 } else if (scanMode === "artifact" && selectedArtifactId) {
                   triggerScanMutation.mutate({

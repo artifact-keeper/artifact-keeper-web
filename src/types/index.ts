@@ -239,6 +239,7 @@ export type RepositoryFormat =
   | 'cran'
   | 'vagrant'
   | 'opkg'
+  | 'pacman'
   | 'p2'
   | 'bazel'
   | 'protobuf'
@@ -273,7 +274,8 @@ export interface CreateRepositoryRequest extends McpRepositorySettings {
   is_public?: boolean;
   /** Opt a Generic/Mlmodel repository into first-class versioning (#571). */
   versioning_enabled?: boolean;
-  quota_bytes?: number;
+  /** `null` removes the stored quota (update only). Omit to leave it unchanged. */
+  quota_bytes?: number | null;
   // For remote repositories
   upstream_url?: string;
   upstream_auth_type?: string;
@@ -329,6 +331,11 @@ export interface VirtualRepoMember {
 
 export interface VirtualMembersResponse {
   members: VirtualRepoMember[];
+  /**
+   * Why the list is empty for this caller (`X-AK-Virtual-Members-Notice`). Also
+   * sent for a repository without members, so it must be shown as it is.
+   */
+  notice?: string;
 }
 
 export interface Artifact {
@@ -477,8 +484,17 @@ export interface DockerTag {
   total_size_bytes: number;
   /** Layer count — currently always 0 (backend does not persist it yet). */
   layer_count: number;
-  /** True when the manifest is an image index / manifest list (multi-arch). */
+  /**
+   * True when the manifest is an image index / manifest list. A single-arch
+   * BuildKit image with attestations is an index too, see `platform_count`.
+   */
   is_index: boolean;
+  /**
+   * Distinct image platforms the tag serves, attestation manifests left out
+   * (backend 1.14.0). `null` when the backend does not know (an index it
+   * recorded before then), absent on older backends.
+   */
+  platform_count?: number | null;
   /** Timestamp of the most recent push of this tag. */
   last_pushed_at: string;
   /**

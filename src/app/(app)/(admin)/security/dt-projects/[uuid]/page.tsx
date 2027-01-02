@@ -60,6 +60,7 @@ import {
 import { StatCard } from "@/components/common/stat-card";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
+import { ListError } from "@/components/common/list-error";
 
 // -- constants --
 
@@ -369,19 +370,19 @@ export default function DtProjectDetailPage() {
     enabled: !!dtEnabled && !!uuid,
   });
 
-  const { data: findings, isLoading: findingsLoading } = useQuery({
+  const { data: findings, isLoading: findingsLoading, error: findingsError, refetch: refetchFindings } = useQuery({
     queryKey: ["dt", "project-findings", uuid],
     queryFn: () => dtApi.getProjectFindings(uuid!),
     enabled: !!dtEnabled && !!uuid,
   });
 
-  const { data: components, isLoading: componentsLoading } = useQuery({
+  const { data: components, isLoading: componentsLoading, error: componentsError, refetch: refetchComponents } = useQuery({
     queryKey: ["dt", "project-components", uuid],
     queryFn: () => dtApi.getProjectComponents(uuid!),
     enabled: !!dtEnabled && !!uuid,
   });
 
-  const { data: violations, isLoading: violationsLoading } = useQuery({
+  const { data: violations, isLoading: violationsLoading, error: violationsError, refetch: refetchViolations } = useQuery({
     queryKey: ["dt", "project-violations", uuid],
     queryFn: () => dtApi.getProjectViolations(uuid!),
     enabled: !!dtEnabled && !!uuid,
@@ -918,6 +919,12 @@ export default function DtProjectDetailPage() {
                 </table>
               </div>
             </div>
+          ) : findingsError && !findings ? (
+            <ListError
+              className="rounded-md border"
+              error={findingsError}
+              onRetry={refetchFindings}
+            />
           ) : filteredFindings.length === 0 ? (
             <div className="rounded-md border">
               <table className="w-full text-sm">
@@ -987,6 +994,8 @@ export default function DtProjectDetailPage() {
             columns={componentsColumns}
             data={components ?? []}
             loading={componentsLoading}
+            error={componentsError}
+            onRetry={refetchComponents}
             emptyMessage="No components found in this project."
             rowKey={(r) => r.uuid}
           />
@@ -998,6 +1007,8 @@ export default function DtProjectDetailPage() {
             columns={violationsColumns}
             data={violations ?? []}
             loading={violationsLoading}
+            error={violationsError}
+            onRetry={refetchViolations}
             emptyMessage="No policy violations for this project."
             rowKey={(r) => r.uuid}
           />

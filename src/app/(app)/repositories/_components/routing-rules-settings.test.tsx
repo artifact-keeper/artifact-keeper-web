@@ -34,6 +34,8 @@ vi.mock("@/lib/api/repositories", () => ({
 vi.mock("@/lib/error-utils", async () => {
   const { toast } = await import("sonner");
   return {
+    toUserMessage: (err: unknown, fallback: string) =>
+      err instanceof Error ? err.message : fallback,
     mutationErrorToast: (label: string) => () => {
       toast.error(label);
     },
@@ -74,6 +76,17 @@ function renderWith() {
 describe("RoutingRulesSettings", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("shows an error with a retry when the rules could not be loaded (#1384)", async () => {
+    mockGetRoutingRules.mockRejectedValueOnce(new Error("the backend broke"));
+    renderWith();
+    expect(await screen.findByText("the backend broke")).toBeInTheDocument();
+    expect(screen.queryByText(/No routing rules configured/i)).not.toBeInTheDocument();
+
+    mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/No routing rules configured/i)).toBeInTheDocument();
+  });
+
   it("shows skeletons while rules are loading", () => {
     mockGetRoutingRules.mockReturnValue(new Promise(() => {}));
     const { container } = renderWith();
@@ -91,6 +104,8 @@ describe("RoutingRulesSettings", () => {
   // fetch (see the dedicated test below); this helper covers the add path.
   async function addRule(pattern: string, rewrite: string, returnedRules: { path_pattern: string; rewrite_to: string }[]) {
     mockSetRoutingRules.mockResolvedValueOnce({ repository_key: "npm-proxy", rules: returnedRules });
+    // What the refetch after the save finds.
+    mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: returnedRules });
     fireEvent.change(screen.getByLabelText("Path pattern"), { target: { value: pattern } });
     fireEvent.change(screen.getByLabelText("Rewrite to"), { target: { value: rewrite } });
     fireEvent.click(screen.getByText("Add rule").closest("button")!);
@@ -130,8 +145,23 @@ describe("RoutingRulesSettings", () => {
     expect(addBtn).toBeDisabled();
   });
 
-  it("shows a validation error when the regex is invalid", async () => {
+  it.each(["(?i)a/(.+)", "(?P<n>.+)"])("sends %s, which only the backend's regex engine knows (#1499)", async (pattern) => {
     mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    renderWith();
+    await screen.findByText(/No routing rules configured/i);
+    await addRule(pattern, "b/$1", [{ path_pattern: pattern, rewrite_to: "b/$1" }]);
+
+    await waitFor(() =>
+      expect(mockSetRoutingRules).toHaveBeenCalledWith("npm-proxy", [
+        { path_pattern: pattern, rewrite_to: "b/$1" },
+      ])
+    );
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
+  it("shows the backend's message when it refuses the pattern (#1499)", async () => {
+    mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    mockSetRoutingRules.mockRejectedValue(new Error("invalid regex: unclosed group"));
     renderWith();
     await screen.findByText(/No routing rules configured/i);
 
@@ -139,24 +169,25 @@ describe("RoutingRulesSettings", () => {
     fireEvent.change(screen.getByLabelText("Rewrite to"), { target: { value: "x" } });
     fireEvent.click(screen.getByText("Add rule").closest("button")!);
 
-    expect(
-      await screen.findByText(/not a valid regular expression/i)
-    ).toBeInTheDocument();
-    expect(mockSetRoutingRules).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("invalid regex: unclosed group")
+    );
+    expect(screen.getByLabelText("Path pattern")).toHaveValue("(");
   });
 
   it("clears the validation error when the pattern is edited", async () => {
     mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    mockSetRoutingRules.mockRejectedValue(new Error("invalid regex: unclosed group"));
     renderWith();
     await screen.findByText(/No routing rules configured/i);
 
     fireEvent.change(screen.getByLabelText("Path pattern"), { target: { value: "(" } });
     fireEvent.change(screen.getByLabelText("Rewrite to"), { target: { value: "x" } });
     fireEvent.click(screen.getByText("Add rule").closest("button")!);
-    expect(await screen.findByText(/not a valid regular expression/i)).toBeInTheDocument();
+    expect(await screen.findByText(/unclosed group/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Path pattern"), { target: { value: "valid/(.+)" } });
-    expect(screen.queryByText(/not a valid regular expression/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unclosed group/)).not.toBeInTheDocument();
   });
 
   it("adds a valid rule and toasts success", async () => {
@@ -253,12 +284,9 @@ describe("RoutingRulesSettings", () => {
     fireEvent.change(rewrite, { target: { value: "z/$1" } });
     expect(rewrite).toHaveValue("z/$1");
 
-    // Discard resets to data?.rules, which is the original empty server copy,
-    // so the editable table collapses back to the empty state.
     fireEvent.click(await screen.findByText("Discard"));
-    await waitFor(() =>
-      expect(screen.getByText(/No routing rules configured/i)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByLabelText("Rule 1 rewrite to")).toHaveValue("b/$1"));
+    expect(screen.queryByText("Discard")).not.toBeInTheDocument();
   });
 
   it("toasts an error when saving an added rule fails", async () => {

@@ -68,6 +68,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ListError } from "@/components/common/list-error";
 
 // -- Gate form state --
 
@@ -152,7 +153,7 @@ function formToCreateRequest(form: GateFormState): CreateQualityGateRequest {
 function formToUpdateRequest(form: GateFormState): UpdateQualityGateRequest {
   return {
     name: form.name,
-    description: form.description || undefined,
+    description: form.description || null,
     min_health_score: strToNum(form.min_health_score, null),
     min_security_score: strToNum(form.min_security_score, null),
     min_quality_score: strToNum(form.min_quality_score, null),
@@ -165,6 +166,34 @@ function formToUpdateRequest(form: GateFormState): UpdateQualityGateRequest {
     enforce_on_download: form.enforce_on_download,
     action: form.action,
   };
+}
+
+/** Why the limits cannot be saved, or null. The backend has the same ranges. */
+function gateLimitError(form: GateFormState): string | null {
+  const scores = [
+    ["Health Score", form.min_health_score],
+    ["Security Score", form.min_security_score],
+    ["Quality Score", form.min_quality_score],
+    ["Metadata Score", form.min_metadata_score],
+  ];
+  for (const [label, value] of scores) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0 || n > 100) {
+      return `${label} must be a whole number from 0 to 100`;
+    }
+  }
+  const issues = [
+    ["Critical", form.max_critical_issues],
+    ["High", form.max_high_issues],
+    ["Medium", form.max_medium_issues],
+  ];
+  for (const [label, value] of issues) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0) {
+      return `Maximum ${label} issues must be a whole number, 0 or more`;
+    }
+  }
+  return null;
 }
 
 // -- Grade badge --
@@ -243,6 +272,11 @@ function GateFormDialog({
   loading: boolean;
   submitLabel: string;
 }) {
+  // A stored name that no check has can only be removed: it fails every artifact.
+  const unknownChecks = form.required_checks.filter(
+    (c) => !(CHECK_TYPES as readonly string[]).includes(c)
+  );
+
   const toggleCheck = (check: string) => {
     setForm({
       ...form,
@@ -381,7 +415,7 @@ function GateFormDialog({
           <div className="space-y-3">
             <Label className="text-sm font-medium">Required Checks</Label>
             <div className="grid grid-cols-2 gap-2">
-              {CHECK_TYPES.map((check) => (
+              {[...CHECK_TYPES, ...unknownChecks].map((check) => (
                 <label
                   key={check}
                   className="flex items-center gap-2 rounded-md border px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors"
@@ -391,11 +425,16 @@ function GateFormDialog({
                     onCheckedChange={() => toggleCheck(check)}
                   />
                   <span className="text-sm">
-                    {CHECK_TYPE_LABELS[check] ?? check}
+                    {CHECK_TYPE_LABELS[check] ?? `${check} (no such check)`}
                   </span>
                 </label>
               ))}
             </div>
+            <p className="text-xs text-muted-foreground">
+              The gate fails an artifact that has no completed result for a
+              required check. Helm lint runs only for Helm charts, and files in
+              generic repositories have no metadata check.
+            </p>
           </div>
 
           {/* Action */}
@@ -483,13 +522,13 @@ export default function QualityGatesPage() {
   const [editForm, setEditForm] = useState<GateFormState>(emptyForm);
 
   // -- Queries --
-  const { data: gates, isLoading: gatesLoading } = useQuery({
+  const { data: gates, isLoading: gatesLoading, error: gatesError, refetch: refetchGates } = useQuery({
     queryKey: ["quality-gates"],
     queryFn: () => qualityGatesApi.listGates(),
     enabled: !!user?.is_admin,
   });
 
-  const { data: dashboard, isLoading: dashLoading } = useQuery({
+  const { data: dashboard, isLoading: dashLoading, error: dashError, refetch: refetchDash } = useQuery({
     queryKey: ["quality-health-dashboard"],
     queryFn: () => qualityGatesApi.getHealthDashboard(),
     enabled: !!user?.is_admin,
@@ -544,11 +583,21 @@ export default function QualityGatesPage() {
   }
 
   function handleCreate() {
+    const limitError = gateLimitError(createForm);
+    if (limitError) {
+      toast.error(limitError);
+      return;
+    }
     createMutation.mutate(formToCreateRequest(createForm));
   }
 
   function handleUpdate() {
     if (!editTarget) return;
+    const limitError = gateLimitError(editForm);
+    if (limitError) {
+      toast.error(limitError);
+      return;
+    }
     updateMutation.mutate({
       id: editTarget.id,
       req: formToUpdateRequest(editForm),
@@ -700,6 +749,13 @@ export default function QualityGatesPage() {
             </Card>
           )}
         </>
+      ) : dashError ? (
+        <ListError
+          className="rounded-md border"
+          title="Couldn't load the health scores"
+          error={dashError}
+          onRetry={refetchDash}
+        />
       ) : null}
 
       {/* Gate Stats */}
@@ -715,18 +771,21 @@ export default function QualityGatesPage() {
             icon={ShieldCheck}
             label="Total Gates"
             value={gates?.length ?? 0}
+            unavailable={!gates}
             color="blue"
           />
           <StatCard
             icon={CheckCircle2}
             label="Enabled"
             value={enabledCount}
+            unavailable={!gates}
             color="green"
           />
           <StatCard
             icon={AlertTriangle}
             label="Blocking"
             value={blockCount}
+            unavailable={!gates}
             color={blockCount > 0 ? "red" : "default"}
           />
         </div>
@@ -749,6 +808,8 @@ export default function QualityGatesPage() {
               <EmptyState
                 icon={ShieldCheck}
                 title="No quality gates"
+                error={gatesError}
+                onRetry={refetchGates}
                 description="Create a quality gate to enforce minimum standards for your artifacts."
                 action={
                   <Button

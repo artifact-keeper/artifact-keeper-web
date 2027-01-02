@@ -22,6 +22,10 @@ export interface SyncPolicy {
   enabled: boolean;
   /** Convenience glob (mirrors `artifact_filter.include_paths`), e.g. `*.tar.gz`. */
   filter: string;
+  /** The stored filter as a whole; the form can only edit one include path. */
+  artifact_filter: Record<string, unknown>;
+  repo_selector: Record<string, unknown>;
+  peer_selector: Record<string, unknown>;
   replication_mode: string;
   priority: number;
   precedence: number;
@@ -34,7 +38,8 @@ export interface CreateSyncPolicyRequest {
   description?: string;
   filter?: string;
   replication_mode?: string;
-  priority?: number;
+  /** Lowest wins. The server stores `priority` but never reads it (#1428). */
+  precedence?: number;
   enabled?: boolean;
 }
 
@@ -50,14 +55,45 @@ export interface UpdateSyncPolicyRequest {
   description?: string;
   enabled?: boolean;
   replication_mode?: string;
-  priority?: number;
+  /** Lowest wins. The server stores `priority` but never reads it (#1428). */
+  precedence?: number;
   artifact_filter?: Record<string, unknown>;
 }
 
-/** Build the structured `artifact_filter` from the single-glob shorthand. */
-export function filterToArtifactFilter(glob: string): Record<string, unknown> {
+/**
+ * Put the single-glob shorthand into a stored `artifact_filter`. An update
+ * replaces the whole filter, so its other conditions have to be sent back
+ * (#1427).
+ */
+export function filterToArtifactFilter(
+  glob: string,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
   const trimmed = glob.trim();
-  return trimmed ? { include_paths: [trimmed] } : {};
+  return { ...stored, include_paths: trimmed ? [trimmed] : [] };
+}
+
+/** The include paths of a stored filter. The form can show only one of them. */
+export function includePaths(policy: SyncPolicy): unknown[] {
+  const paths = policy.artifact_filter.include_paths;
+  return Array.isArray(paths) ? paths : [];
+}
+
+function isEmptySelector(selector: Record<string, unknown>): boolean {
+  return Object.values(selector).every(
+    (v) => !v || (typeof v === "object" && Object.keys(v).length === 0),
+  );
+}
+
+/**
+ * What a policy does not select. An empty selector matches nothing on the
+ * server, not everything, so such a policy never replicates (#1426).
+ */
+export function missingTargets(policy: SyncPolicy): string[] {
+  return [
+    ...(isEmptySelector(policy.repo_selector) ? ["repositories"] : []),
+    ...(isEmptySelector(policy.peer_selector) ? ["peers"] : []),
+  ];
 }
 
 function adapt(sdk: SyncPolicyResponse): SyncPolicy {
@@ -67,6 +103,9 @@ function adapt(sdk: SyncPolicyResponse): SyncPolicy {
     description: sdk.description ?? "",
     enabled: sdk.enabled,
     filter: sdk.filter ?? "",
+    artifact_filter: sdk.artifact_filter ?? {},
+    repo_selector: sdk.repo_selector ?? {},
+    peer_selector: sdk.peer_selector ?? {},
     replication_mode: sdk.replication_mode,
     priority: sdk.priority,
     precedence: sdk.precedence,

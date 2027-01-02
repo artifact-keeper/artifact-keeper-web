@@ -151,6 +151,8 @@ describe("FormatHandlersPage", () => {
     // simulate the success callback populating the result
     act(() => mutationConfigs[1].onSuccess?.({ valid: false, parse_error: "bad zip header" }));
     expect(await screen.findByText(/bad zip header/i)).toBeInTheDocument();
+    act(() => mutationConfigs[1].onSuccess?.({ valid: false, parse_error: null, validation_error: "unexpected end of file" }));
+    expect(await screen.findByText("unexpected end of file")).toBeInTheDocument();
   });
 
   it("mutation callbacks invalidate, toast, and call the API", () => {

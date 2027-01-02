@@ -516,6 +516,13 @@ describe("SettingsPage", () => {
     expect(loadingInputs.length).toBeGreaterThanOrEqual(4);
   });
 
+  it("does not claim a password policy the server did not report (#1379)", () => {
+    mockUseAuth.mockReturnValue({ user: { is_admin: true } });
+    mockAdminSettings({ ...DEFAULT_ADMIN_SETTINGS, passwordPolicy: null });
+    render(<SettingsPage />);
+    expect((screen.getByLabelText("Password Policy") as HTMLInputElement).value).toBe("Unavailable");
+  });
+
   it("shows Unavailable in all settings rows when admin-settings errors (#349)", () => {
     mockUseAuth.mockReturnValue({ user: { is_admin: true } });
     mockQueriesByKey({
@@ -526,9 +533,10 @@ describe("SettingsPage", () => {
 
     const inputs = screen.getAllByRole("textbox") as HTMLInputElement[];
     const unavailableInputs = inputs.filter((i) => i.value === "Unavailable");
-    // 3 storage rows + 1 password-policy row, all surface the failure
+    // 3 storage rows, 1 password-policy row and the 2 token lifetimes, which no
+    // server reports (#1386), all surface the failure
     // rather than falling back to the buggy placeholder strings (#334/#347).
-    expect(unavailableInputs.length).toBe(4);
+    expect(unavailableInputs.length).toBe(6);
     // Critically: the buggy placeholders must NOT appear on error.
     expect(inputs.find((i) => i.value === "Local Filesystem")).toBeUndefined();
     expect(inputs.find((i) => i.value === "/data/artifacts")).toBeUndefined();

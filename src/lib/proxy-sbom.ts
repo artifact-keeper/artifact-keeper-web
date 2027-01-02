@@ -62,6 +62,28 @@ export const PROXY_SBOM_PARTIAL_COPY =
   "it could not catalog. Treat it as a partial list, not as the artifact's " +
   "full contents.";
 
+/**
+ * What a hosted SBOM's completeness marker means to the reader. The server
+ * marks a document only when it is not complete; an unknown value is partial.
+ */
+export function hostedSbomNotice(completeness: string): string {
+  switch (completeness.toLowerCase()) {
+    case "none":
+      return (
+        "No inventory exists for this artifact: it has not been scanned, or the " +
+        "scan could not read its contents. Its components are unknown, not zero. " +
+        "Regenerate the SBOM after a completed scan."
+      );
+    case "declared":
+      return (
+        "This SBOM lists only the dependencies the package declares itself. No scan " +
+        "has cataloged its contents, so the list is incomplete."
+      );
+    default:
+      return "This SBOM is incomplete: it is missing components the scan could not catalog.";
+  }
+}
+
 /** Shown on proxy repositories whose format never runs an inline scan. */
 export const PROXY_SBOM_FORMAT_UNSUPPORTED_COPY =
   "SBOMs are only recorded for PyPI, npm and Docker/OCI proxy repositories. " +
@@ -233,10 +255,14 @@ export function unwrapSbomDocument(raw: unknown): Json | null {
 }
 
 /**
- * Read a completeness claim out of a CycloneDX `metadata.properties` array,
- * which is where a generator records non-standard facts about its own output.
+ * Read the completeness claim a document carries: a CycloneDX
+ * `metadata.properties` entry, or the SPDX `creationInfo.comment`
+ * ("artifact-keeper scan-completeness: partial"). Null when it makes none.
  */
-function completenessFromProperties(doc: Json): string | null {
+export function recordedCompleteness(doc: Json): string | null {
+  const comment = cleanString(asObject(doc.creationInfo)?.comment);
+  const spdx = comment && /scan-completeness:\s*(\w+)/i.exec(comment);
+  if (spdx) return spdx[1];
   const metadata = asObject(doc.metadata);
   if (!metadata) return null;
   for (const raw of asArray(metadata.properties)) {
@@ -256,8 +282,8 @@ function completenessFromProperties(doc: Json): string | null {
  * Whether the scan claimed to have cataloged everything.
  *
  * Checked in three places because the backend has not pinned down where it
- * records this: the response envelope, the document root, and CycloneDX
- * `metadata.properties`.
+ * records this: the response envelope, the document root, and the document's
+ * own metadata.
  *
  * An absent claim is `unknown`, not `complete`. The UI must not assert
  * completeness the data does not support, and must not warn on every SBOM
@@ -272,7 +298,7 @@ export function detectInventoryCompleteness(
   const claim =
     cleanString(envelope?.inventory_completeness) ??
     cleanString(doc?.inventory_completeness) ??
-    (doc ? completenessFromProperties(doc) : null);
+    (doc ? recordedCompleteness(doc) : null);
 
   if (!claim) return "unknown";
   return claim.toLowerCase() === "complete" ? "complete" : "partial";

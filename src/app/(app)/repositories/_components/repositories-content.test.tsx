@@ -73,6 +73,8 @@ vi.mock("@/lib/api/repository-deletions", () => ({
 }));
 
 const mockCreate = vi.fn();
+const mockUpdate = vi.fn();
+const mockUpdateUpstreamAuth = vi.fn();
 const mockConfirmUpstreamMode = vi.fn();
 vi.mock("@/lib/api/repositories", () => ({
   confirmCreatedUpstreamMode: (...args: unknown[]) => mockConfirmUpstreamMode(...args),
@@ -80,7 +82,8 @@ vi.mock("@/lib/api/repositories", () => ({
     list: vi.fn().mockResolvedValue({ items: [], pagination: { total_pages: 1 } }),
     create: (...args: unknown[]) => mockCreate(...args),
     getUpstreamMode: vi.fn(),
-    update: vi.fn(),
+    update: (...args: unknown[]) => mockUpdate(...args),
+    updateUpstreamAuth: (...args: unknown[]) => mockUpdateUpstreamAuth(...args),
     delete: vi.fn(),
     get: vi.fn(),
   },
@@ -212,12 +215,18 @@ vi.mock("./repo-list-item", () => ({
 }));
 
 vi.mock("./repo-detail-panel", () => ({
-  RepoDetailPanel: ({ repoKey }: any) => <div data-testid="detail-panel">{repoKey}</div>,
+  RepoDetailPanel: ({ repoKey, onRenamed }: any) => (
+    <div>
+      <div data-testid="detail-panel">{repoKey}</div>
+      <button data-testid="panel-rename" onClick={() => onRenamed("renamed-in-settings")} />
+    </div>
+  ),
 }));
 
 vi.mock("./repo-dialogs", () => ({
   RepoDialogs: (props: any) => (
     <div data-testid="repo-dialogs">
+      <span data-testid="dialog-auth-status">{props.upstreamAuthStatus?.state}</span>
       <button
         data-testid="dialog-create-submit"
         onClick={() => props.onCreateSubmit?.({ key: "new-repo", format: "maven", repo_type: "local", name: "New" })}
@@ -292,6 +301,13 @@ describe("RepositoriesContent", () => {
     render(<RepositoriesContent />);
     expect(screen.getByText("Repositories")).toBeInTheDocument();
     expect(screen.getByText(/manage artifact repositories/i)).toBeInTheDocument();
+  });
+
+  it("lets the header buttons wrap on a narrow screen (#1506)", () => {
+    render(<RepositoriesContent />);
+    const header = screen.getByRole("heading", { level: 1 }).parentElement?.parentElement;
+    expect(header).toContainElement(screen.getByText("Create Repository"));
+    expect(header).toHaveClass("flex-wrap");
   });
 
   it("renders Create Repository button when authenticated", () => {
@@ -476,6 +492,35 @@ describe("RepositoriesContent", () => {
     const updateConfig = useMutationConfigs[1];
     updateConfig.onSuccess?.({ key: "test" }, { key: "test", data: {} });
     expect(mockToastSuccess).toHaveBeenCalledWith("Repository updated");
+  });
+
+  it("clears the upstream-auth outcome when a save closes the edit dialog (#1351)", () => {
+    render(<RepositoriesContent />);
+    fireEvent.click(screen.getByTestId("edit-maven-central"));
+    const payload = { auth_type: "bearer", password: "t" };
+    // The outcome for another repository is not this dialog's (#1443).
+    act(() => useMutationConfigs.at(-1)!.onSuccess!(undefined, { key: "npm-local", payload }));
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("idle");
+    act(() => useMutationConfigs.at(-1)!.onSuccess!(undefined, { key: "maven-central", payload }));
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("success");
+    act(() => useMutationConfigs[1].onSuccess!({ key: "npm-local" }, { key: "npm-local" }));
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("idle");
+  });
+
+  it("saves typed upstream credentials before the other settings (#1393)", async () => {
+    render(<RepositoriesContent />);
+    const upstreamAuth = { auth_type: "bearer", password: "t" };
+    const vars = { key: "old-key", data: { key: "new-key", name: "N" }, upstreamAuth };
+
+    await useMutationConfigs[1].mutationFn(vars);
+    expect(mockUpdateUpstreamAuth).toHaveBeenCalledWith("old-key", upstreamAuth);
+    expect(mockUpdate).toHaveBeenCalledWith("old-key", vars.data);
+
+    // Refused credentials leave the other settings unsaved.
+    mockUpdate.mockClear();
+    mockUpdateUpstreamAuth.mockRejectedValueOnce(new Error("refused"));
+    await expect(useMutationConfigs[1].mutationFn(vars)).rejects.toThrow("refused");
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("update mutation onError shows error toast", () => {
@@ -905,6 +950,16 @@ describe("RepositoriesContent", () => {
     window.history.replaceState = originalReplaceState;
   });
 
+  it("selects the new key after a rename in the Settings tab (#1402)", () => {
+    const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    render(<RepositoriesContent />);
+    fireEvent.click(screen.getByTestId("panel-rename"));
+
+    expect(screen.getByTestId("detail-panel")).toHaveTextContent("renamed-in-settings");
+    expect(String(replaceState.mock.calls[0][2])).toContain("selected=renamed-in-settings");
+    replaceState.mockRestore();
+  });
+
   // ---- Delete mutation clears selectedKey ----
 
   it("delete mutation clears selectedKey when deleted repo was selected", () => {
@@ -984,6 +1039,38 @@ describe("RepositoriesContent", () => {
   });
 
   // ---- Create mutation staging toast action ----
+
+  it.each([
+    ["format", 0, "npm"],
+    ["type", 1, "remote"],
+  ])("applies the %s filter to repositories found through a file name (#1446)", (_name, index, value) => {
+    const extra = (key: string, format: string, repo_type: string) => ({
+      id: key, key, name: key, format, repo_type, storage_used_bytes: 0, is_public: true,
+    });
+    useQueryResponses = {
+      repositories: {
+        data: { items: [], pagination: { total_pages: 1, total: 0 } },
+        isLoading: false,
+        isFetching: false,
+      },
+      "repo-artifact-search": {
+        data: [{ repository_key: "my-generic" }, { repository_key: "my-npm" }],
+        isLoading: false,
+        isFetching: false,
+      },
+      "repo-artifact-extras": {
+        data: [extra("my-generic", "generic", "local"), extra("my-npm", "npm", "remote")],
+        isLoading: false,
+        isFetching: false,
+      },
+    };
+    render(<RepositoriesContent />);
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "sample" } });
+    expect(screen.getAllByTestId("repo-list-item")).toHaveLength(2);
+
+    fireEvent.change(screen.getAllByTestId("mock-select")[index], { target: { value } });
+    expect(screen.getAllByTestId("repo-list-item").map((i) => i.dataset.key)).toEqual(["my-npm"]);
+  });
 
   it("create mutation staging toast action navigates to staging page", () => {
     render(<RepositoriesContent />);

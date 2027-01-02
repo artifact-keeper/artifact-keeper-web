@@ -16,6 +16,8 @@ vi.mock("lucide-react", () => {
     ArrowDown: stub("ArrowDown"),
     ChevronLeft: stub("ChevronLeft"),
     ChevronRight: stub("ChevronRight"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
   };
 });
 
@@ -137,6 +139,38 @@ describe("DataTable", () => {
     );
 
     expect(screen.getByText("Nothing here")).toBeInTheDocument();
+  });
+
+  // ---- A page past the end (#1445) ----
+
+  describe("an empty page past the first one", () => {
+    const empty = (props: Partial<React.ComponentProps<typeof DataTable<(typeof testData)[number]>>>) => {
+      const onPageChange = vi.fn();
+      render(
+        <DataTable columns={columns} data={[]} page={3} pageSize={20} onPageChange={onPageChange} {...props} />,
+      );
+      return onPageChange;
+    };
+
+    it("goes to the last page that has rows", () => {
+      expect(empty({ total: 40 }).mock.calls).toEqual([[2]]);
+    });
+
+    it.each([
+      ["while loading", { total: 40, loading: true }],
+      ["while showing the previous page", { total: 40, fetching: true }],
+      ["without a total, as after a failed request", { total: undefined }],
+      ["when nothing is left at all", { total: 0 }],
+      ["when the page is not past the end", { total: 60 }],
+    ])("stays %s", (_, props) => {
+      expect(empty(props)).not.toHaveBeenCalled();
+    });
+
+    it("keeps the pager, so the user can go back", () => {
+      const onPageChange = empty({ total: undefined });
+      fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+      expect(onPageChange).toHaveBeenCalledWith(2);
+    });
   });
 
   // ---- Data rendering ----
@@ -482,5 +516,35 @@ describe("DataTable", () => {
     fireEvent.change(pageSizeSelect, { target: { value: "50" } });
 
     expect(handlePageSizeChange).toHaveBeenCalledWith(50);
+  });
+});
+
+describe("DataTable with a failed request (#1384)", () => {
+  afterEach(cleanup);
+  const columns = [{ id: "name", header: "Name", accessor: (r: { name: string }) => r.name }];
+  const error = { code: "INTERNAL_ERROR", message: "the backend broke" };
+
+  it("says so instead of the empty message, and retries", () => {
+    const onRetry = vi.fn();
+    render(
+      <DataTable columns={columns} data={[]} emptyMessage="Nothing yet." error={error} onRetry={onRetry} />
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("the backend broke");
+    expect(screen.queryByText("Nothing yet.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledWith();
+  });
+
+  it("keeps the rows of an earlier load and adds a note", () => {
+    render(<DataTable columns={columns} data={[{ name: "old row" }]} error={error} onRetry={vi.fn()} />);
+    expect(screen.getByText("old row")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't refresh");
+  });
+
+  it("offers the way back from a later page that failed", () => {
+    const onPageChange = vi.fn();
+    render(<DataTable columns={columns} data={[]} error={error} page={3} onPageChange={onPageChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
   });
 });

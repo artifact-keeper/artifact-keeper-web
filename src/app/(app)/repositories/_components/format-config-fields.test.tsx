@@ -73,41 +73,42 @@ describe("buildRpmConfigFields", () => {
 });
 
 describe("buildDebianConfigFields", () => {
-  it("maps apt_* metadata and parses the filter lists", () => {
-    const value: DebianConfigValue = {
-      apt_origin: "acme",
-      apt_label: "Acme Mirror",
-      apt_release_version: "12",
-      apt_description: "internal",
-      distribution_paths: "bookworm, bullseye",
-      components: "main",
-      architectures: "amd64, arm64",
-    };
-    expect(buildDebianConfigFields(value)).toEqual({
-      apt_origin: "acme",
-      apt_label: "Acme Mirror",
-      apt_release_version: "12",
-      apt_description: "internal",
+  const value: DebianConfigValue = {
+    apt_origin: "acme",
+    apt_label: " Acme Mirror ",
+    apt_release_version: "12",
+    apt_description: "internal",
+    distribution_paths: "bookworm, bullseye",
+    components: "main",
+    architectures: "amd64, arm64",
+  };
+
+  it("sends only the parsed filter lists for a Remote (#1415)", () => {
+    expect(buildDebianConfigFields(value, "remote")).toStrictEqual({
       debian: {
         distribution_paths: ["bookworm", "bullseye"],
         components: ["main"],
         architectures: ["amd64", "arm64"],
       },
     });
+    expect(buildDebianConfigFields(EMPTY_DEBIAN_CONFIG, "remote")).toStrictEqual({
+      debian: { distribution_paths: [], components: [], architectures: [] },
+    });
   });
 
-  it("sends undefined for blank metadata and empty arrays for blank filters", () => {
-    expect(buildDebianConfigFields(EMPTY_DEBIAN_CONFIG)).toEqual({
-      apt_origin: undefined,
-      apt_label: undefined,
-      apt_release_version: undefined,
-      apt_description: undefined,
-      debian: {
-        distribution_paths: [],
-        components: [],
-        architectures: [],
-      },
+  it.each(["local", "staging"])("sends only the filled in metadata for a %s repository (#1415)", (type) => {
+    expect(buildDebianConfigFields({ ...value, apt_origin: " " }, type)).toEqual({
+      apt_label: "Acme Mirror",
+      apt_release_version: "12",
+      apt_description: "internal",
     });
+  });
+
+  it("sends a changed field of an update, also an emptied one (#1415)", () => {
+    const stored = { ...value, apt_label: "Acme Mirror" };
+    expect(
+      buildDebianConfigFields({ ...value, apt_origin: "", apt_release_version: "13" }, "local", stored),
+    ).toEqual({ apt_origin: "", apt_release_version: "13" });
   });
 });
 
@@ -236,7 +237,7 @@ describe("DebianConfigFields", () => {
       components: "main",
     };
     render(
-      <DebianConfigFields idPrefix="t" value={value} onChange={onChange} />
+      <DebianConfigFields idPrefix="t" repoType="remote" value={value} onChange={onChange} />
     );
 
     expect((screen.getByLabelText(/^components$/i) as HTMLInputElement).value).toBe(
@@ -252,20 +253,21 @@ describe("DebianConfigFields", () => {
 
   it("edits every Debian field via onChange", async () => {
     const user = userEvent.setup();
-    const cases: Array<[RegExp, keyof DebianConfigValue]> = [
-      [/^origin$/i, "apt_origin"],
-      [/^label$/i, "apt_label"],
-      [/^version$/i, "apt_release_version"],
-      [/^description$/i, "apt_description"],
-      [/distributions/i, "distribution_paths"],
-      [/^components$/i, "components"],
-      [/architectures/i, "architectures"],
+    const cases: Array<[RegExp, keyof DebianConfigValue, string]> = [
+      [/^origin$/i, "apt_origin", "local"],
+      [/^label$/i, "apt_label", "local"],
+      [/^version$/i, "apt_release_version", "staging"],
+      [/^description$/i, "apt_description", "staging"],
+      [/distributions/i, "distribution_paths", "remote"],
+      [/^components$/i, "components", "remote"],
+      [/architectures/i, "architectures", "remote"],
     ];
-    for (const [label, key] of cases) {
+    for (const [label, key, repoType] of cases) {
       const onChange = vi.fn();
       const { unmount } = render(
         <DebianConfigFields
           idPrefix="t"
+          repoType={repoType}
           value={EMPTY_DEBIAN_CONFIG}
           onChange={onChange}
         />

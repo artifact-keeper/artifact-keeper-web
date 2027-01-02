@@ -109,7 +109,7 @@ export interface MigrationJob {
   source_connection_id: string;
   status: MigrationJobStatus;
   job_type: MigrationJobType;
-  config: MigrationConfig;
+  config: MigrationConfig & { assessment?: unknown };
   total_items: number;
   completed_items: number;
   failed_items: number;

@@ -1,5 +1,6 @@
 "use client";
 
+import type { Repository } from "@/types";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,7 +34,7 @@ import {
   parseList,
   clampDistance,
 } from "@/lib/api/curation-rules";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { isCondaFormat } from "@/lib/conda";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 
@@ -60,6 +61,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 const QUERY_KEY = ["curation-rules"];
 
@@ -128,7 +130,7 @@ interface RuleFormState {
   version_constraint: string;
   architecture: string;
   action: string;
-  priority: number;
+  priority: number | undefined; // undefined while the field is empty
   reason: string;
   enabled: boolean;
   // publisher_trust
@@ -157,6 +159,8 @@ interface RuleFormState {
    */
   stored?: { rule_type: RuleType; config: Record<string, unknown> };
 }
+
+const STAGING = [{ repo_type: "staging" }];
 
 /**
  * Whether the rule's version constraint is evaluated with conda semantics:
@@ -319,7 +323,7 @@ export function toRequest(f: RuleFormState): CreateRuleRequest {
     version_constraint: f.version_constraint.trim() || "*",
     architecture: f.architecture.trim() || "*",
     action: topLevelAction(f),
-    priority: f.priority,
+    priority: f.priority ?? 100,
     reason: f.reason.trim(),
     enabled: f.enabled,
     config: buildConfig(f),
@@ -374,6 +378,14 @@ function formFromRule(r: CurationRule): RuleFormState {
   };
 }
 
+/** What a popularity rule does, from its config: it ignores the rule's `action`. */
+function popularityAction(config: Record<string, unknown>): string {
+  const action = config.action === "block" ? "block" : "flag";
+  const blocksTyposquats =
+    action === "flag" && config.block_typosquat === true && config.typosquat_check !== false;
+  return blocksTyposquats ? "flag, blocks typosquats" : action;
+}
+
 function numField(v: string): number | undefined {
   const n = Number.parseInt(v, 10);
   return Number.isNaN(n) ? undefined : n;
@@ -393,16 +405,11 @@ export function CurationRulesManager() {
       queryFn: () => curationRulesApi.list(),
     });
 
-  const { data: repos } = useRepositories({ per_page: 1000 });
-  const stagingRepos = useMemo(
-    () => (repos?.items ?? []).filter((r) => r.repo_type === "staging"),
-    [repos?.items],
-  );
-  const repoKey = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of repos?.items ?? []) map.set(r.id, r.key);
-    return (id: string | null | undefined) => (id ? map.get(id) ?? id : null);
-  }, [repos?.items]);
+  const ruleRepos = useRepositoryLookup((rules ?? []).map((r) => r.staging_repo_id));
+  const repoKey = (id: string | null | undefined) =>
+    id ? (ruleRepos.get(id)?.key ?? id) : null;
+  // The repository picked for a new rule; its format decides the version help.
+  const [stagingRepo, setStagingRepo] = useState<Repository | null>(null);
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: QUERY_KEY });
@@ -558,7 +565,9 @@ export function CurationRulesManager() {
                 const pt = ptById.get(r.id);
                 const effectiveAction = pt
                   ? unknownLabel(pt.action, pt.raw_action)
-                  : r.action;
+                  : r.rule_type === "popularity"
+                    ? popularityAction(r.config ?? {})
+                    : r.action;
                 return (
                   <tr key={r.id}>
                     <td className="px-3 py-2">
@@ -684,49 +693,59 @@ export function CurationRulesManager() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="cr-scope">Scope</Label>
-                  <Select
-                    value={form.scope}
-                    onValueChange={(v) =>
-                      setForm((f) => ({
-                        ...f,
-                        scope: v as "repository" | "global",
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="cr-scope" aria-label="Scope">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="repository">Repository</SelectItem>
-                      <SelectItem value="global">Global</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {editing ? (
+                    <Input id="cr-scope" className="capitalize" value={form.scope} disabled />
+                  ) : (
+                    <Select
+                      value={form.scope}
+                      onValueChange={(v) =>
+                        setForm((f) => ({
+                          ...f,
+                          scope: v as "repository" | "global",
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="cr-scope" aria-label="Scope">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="repository">Repository</SelectItem>
+                        <SelectItem value="global">Global</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="cr-repo">Staging repository</Label>
-                  <Select
-                    value={form.staging_repo_id}
-                    onValueChange={(v) =>
-                      setForm((f) => ({ ...f, staging_repo_id: v }))
-                    }
-                  >
-                    <SelectTrigger
+                  {editing ? (
+                    <Input
+                      id="cr-repo"
+                      value={repoKey(editing.staging_repo_id) ?? ""}
+                      disabled
+                    />
+                  ) : (
+                    <RepositoryPicker
                       id="cr-repo"
                       aria-label="Staging repository"
                       disabled={form.scope === "global"}
-                    >
-                      <SelectValue placeholder="Select a repository" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {stagingRepos.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.key}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      value={form.staging_repo_id}
+                      scopes={STAGING}
+                      onSelect={(r) => {
+                        setStagingRepo(r);
+                        setForm((f) => ({ ...f, staging_repo_id: r?.id ?? "" }));
+                      }}
+                    />
+                  )}
                 </div>
               </div>
+
+              {/* The update request has neither field (backend UpdateRuleRequest). */}
+              {editing && (
+                <p className="text-xs text-muted-foreground">
+                  Scope and repository cannot be changed. Delete the rule and
+                  create a new one instead.
+                </p>
+              )}
 
               {/* Common: pattern / version / arch */}
               <div className="grid grid-cols-3 gap-3">
@@ -767,7 +786,7 @@ export function CurationRulesManager() {
                   />
                 </div>
               </div>
-              {condaVersionHelp(form, stagingRepos) && (
+              {condaVersionHelp(form, editing ? [...ruleRepos.values()] : stagingRepo ? [stagingRepo] : []) && (
                 <CondaVersionHelp global={form.scope === "global"} />
               )}
 
@@ -802,11 +821,11 @@ export function CurationRulesManager() {
                     id="cr-priority"
                     type="number"
                     min={0}
-                    value={form.priority}
+                    value={form.priority ?? ""}
                     onChange={(e) =>
                       setForm((f) => ({
                         ...f,
-                        priority: numField(e.target.value) ?? 100,
+                        priority: numField(e.target.value),
                       }))
                     }
                   />

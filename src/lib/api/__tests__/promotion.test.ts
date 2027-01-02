@@ -48,6 +48,13 @@ const SDK_REPO: SdkRepositoryResponse = {
   has_trusted_gpg_key: false,
   curation_default_action: "allow",
   curation_enabled: false,
+  allow_public_with_upstream_credentials: false,
+  public_with_upstream_credentials: false,
+  repodata_depth: 0,
+  repodata_depth_editable: false,
+  storage_backend: "filesystem",
+  upstream_url_has_credentials: false,
+  visibility: "private",
   created_at: "2026-04-01T00:00:00Z",
   updated_at: "2026-05-01T00:00:00Z",
 };
@@ -84,6 +91,7 @@ const SDK_PROMOTION: SdkPromotionResponse = {
   target: "release-1",
   promotion_id: "p1",
   policy_violations: [],
+  gate_results: [],
   message: "ok",
 };
 
@@ -156,30 +164,30 @@ describe("promotionApi", () => {
     expect(out.items[0].id).toBe("a1");
   });
 
+  it("listStagingArtifacts keeps the last promotion (#1431)", async () => {
+    const last_promotion = { target_repo_key: "release", promoted_at: "2026-02-01", status: "promoted" };
+    mockListArtifacts.mockResolvedValue({
+      data: {
+        ...SDK_ARTIFACT_LIST,
+        items: [
+          { ...SDK_ARTIFACT_LIST.items[0], last_promotion },
+          { ...SDK_ARTIFACT_LIST.items[0], last_promotion: null },
+        ],
+      },
+      error: undefined,
+    });
+    const { promotionApi } = await import("../promotion");
+    const out = await promotionApi.listStagingArtifacts("staging-1");
+    expect(out.items[0].last_promotion).toEqual(last_promotion);
+    expect(out.items[1].last_promotion).toBeUndefined();
+  });
+
   it("listStagingArtifacts throws on error", async () => {
     mockListArtifacts.mockResolvedValue({ data: undefined, error: "fail" });
     const { promotionApi } = await import("../promotion");
     await expect(
       promotionApi.listStagingArtifacts("staging-1"),
     ).rejects.toBe("fail");
-  });
-
-  it("listReleaseRepos pins type=local + per_page=100 (#359)", async () => {
-    mockListRepositories.mockResolvedValue({
-      data: SDK_REPO_LIST,
-      error: undefined,
-    });
-    const { promotionApi } = await import("../promotion");
-    await promotionApi.listReleaseRepos({ format: "maven" });
-    expect(mockListRepositories).toHaveBeenCalledWith({
-      query: { format: "maven", type: "local", per_page: 100 },
-    });
-  });
-
-  it("listReleaseRepos throws on error", async () => {
-    mockListRepositories.mockResolvedValue({ data: undefined, error: "fail" });
-    const { promotionApi } = await import("../promotion");
-    await expect(promotionApi.listReleaseRepos()).rejects.toBe("fail");
   });
 
   it("promoteArtifact returns response", async () => {
@@ -330,6 +338,34 @@ describe("promotionApi", () => {
     await expect(
       promotionApi.getPromotionHistory("staging-1"),
     ).rejects.toBe("fail");
+  });
+
+  it("listRejectedContent reads every page and needs the checksum (artifact-keeper#7654)", async () => {
+    const entry = (artifact_id: string, policy_result: unknown) => ({
+      ...SDK_HISTORY.items[0],
+      artifact_id,
+      status: "rejected",
+      policy_result,
+    });
+    const pages = [
+      [entry("a1", { rejected_checksum_sha256: "aa" }), entry("old", null)],
+      [entry("a2", { rejected_checksum_sha256: "bb" })],
+    ];
+    mockPromotionHistory.mockImplementation(({ query }: { query: { page: number } }) =>
+      Promise.resolve({
+        data: {
+          items: pages[query.page - 1],
+          pagination: { page: query.page, per_page: 100, total: 3, total_pages: 2 },
+        },
+        error: undefined,
+      }),
+    );
+    const { promotionApi } = await import("../promotion");
+    expect([...(await promotionApi.listRejectedContent("staging-1"))]).toEqual(["a1:aa", "a2:bb"]);
+    expect(mockPromotionHistory).toHaveBeenCalledWith({
+      path: { key: "staging-1" },
+      query: { page: 1, per_page: 100, status: "rejected" },
+    });
   });
 
   it("rejectArtifact calls fetch and returns response", async () => {

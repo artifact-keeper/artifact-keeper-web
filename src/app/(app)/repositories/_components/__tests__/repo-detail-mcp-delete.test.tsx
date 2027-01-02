@@ -111,6 +111,7 @@ vi.mock("@/lib/api/artifacts", () => ({
     getDownloadUrl: () => "/download",
     createDownloadTicket: vi.fn(),
     get: vi.fn(),
+    downloadRefusal: vi.fn().mockResolvedValue(null),
     delete: vi.fn(),
     invalidateCache: vi.fn(),
     upload: vi.fn(),
@@ -266,8 +267,38 @@ describe("MCP repository: no generic artifact delete (#5253)", () => {
 
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /^delete$/i }));
+    const confirm = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirm).getByRole("button", { name: /^delete$/i }));
 
     expect(artifactsApi.delete).toHaveBeenCalledWith("gen", "a/b.bin");
     expect(screen.queryByRole("button", { name: MCP_ROW_ACTION })).not.toBeInTheDocument();
+  });
+});
+
+describe("cached copies have no Delete (artifact-keeper#7657)", () => {
+  it.each([
+    ["a cached copy", "2026-07-02T00:00:00Z", false],
+    ["an artifact stored in the repository itself", undefined, true],
+  ])("remote repository, %s", async (_name, cachedAt, deletable) => {
+    repository.key = "gen";
+    repository.format = "generic";
+    repository.repo_type = "remote";
+    artifactRow = {
+      ...MCP_ROW,
+      repository_key: "gen",
+      path: "a/b.bin",
+      name: "b.bin",
+      cache_cached_at: cachedAt,
+    };
+    render(<RepoDetailContent repoKey="gen" />);
+    const inRow = within(screen.getByTestId("actions-cell")).queryByRole("button", {
+      name: "Delete b.bin",
+    });
+    expect(!!inRow).toBe(deletable);
+
+    await userEvent.click(screen.getByTestId(`stub-row-${MCP_ROW.id}`));
+    const dialog = await screen.findByRole("dialog");
+    expect(!!within(dialog).queryByRole("button", { name: /^delete$/i })).toBe(deletable);
+    expect(within(dialog).getByRole("button", { name: /invalidate cache/i })).toBeInTheDocument();
   });
 });

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  AlertTriangle,
   Search,
 } from "lucide-react";
 
@@ -18,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { DtUnavailableNotice } from "@/components/dt/unavailable-notice";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 
@@ -27,9 +27,13 @@ function SeverityPill({
   count,
   level,
 }: {
-  count: number;
+  /** Undefined while no metrics are known; that is not a zero (#1416). */
+  count: number | undefined;
   level: "critical" | "high" | "medium" | "low";
 }) {
+  if (count === undefined) {
+    return <span className="text-sm text-muted-foreground">-</span>;
+  }
   if (count === 0) {
     return <span className="text-sm text-muted-foreground">0</span>;
   }
@@ -61,9 +65,11 @@ interface ProjectRow {
 export default function DtProjectsPage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   // -- fetch DT status --
-  const { data: dtStatus } = useQuery({
+  const { data: dtStatus, error: statusError, refetch: refetchStatus } = useQuery({
     queryKey: ["dt", "status"],
     queryFn: dtApi.getStatus,
   });
@@ -74,50 +80,43 @@ export default function DtProjectsPage() {
   const {
     data: projects,
     isLoading: projectsLoading,
+    error: projectsError,
+    refetch: refetchProjects,
   } = useQuery({
     queryKey: ["dt", "projects"],
     queryFn: dtApi.listProjects,
     enabled: !!dtEnabled,
   });
 
-  // -- fetch metrics for each project (capped at 30) --
-  const projectsToFetch = useMemo(
-    () => (projects ?? []).slice(0, 30),
-    [projects]
+  // -- filter by search --
+  const filteredProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (projects ?? []).filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) || p.version?.toLowerCase().includes(q)
+    );
+  }, [projects, searchQuery]);
+
+  // -- fetch metrics, one request per project, for the page on screen --
+  const shownProjects = filteredProjects.slice(
+    (page - 1) * pageSize,
+    page * pageSize
   );
 
   const metricsQueries = useQueries({
-    queries: projectsToFetch.map((p) => ({
+    queries: shownProjects.map((p) => ({
       queryKey: ["dt", "project-metrics", p.uuid],
       queryFn: () => dtApi.getProjectMetrics(p.uuid),
-      enabled: !!dtEnabled && !!projects,
+      enabled: !!dtEnabled,
       staleTime: 5 * 60 * 1000,
     })),
   });
 
-  // -- build rows --
-  const rows: ProjectRow[] = useMemo(() => {
-    if (!projects) return [];
-    return projects.map((project, i) => {
-      const metricsQuery = i < 30 ? metricsQueries[i] : undefined;
-      return {
-        project,
-        metrics: metricsQuery?.data ?? null,
-        metricsLoading: metricsQuery?.isLoading ?? false,
-      };
-    });
-  }, [projects, metricsQueries]);
-
-  // -- filter by search --
-  const filteredRows = useMemo(() => {
-    if (!searchQuery.trim()) return rows;
-    const q = searchQuery.toLowerCase();
-    return rows.filter(
-      (r) =>
-        r.project.name.toLowerCase().includes(q) ||
-        (r.project.version && r.project.version.toLowerCase().includes(q))
-    );
-  }, [rows, searchQuery]);
+  const rows: ProjectRow[] = shownProjects.map((project, i) => ({
+    project,
+    metrics: metricsQueries[i]?.data ?? null,
+    metricsLoading: metricsQueries[i]?.isLoading ?? false,
+  }));
 
   // -- table columns --
   const columns: DataTableColumn<ProjectRow>[] = [
@@ -170,55 +169,55 @@ export default function DtProjectsPage() {
     {
       id: "critical",
       header: "Critical",
-      accessor: (r) => r.metrics?.critical ?? 0,
+      accessor: (r) => r.metrics?.critical,
       sortable: true,
       cell: (r) =>
         r.metricsLoading ? (
           <Skeleton className="h-4 w-8" />
         ) : (
-          <SeverityPill count={r.metrics?.critical ?? 0} level="critical" />
+          <SeverityPill count={r.metrics?.critical} level="critical" />
         ),
     },
     {
       id: "high",
       header: "High",
-      accessor: (r) => r.metrics?.high ?? 0,
+      accessor: (r) => r.metrics?.high,
       sortable: true,
       cell: (r) =>
         r.metricsLoading ? (
           <Skeleton className="h-4 w-8" />
         ) : (
-          <SeverityPill count={r.metrics?.high ?? 0} level="high" />
+          <SeverityPill count={r.metrics?.high} level="high" />
         ),
     },
     {
       id: "medium",
       header: "Medium",
-      accessor: (r) => r.metrics?.medium ?? 0,
+      accessor: (r) => r.metrics?.medium,
       sortable: true,
       cell: (r) =>
         r.metricsLoading ? (
           <Skeleton className="h-4 w-8" />
         ) : (
-          <SeverityPill count={r.metrics?.medium ?? 0} level="medium" />
+          <SeverityPill count={r.metrics?.medium} level="medium" />
         ),
     },
     {
       id: "low",
       header: "Low",
-      accessor: (r) => r.metrics?.low ?? 0,
+      accessor: (r) => r.metrics?.low,
       sortable: true,
       cell: (r) =>
         r.metricsLoading ? (
           <Skeleton className="h-4 w-8" />
         ) : (
-          <SeverityPill count={r.metrics?.low ?? 0} level="low" />
+          <SeverityPill count={r.metrics?.low} level="low" />
         ),
     },
     {
       id: "risk",
       header: "Risk Score",
-      accessor: (r) => r.metrics?.inheritedRiskScore ?? 0,
+      accessor: (r) => r.metrics?.inheritedRiskScore,
       sortable: true,
       cell: (r) =>
         r.metricsLoading ? (
@@ -253,18 +252,10 @@ export default function DtProjectsPage() {
             </Button>
           }
         />
-        <div className="flex items-start gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/30">
-          <AlertTriangle className="size-5 text-yellow-600 dark:text-yellow-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
-              Dependency-Track is unavailable
-            </p>
-            <p className="text-xs text-yellow-700 dark:text-yellow-500 mt-1">
-              The Dependency-Track integration is currently disconnected.
-              Projects cannot be displayed until the service recovers.
-            </p>
-          </div>
-        </div>
+        <DtUnavailableNotice enabled={dtStatus.enabled}>
+          The Dependency-Track integration is currently disconnected.
+          Projects cannot be displayed until the service recovers.
+        </DtUnavailableNotice>
       </div>
     );
   }
@@ -293,15 +284,28 @@ export default function DtProjectsPage() {
           placeholder="Search projects..."
           className="pl-9"
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
 
       {/* Projects table */}
       <DataTable
         columns={columns}
-        data={filteredRows}
+        data={rows}
+        total={filteredProjects.length}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(s) => {
+          setPageSize(s);
+          setPage(1);
+        }}
         loading={projectsLoading}
+        error={projectsError ?? statusError}
+        onRetry={projectsError ? refetchProjects : refetchStatus}
         emptyMessage={
           searchQuery.trim()
             ? "No projects match your search."

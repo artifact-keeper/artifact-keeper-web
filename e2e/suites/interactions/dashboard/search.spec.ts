@@ -7,23 +7,19 @@ test.describe('Search', () => {
     await expect(page.getByRole('heading', { name: /advanced search/i })).toBeVisible({ timeout: 10000 });
   });
 
-  test('all 4 search tabs are visible and clickable', async ({ page }) => {
+  test('all 3 search tabs are visible and clickable', async ({ page }) => {
     await navigateTo(page, '/search');
     await page.waitForTimeout(1000);
 
     const tablist = page.locator('[role="tablist"]').first();
     await expect(tablist).toBeVisible({ timeout: 10000 });
 
-    // Verify all four tab triggers are present
+    // Verify all three tab triggers are present
     await expect(tablist.getByRole('tab', { name: /package/i })).toBeVisible({ timeout: 10000 });
-    await expect(tablist.getByRole('tab', { name: /property/i })).toBeVisible({ timeout: 10000 });
     await expect(tablist.getByRole('tab', { name: /gavc/i })).toBeVisible({ timeout: 10000 });
     await expect(tablist.getByRole('tab', { name: /checksum/i })).toBeVisible({ timeout: 10000 });
 
     // Click each tab and verify it becomes selected
-    await tablist.getByRole('tab', { name: /property/i }).click();
-    await expect(tablist.getByRole('tab', { name: /property/i })).toHaveAttribute('data-state', 'active');
-
     await tablist.getByRole('tab', { name: /gavc/i }).click();
     await expect(tablist.getByRole('tab', { name: /gavc/i })).toHaveAttribute('data-state', 'active');
 
@@ -43,7 +39,7 @@ test.describe('Search', () => {
     await expect(page.getByPlaceholder('e.g., react, lodash')).toBeVisible({ timeout: 10000 });
 
     await expect(page.getByText('Version').first()).toBeVisible({ timeout: 10000 });
-    await expect(page.getByPlaceholder('e.g., 1.0.0, ^2.0')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByPlaceholder('e.g., 1.0.0')).toBeVisible({ timeout: 10000 });
 
     // Repository select
     await expect(page.getByText('Repository').first()).toBeVisible({ timeout: 10000 });
@@ -54,27 +50,20 @@ test.describe('Search', () => {
     await expect(page.getByText('All formats')).toBeVisible({ timeout: 10000 });
   });
 
-  test('Property search tab shows key/value inputs and add filter button', async ({ page }) => {
+  test('the repository picker searches on the server and keeps the choice', async ({ page }) => {
     await navigateTo(page, '/search');
-    await page.waitForTimeout(1000);
+    const picker = page.getByRole('combobox', { name: 'Repository', exact: true });
+    await picker.click();
 
-    const tablist = page.locator('[role="tablist"]').first();
-    await tablist.getByRole('tab', { name: /property/i }).click();
-    await page.waitForTimeout(500);
+    const searched = page.waitForResponse(
+      (r) => r.url().includes('/api/v1/repositories?') && r.url().includes('q=e2e-maven'),
+    );
+    await page.getByPlaceholder('Search repositories...').fill('e2e-maven');
+    expect((await searched).ok()).toBe(true);
 
-    await expect(page.getByText('Property Key')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByPlaceholder('e.g., build.number')).toBeVisible({ timeout: 10000 });
-
-    await expect(page.getByText('Property Value')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByPlaceholder('e.g., 42')).toBeVisible({ timeout: 10000 });
-
-    await expect(page.getByRole('button', { name: /add filter/i })).toBeVisible({ timeout: 10000 });
-
-    // Click add filter to add a second row, then verify remove button appears
-    await page.getByRole('button', { name: /add filter/i }).click();
-    // After adding a second filter, trash/remove buttons should appear
-    const propertyKeyInputs = page.getByPlaceholder('e.g., build.number');
-    await expect(propertyKeyInputs).toHaveCount(2);
+    await page.getByRole('option', { name: /\(e2e-maven-local\)/ }).click();
+    await expect(page.getByPlaceholder('Search repositories...')).toHaveCount(0);
+    await expect(picker).toContainText('e2e-maven-local');
   });
 
   test('GAVC search tab shows all 4 inputs', async ({ page }) => {
@@ -85,16 +74,16 @@ test.describe('Search', () => {
     await tablist.getByRole('tab', { name: /gavc/i }).click();
     await page.waitForTimeout(500);
 
-    await expect(page.getByText('Group ID')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Group ID', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., org.apache.maven')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.getByText('Artifact ID')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Artifact ID', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., maven-core')).toBeVisible({ timeout: 10000 });
 
     await expect(page.getByText('Version').first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., 3.9.0')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.getByText('Classifier')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Classifier', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., sources, javadoc')).toBeVisible({ timeout: 10000 });
   });
 

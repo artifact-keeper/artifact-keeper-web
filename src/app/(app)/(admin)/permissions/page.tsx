@@ -15,7 +15,6 @@ import type {
   CreatePermissionRequest,
 } from "@/lib/api/permissions";
 import { groupsApi } from "@/lib/api/groups";
-import { useRepositories } from "@/hooks/use-repositories";
 import { adminApi } from "@/lib/api/admin";
 import { serviceAccountsApi } from "@/lib/api/service-accounts";
 import { mutationErrorToast } from "@/lib/error-utils";
@@ -68,6 +67,8 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { RepositoryPicker } from "@/components/common/repository-picker";
+import { useAllRepositories } from "@/hooks/use-repositories";
 import { McpNamespaceGrants } from "./_components/mcp-namespace-grants";
 import { PermissionFilterBar } from "./_components/permission-filter-bar";
 import {
@@ -121,7 +122,14 @@ const PRINCIPAL_TYPE_LABELS: Record<PermissionPrincipalType, string> = {
   user: "User",
   service_account: "Service Account",
   group: "Group",
+  anonymous: "Anonymous",
 };
+
+/** The address ranges a rule is restricted to; empty when it applies everywhere. */
+function allowedCidrs(p: Permission): string[] {
+  const cidrs = p.conditions?.allowed_cidrs;
+  return Array.isArray(cidrs) ? cidrs : [];
+}
 
 /** Backend cap on `per_page` for the permissions listing */
 const PERMISSIONS_MAX_PER_PAGE = 100;
@@ -197,6 +205,8 @@ export default function PermissionsPage() {
     data: permissionsData,
     isLoading: permissionsLoading,
     isPlaceholderData: permissionsPageLoading,
+    error: permissionsError,
+    refetch: refetchPermissions,
   } = useQuery({
     queryKey: ["admin-permissions", page, pageSize, filters.principalType, filters.targetType, scopedAccountId],
     queryFn: () =>
@@ -244,8 +254,9 @@ export default function PermissionsPage() {
     enabled: !!currentUser?.is_admin,
   });
 
-  const { data: repositoriesData } = useRepositories(
-    { per_page: 1000 },
+  // For the namespace grants section, which lists the hosted MCP repositories.
+  const { data: mcpRepositories } = useAllRepositories(
+    { format: "mcp" },
     { enabled: !!currentUser?.is_admin },
   );
 
@@ -267,7 +278,6 @@ export default function PermissionsPage() {
   const users = usersData?.items ?? [];
   const total = usersData?.total ?? 0;
   const groups = groupsData?.items ?? [];
-  const repositories = repositoriesData?.items ?? [];
 
   // principal options based on selected type
   const principalOptions = useMemo(() => {
@@ -290,6 +300,8 @@ export default function PermissionsPage() {
           value: g.id,
           label: g.name,
         }));
+      default:
+        return [];
     }
   }, [form.principal_type, users, serviceAccountsData, groups]);
 
@@ -311,6 +323,7 @@ export default function PermissionsPage() {
   const getPrincipalLabel = useCallback(
     (permission: Permission) =>
       permission.principal_name ??
+      (permission.principal_type === "anonymous" ? "Anyone not signed in" : undefined) ??
       (permission.principal_type === "service_account"
         ? serviceAccountNames.get(permission.principal_id)
         : undefined) ??
@@ -340,24 +353,6 @@ export default function PermissionsPage() {
       principal.value.toLowerCase().startsWith(search)
     );
   }, [principalOptions, principalSearch, form.principal_type]);
-
-  const repositoryOptions = useMemo(() =>
-    repositories.map((r: Repository) => ({
-      value: r.id,
-      label: `${r.key}${r.name ? ` — ${r.name}` : ""}`,
-    })),
-  [repositories]);
-
-  const targetOptions = useMemo(() => {
-    switch (form.target_type) {
-      case "repository":
-        return repositoryOptions;
-      case "group":
-        return groups.map((g: Group) => ({ value: g.id, label: g.name }));
-      default:
-        return [];
-    }
-  }, [form.target_type, repositoryOptions, groups]);
 
   // -- mutations --
   const createMutation = useMutation({
@@ -486,6 +481,11 @@ export default function PermissionsPage() {
               {a}
             </span>
           ))}
+          {allowedCidrs(p).length > 0 && (
+            <Badge variant="outline" className="h-auto max-w-xs whitespace-normal text-xs">
+              Only from {allowedCidrs(p).join(", ")}
+            </Badge>
+          )}
         </div>
       ),
     },
@@ -508,18 +508,21 @@ export default function PermissionsPage() {
           className="flex items-center gap-1 justify-end"
           onClick={(e) => e.stopPropagation()}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => handleEdit(p)}
-              >
-                <Pencil className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Edit</TooltipContent>
-          </Tooltip>
+          {/* Nothing to edit: an anonymous rule can only grant read. */}
+          {p.principal_type !== "anonymous" && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => handleEdit(p)}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Edit</TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -696,6 +699,16 @@ export default function PermissionsPage() {
               }
               disabled={editOpen}
             />
+          ) : form.target_type === "repository" ? (
+            <RepositoryPicker
+              aria-label="Repository"
+              placeholder="Select repository..."
+              value={form.target_id}
+              valueLabel={editOpen ? selectedPermission?.target_name : undefined}
+              getLabel={(r) => `${r.key}${r.name ? ` — ${r.name}` : ""}`}
+              onSelect={(r) => setForm((f) => ({ ...f, target_id: r?.id ?? "" }))}
+              disabled={editOpen}
+            />
           ) : (
             <Select
               value={form.target_id}
@@ -712,9 +725,9 @@ export default function PermissionsPage() {
                 <SelectValue placeholder={`Select ${form.target_type}...`} />
               </SelectTrigger>
               <SelectContent className="max-w-[min(90vw,32rem)]">
-                {targetOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value} title={o.label}>
-                    <span className="truncate">{o.label}</span>
+                {groups.map((g: Group) => (
+                  <SelectItem key={g.id} value={g.id} title={g.name}>
+                    <span className="truncate">{g.name}</span>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -817,7 +830,7 @@ export default function PermissionsPage() {
         />
       )}
 
-      {!permissionsLoading && permissionsTotal === 0 && !filtersActive && !scopedAccountId ? (
+      {!permissionsLoading && !permissionsError && permissionsTotal === 0 && !filtersActive && !scopedAccountId ? (
         <EmptyState
           icon={Shield}
           title="No permissions configured"
@@ -856,6 +869,8 @@ export default function PermissionsPage() {
             }}
             pageSizeOptions={[20, 50, PERMISSIONS_MAX_PER_PAGE]}
             loading={permissionsLoading}
+            error={permissionsError}
+            onRetry={refetchPermissions}
             // the previous page stays up as placeholder data until the next arrives (#1188)
             fetching={permissionsPageLoading}
             emptyMessage={
@@ -874,7 +889,7 @@ export default function PermissionsPage() {
           repository or on a backend that does not serve the grants API.
           useSearchParams() inside needs a Suspense boundary. */}
       <Suspense fallback={null}>
-        <McpNamespaceGrants repositories={repositories} />
+        <McpNamespaceGrants repositories={mcpRepositories ?? []} />
       </Suspense>
 
       {/* Create Permission Dialog */}
@@ -964,12 +979,27 @@ export default function PermissionsPage() {
                     target_type: form.target_type,
                     target_id: form.target_id,
                     actions: form.actions,
+                    conditions: selectedPermission.conditions,
                   },
                 });
               }
             }}
           >
             {renderFormFields()}
+            {Object.keys(selectedPermission?.conditions ?? {}).length > 0 && (
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Conditions</p>
+                {Object.entries(selectedPermission?.conditions ?? {}).map(([key, value]) => (
+                  <p key={key} className="break-words font-mono text-xs">
+                    {`${key}: ${Array.isArray(value) ? value.join(", ") : String(value)}`}
+                  </p>
+                ))}
+                <p className="text-xs text-muted-foreground">
+                  The rule applies only under these conditions. They cannot be
+                  changed here and are kept when you save.
+                </p>
+              </div>
+            )}
             <DialogFooter>
               <Button
                 variant="outline"

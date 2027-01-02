@@ -45,6 +45,7 @@ vi.mock("@/lib/error-utils", async () => {
   const { toast } = await import("sonner");
   return {
     mutationErrorToast: (label: string) => () => toast.error(label),
+    toUserMessage: (_e: unknown, fallback: string) => fallback,
   };
 });
 
@@ -166,6 +167,13 @@ describe("SigningSettings", () => {
     renderPanel({ ...DEBIAN_REPO, format: "npm" });
     expect(await screen.findByText(/Cryptographic signing is available/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Signing key/i)).not.toBeInTheDocument();
+  });
+
+  it("offers no form that could overwrite settings it could not load (#1384)", async () => {
+    mockGetRepoConfig.mockRejectedValue(new Error("down"));
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Save Signing Configuration/i })).not.toBeInTheDocument();
   });
 
   it("renders signing controls for debian repositories", async () => {

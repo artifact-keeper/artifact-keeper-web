@@ -82,14 +82,14 @@ export default function MonitoringPage() {
   const [suppressTarget, setSuppressTarget] = useState<AlertState | null>(null);
   const [suppressHours, setSuppressHours] = useState("1");
 
-  const { data: alerts, isLoading: alertsLoading } = useQuery({
+  const { data: alerts, isLoading: alertsLoading, error: alertsError, refetch: refetchAlerts } = useQuery({
     queryKey: ["monitoring-alerts"],
     queryFn: () => monitoringApi.getAlerts(),
     enabled: !!user?.is_admin,
     refetchInterval: 30000,
   });
 
-  const { data: healthLog, isLoading: logLoading } = useQuery({
+  const { data: healthLog, isLoading: logLoading, error: logError, refetch: refetchLog } = useQuery({
     queryKey: ["monitoring-log", serviceFilter],
     queryFn: () =>
       monitoringApi.getHealthLog({
@@ -121,9 +121,12 @@ export default function MonitoringPage() {
     onError: mutationErrorToast("Failed to suppress alert"),
   });
 
+  // The dialog has no form, so min and max of the input alone refuse nothing (#1481).
+  const hours = Number(suppressHours);
+  const hoursValid = Number.isInteger(hours) && hours >= 1 && hours <= 168;
+
   function handleSuppress() {
-    if (!suppressTarget) return;
-    const hours = parseInt(suppressHours, 10) || 1;
+    if (!suppressTarget || !hoursValid) return;
     const until = new Date(Date.now() + hours * 3600000).toISOString();
     suppressMutation.mutate({
       service_name: suppressTarget.service_name,
@@ -267,6 +270,8 @@ export default function MonitoringPage() {
         <EmptyState
           icon={Activity}
           title="No alert data"
+          error={alertsError}
+          onRetry={refetchAlerts}
           description="Run a health check to start monitoring services."
           action={
             <Button size="sm" onClick={() => checkMutation.mutate()}>
@@ -314,6 +319,8 @@ export default function MonitoringPage() {
               <EmptyState
                 icon={Clock}
                 title="No health log entries"
+                error={logError}
+                onRetry={refetchLog}
                 description="Health checks are recorded every 60 seconds."
               />
             </div>
@@ -387,7 +394,15 @@ export default function MonitoringPage() {
               max={168}
               value={suppressHours}
               onChange={(e) => setSuppressHours(e.target.value)}
+              aria-invalid={!hoursValid}
+              aria-describedby="suppress-hours-hint"
             />
+            <p
+              id="suppress-hours-hint"
+              className={`text-xs ${hoursValid ? "text-muted-foreground" : "text-destructive"}`}
+            >
+              A whole number from 1 to 168.
+            </p>
           </div>
           <DialogFooter>
             <Button
@@ -398,7 +413,7 @@ export default function MonitoringPage() {
             </Button>
             <Button
               onClick={handleSuppress}
-              disabled={suppressMutation.isPending}
+              disabled={suppressMutation.isPending || !hoursValid}
             >
               {suppressMutation.isPending && (
                 <Loader2 className="size-4 mr-1.5 animate-spin" />

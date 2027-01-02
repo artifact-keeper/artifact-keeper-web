@@ -43,6 +43,7 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DataTablePagination } from "@/components/common/data-table-pagination";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -109,11 +110,18 @@ export const WEBHOOK_EVENTS: { value: WebhookEvent; label: string; description: 
     label: "Age Gate Rejected",
     description: "Triggered when an age-gated release is rejected",
   },
+  {
+    value: "age_gate_reopened",
+    label: "Age Gate Reopened",
+    description: "Triggered when the decision on an age-gated release is withdrawn",
+  },
 ];
 
 // ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
+
+const DEFAULT_PAGE_SIZE = 20;
 
 interface NotificationsTabContentProps {
   repositoryId: string;
@@ -148,13 +156,22 @@ export function NotificationsTabContent({ repositoryId }: NotificationsTabConten
   // Queries
   // -------------------------------------------------------------------------
 
-  const { data: webhooksData, isLoading } = useQuery({
-    queryKey: ["webhooks", repositoryId],
-    queryFn: () => webhooksApi.list({ repository_id: repositoryId }),
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const { data: webhooksData, isLoading, error, refetch } = useQuery({
+    queryKey: ["webhooks", repositoryId, page, pageSize],
+    queryFn: () =>
+      webhooksApi.list({ repository_id: repositoryId, page, per_page: pageSize }),
     enabled: !!repositoryId,
+    // Keep showing the current page while the next one loads.
+    placeholderData: (previous) => previous,
   });
 
   const webhooks = webhooksData?.items ?? [];
+  const total = webhooksData?.total ?? 0;
+  // Deleting the last webhook of the last page leaves that page empty.
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+  if (webhooksData && page > lastPage) setPage(lastPage);
 
   // -------------------------------------------------------------------------
   // Mutations
@@ -285,9 +302,9 @@ export function NotificationsTabContent({ repositoryId }: NotificationsTabConten
         <div className="flex items-center gap-3">
           <Bell className="size-5 text-muted-foreground" />
           <h3 className="text-sm font-medium">Webhook Notifications</h3>
-          {webhooks.length > 0 && (
+          {total > 0 && (
             <Badge variant="secondary" className="text-xs">
-              {webhooks.length} configured
+              {total} configured
             </Badge>
           )}
         </div>
@@ -302,7 +319,16 @@ export function NotificationsTabContent({ repositoryId }: NotificationsTabConten
       </div>
 
       {/* Webhook list */}
-      {webhooks.length === 0 ? (
+      {error && !webhooksData ? (
+        <div role="alert" className="flex flex-col items-center gap-3 py-12 text-center">
+          <p className="text-sm text-destructive">
+            {toUserMessage(error, "Failed to load webhooks")}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : webhooks.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <Bell className="size-12 text-muted-foreground/40 mb-4" />
           <p className="text-sm text-muted-foreground">
@@ -338,11 +364,31 @@ export function NotificationsTabContent({ repositoryId }: NotificationsTabConten
               />
             );
           })}
+          {total > DEFAULT_PAGE_SIZE && (
+            <DataTablePagination
+              total={total}
+              page={page}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          )}
         </div>
       )}
 
       {/* Create Webhook Dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          // Escape, the X and a click outside drop the input like Cancel
+          // does, or a secret would end up in the next webhook (#1496).
+          if (!open) resetForm();
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add Webhook</DialogTitle>
@@ -616,7 +662,7 @@ function WebhookCard({
 // Helpers
 // ---------------------------------------------------------------------------
 
-function formatEventLabel(event: WebhookEvent): string {
+function formatEventLabel(event: string): string {
   const found = WEBHOOK_EVENTS.find((e) => e.value === event);
   return found?.label ?? event;
 }

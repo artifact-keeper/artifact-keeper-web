@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { toast } from "sonner";
 import {
   createUploadSession,
   uploadChunk,
@@ -10,7 +11,7 @@ import {
   UploadSessionExpiredError,
   ChecksumMismatchError,
 } from "@/lib/api/uploads";
-import type { CompleteResult } from "@/lib/api/uploads";
+import type { CompleteResult, UploadSession } from "@/lib/api/uploads";
 import { sha256Blob } from "@/lib/sha256-stream";
 import { QuotaRefusalError } from "@/lib/quota";
 
@@ -50,6 +51,8 @@ export interface UseChunkedUploadReturn {
   pause: () => void;
   resume: () => void;
   cancel: () => void;
+  /** Forget a failed upload. Does nothing in any other state. */
+  reset: () => void;
   progress: UploadProgress;
   status: UploadStatus;
   error: Error | null;
@@ -69,11 +72,16 @@ function sessionStorageKey(repoKey: string, path: string): string {
   return `upload-session-${repoKey}-${path}`;
 }
 
-function saveSession(repoKey: string, path: string, sessionId: string): void {
+function saveSession(
+  repoKey: string,
+  path: string,
+  sessionId: string,
+  checksum: string
+): void {
   try {
     localStorage.setItem(
       sessionStorageKey(repoKey, path),
-      JSON.stringify({ sessionId, savedAt: Date.now() })
+      JSON.stringify({ sessionId, checksum, savedAt: Date.now() })
     );
   } catch {
     // localStorage might be full or unavailable
@@ -83,7 +91,7 @@ function saveSession(repoKey: string, path: string, sessionId: string): void {
 function loadSession(
   repoKey: string,
   path: string
-): { sessionId: string; savedAt: number } | null {
+): { sessionId: string; checksum?: string; savedAt: number } | null {
   try {
     const raw = localStorage.getItem(sessionStorageKey(repoKey, path));
     if (!raw) return null;
@@ -144,7 +152,9 @@ export function useChunkedUpload(
 
   // Refs for controlling the upload loop
   const pausedRef = useRef(false);
-  const cancelledRef = useRef(false);
+  // One controller per run: a cancelled run stops for good and cannot change
+  // the state of a later one (#1501).
+  const runRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const activePathRef = useRef<string>("");
 
@@ -177,28 +187,30 @@ export function useChunkedUpload(
       actualChunkSize: number,
       totalChunks: number,
       startFromChunk: number,
-      initialBytesUploaded: number
+      initialBytesUploaded: number,
+      signal: AbortSignal
     ): Promise<void> => {
       const speedSamples: { bytes: number; ms: number }[] = [];
       let bytesUploaded = initialBytesUploaded;
 
+      const waitWhilePaused = async () => {
+        if (signal.aborted || !pausedRef.current) return;
+        setStatus("paused");
+        await new Promise<void>((resolve) => {
+          const interval = setInterval(() => {
+            if (!pausedRef.current || signal.aborted) {
+              clearInterval(interval);
+              resolve();
+            }
+          }, 200);
+        });
+        if (!signal.aborted) setStatus("uploading");
+      };
+
       for (let i = startFromChunk; i < totalChunks; i++) {
         // Check pause/cancel between chunks
-        if (cancelledRef.current) return;
-
-        if (pausedRef.current) {
-          setStatus("paused");
-          await new Promise<void>((resolve) => {
-            const interval = setInterval(() => {
-              if (!pausedRef.current || cancelledRef.current) {
-                clearInterval(interval);
-                resolve();
-              }
-            }, 200);
-          });
-          if (cancelledRef.current) return;
-          setStatus("uploading");
-        }
+        await waitWhilePaused();
+        if (signal.aborted) return;
 
         const start = i * actualChunkSize;
         const end = Math.min(start + actualChunkSize, file.size);
@@ -209,7 +221,8 @@ export function useChunkedUpload(
         for (let attempt = 0; attempt < MAX_CHUNK_RETRIES; attempt++) {
           try {
             const chunkStart = performance.now();
-            await uploadChunk(sessionId, start, end, file.size, blob);
+            await uploadChunk(sessionId, start, end, file.size, blob, signal);
+            if (signal.aborted) return;
             const chunkMs = performance.now() - chunkStart;
             const chunkBytes = end - start;
 
@@ -248,6 +261,7 @@ export function useChunkedUpload(
             lastError = null;
             break;
           } catch (err) {
+            if (signal.aborted) return;
             // A quota or size refusal will not change on retry.
             if (err instanceof QuotaRefusalError) {
               throw err;
@@ -262,6 +276,7 @@ export function useChunkedUpload(
               err instanceof Error ? err : new Error("Chunk upload failed");
             if (attempt < MAX_CHUNK_RETRIES - 1) {
               await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+              if (signal.aborted) return;
             }
           }
         }
@@ -271,7 +286,13 @@ export function useChunkedUpload(
         }
       }
 
-      // All chunks uploaded, finalize
+      // Paused during the last chunk: do not publish before Resume (#1503)
+      await waitWhilePaused();
+      if (signal.aborted) return;
+
+      // All chunks uploaded, finalize. From here on leaving the page no longer
+      // stops the run, the server publishes the file on its own.
+      runRef.current = null;
       setStatus("finalizing");
       const result = await completeUploadSession(sessionId);
       clearSession(repositoryKey, effectivePath);
@@ -298,7 +319,6 @@ export function useChunkedUpload(
       const effectivePath = path || defaultPath || file.name;
       activePathRef.current = effectivePath;
       pausedRef.current = false;
-      cancelledRef.current = false;
       setError(null);
 
       // Small files use existing single-request upload (caller handles this)
@@ -306,17 +326,20 @@ export function useChunkedUpload(
         return;
       }
 
+      runRef.current?.abort();
+      const run = new AbortController();
+      runRef.current = run;
+      const { signal } = run;
+      // Cancel must not reach the session of an earlier, failed upload.
+      sessionIdRef.current = null;
+
       try {
         // Compute SHA256 for the full file
         setStatus("hashing");
         updateProgress({ ...INITIAL_PROGRESS, totalBytes: file.size });
 
-        const checksum = await computeSha256(file, {
-          get aborted() {
-            return cancelledRef.current;
-          },
-        });
-        if (cancelledRef.current) return;
+        const checksum = await computeSha256(file, signal);
+        if (signal.aborted) return;
 
         setStatus("uploading");
 
@@ -328,51 +351,53 @@ export function useChunkedUpload(
         let initialBytesUploaded = 0;
 
         const saved = loadSession(repositoryKey, effectivePath);
-        if (saved) {
+        let existing: UploadSession | null = null;
+        // Resume only the same content (#1414). The session status has no
+        // checksum, so compare with the one saved when the session was created.
+        if (saved?.checksum === checksum) {
+          sessionIdRef.current = saved.sessionId;
           try {
-            const existing = await getUploadSession(saved.sessionId);
-            if (
-              existing.status === "in_progress" &&
-              existing.total_size === file.size
-            ) {
-              sessionId = saved.sessionId;
-              totalChunks = existing.chunks_total;
-              startFromChunk = existing.chunks_completed;
-              initialBytesUploaded = existing.bytes_received;
-            } else {
-              // Session is stale or mismatched, create new
-              clearSession(repositoryKey, effectivePath);
-              const created = await createNewSession();
-              sessionId = created.sessionId;
-              actualChunkSize = created.chunkSize;
-              totalChunks = created.totalChunks;
-            }
+            existing = await getUploadSession(saved.sessionId);
           } catch (err) {
-            // Expired or unreachable session, start fresh
-            clearSession(repositoryKey, effectivePath);
-            if (err instanceof UploadSessionExpiredError) {
-              // Expected for old sessions, just create new
-            }
-            const created = await createNewSession();
-            sessionId = created.sessionId;
-            actualChunkSize = created.chunkSize;
-            totalChunks = created.totalChunks;
+            // Start over only when the server says that the session is gone. If
+            // it cannot be reached, keep the session for the next try (#1502).
+            if (!(err instanceof UploadSessionExpiredError)) throw err;
           }
-        } else {
-          const created = await createNewSession();
-          sessionId = created.sessionId;
-          actualChunkSize = created.chunkSize;
-          totalChunks = created.totalChunks;
+          if (signal.aborted) return;
         }
 
-        if (cancelledRef.current) {
-          await cancelUploadSession(sessionId);
+        if (
+          saved &&
+          existing?.status === "in_progress" &&
+          existing.total_size === file.size
+        ) {
+          sessionId = saved.sessionId;
+          totalChunks = existing.chunks_total;
+          startFromChunk = existing.chunks_completed;
+          initialBytesUploaded = existing.bytes_received;
+        } else {
+          // No session, or a stale or mismatched one: create new
           clearSession(repositoryKey, effectivePath);
-          return;
+          const created = await createUploadSession({
+            repository_key: repositoryKey,
+            artifact_path: effectivePath,
+            total_size: file.size,
+            checksum_sha256: checksum,
+            chunk_size: requestedChunkSize,
+            content_type: file.type || "application/octet-stream",
+          });
+          sessionId = created.session_id;
+          actualChunkSize = created.chunk_size;
+          totalChunks = created.chunk_count;
+          // Cancelled while the session was being created.
+          if (signal.aborted) {
+            await cancelUploadSession(sessionId);
+            return;
+          }
         }
 
         sessionIdRef.current = sessionId;
-        saveSession(repositoryKey, effectivePath, sessionId);
+        saveSession(repositoryKey, effectivePath, sessionId, checksum);
 
         updateProgress({
           bytesUploaded: initialBytesUploaded,
@@ -394,27 +419,11 @@ export function useChunkedUpload(
           actualChunkSize,
           totalChunks,
           startFromChunk,
-          initialBytesUploaded
+          initialBytesUploaded,
+          signal
         );
-
-        // Helper to create a new session and return normalized values
-        async function createNewSession() {
-          const session = await createUploadSession({
-            repository_key: repositoryKey,
-            artifact_path: effectivePath,
-            total_size: file.size,
-            checksum_sha256: checksum,
-            chunk_size: requestedChunkSize,
-            content_type: file.type || "application/octet-stream",
-          });
-          return {
-            sessionId: session.session_id,
-            chunkSize: session.chunk_size,
-            totalChunks: session.chunk_count,
-          };
-        }
       } catch (err) {
-        if (cancelledRef.current) return;
+        if (signal.aborted) return;
         const uploadError =
           err instanceof Error ? err : new Error("Upload failed");
 
@@ -436,6 +445,7 @@ export function useChunkedUpload(
           setError(uploadError);
         }
 
+        runRef.current = null;
         setStatus("error");
         onError?.(uploadError);
         throw uploadError;
@@ -450,6 +460,21 @@ export function useChunkedUpload(
       uploadChunks,
       onError,
     ]
+  );
+
+  // Leaving the page removes the controls of the upload, so stop it as well: a
+  // hidden run could not be cancelled, and resuming would start a second one
+  // next to it (#1397). The saved session stays for the resume.
+  useEffect(
+    () => () => {
+      if (!runRef.current) return;
+      runRef.current.abort();
+      runRef.current = null;
+      toast.warning(
+        "The upload was stopped because you left the page. Choose the same file again to continue it."
+      );
+    },
+    []
   );
 
   const pause = useCallback(() => {
@@ -467,30 +492,40 @@ export function useChunkedUpload(
   }, [status]);
 
   const cancel = useCallback(async () => {
-    cancelledRef.current = true;
+    runRef.current?.abort();
+    runRef.current = null;
     pausedRef.current = false;
 
+    // Reset before the request: the next upload may start while it is pending.
     const sessionId = sessionIdRef.current;
+    if (sessionId) {
+      clearSession(repositoryKey, activePathRef.current);
+      sessionIdRef.current = null;
+    }
+    setStatus("idle");
+    setProgress(INITIAL_PROGRESS);
+    setError(null);
+
     if (sessionId) {
       try {
         await cancelUploadSession(sessionId);
       } catch {
         // Best-effort cancel
       }
-      clearSession(repositoryKey, activePathRef.current);
-      sessionIdRef.current = null;
     }
-
-    setStatus("idle");
-    setProgress(INITIAL_PROGRESS);
-    setError(null);
   }, [repositoryKey]);
+
+  const reset = useCallback(() => {
+    setStatus((current) => (current === "error" ? "idle" : current));
+    setError(null);
+  }, []);
 
   return {
     upload,
     pause,
     resume,
     cancel,
+    reset,
     progress,
     status,
     error,
