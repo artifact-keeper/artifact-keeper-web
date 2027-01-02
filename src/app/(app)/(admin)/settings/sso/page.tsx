@@ -241,11 +241,18 @@ function OidcTab() {
     // silently ignored.
     const attributeMapping: OidcAttributeMappingPatch = {
       ...(editTarget?.attribute_mapping ?? {}),
-      username_claim: usernameClaim,
-      email_claim: emailClaim,
-      display_name_claim: displayNameClaim,
-      groups_claim: groupsClaim,
     };
+    // An empty field means the default. The backend applies that only when the
+    // key is missing, so remove it: null on update, left out on create (#1498).
+    for (const [key, value] of [
+      ["username_claim", usernameClaim],
+      ["email_claim", emailClaim],
+      ["display_name_claim", displayNameClaim],
+      ["groups_claim", groupsClaim],
+    ]) {
+      if (value.trim()) attributeMapping[key] = value.trim();
+      else if (editTarget) attributeMapping[key] = null;
+    }
     // Drop the legacy bare keys so an edited provider doesn't carry both the
     // old (ignored) and new claim keys in the JSONB blob.
     delete attributeMapping.username;

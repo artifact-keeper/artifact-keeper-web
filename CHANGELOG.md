@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An emptied OIDC claim field stored an empty claim name** (#1498) - the form then showed the default, such as `preferred_username`, while the server looked for a claim without a name. An empty Username, Email, Display Name or Groups Claim now removes the setting, so the default applies.
 - **The description of a service account could not be cleared** (#1468) - saving an empty description reported success, but the old text stayed. The empty value was left out of the request, which the server reads as "unchanged". It is now sent.
 - **The permissions list hid address restrictions** (#1523) - a rule limited to certain IP addresses looked like an unrestricted one, so it was not visible why a user was refused from another address. The list now shows the allowed ranges next to the actions.
 - **Rules for anonymous access were listed as an unknown user** (#1420) - such a rule appeared as "User 00000000-0000-0000-0000-000000000000", and saving it from the edit dialog failed. The page did not know the principal type `anonymous`. The rule is now labelled "Anonymous" and can be filtered by that type. Edit is not offered for it, because anonymous access can only be read access.
