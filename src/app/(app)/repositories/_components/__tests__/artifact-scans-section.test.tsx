@@ -355,6 +355,38 @@ describe("ArtifactScansSection (#368)", () => {
     expect(screen.getByText("not assessed")).toBeDefined();
   });
 
+  it.each(["failed", "error", "running", "pending", "not_applicable"])(
+    "never shows zero findings for a scan with status %s (#1533)",
+    (status) => {
+      mockUseQuery.mockReturnValue({
+        data: {
+          items: [
+            {
+              id: "s1",
+              artifact_id: "a1",
+              repository_id: "r1",
+              scan_type: "grype",
+              status,
+              findings_count: 0,
+              critical_count: 0,
+              high_count: 0,
+              medium_count: 0,
+              low_count: 0,
+              info_count: 0,
+              created_at: "2026-05-01T00:00:00Z",
+            },
+          ],
+          total: 1,
+        },
+        isLoading: false,
+        isError: false,
+      });
+      render(<ArtifactScansSection artifactId="a1" />);
+      expect(screen.getByText("not assessed")).toBeDefined();
+      expect(screen.queryByText("0")).toBeNull();
+    },
+  );
+
   it("hides crit/high pills when those counts are zero", () => {
     mockUseQuery.mockReturnValue({
       data: {

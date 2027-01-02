@@ -14,7 +14,11 @@ import {
 } from "@/lib/artifact-analyzable";
 import type { ScanResult } from "@/types/security";
 import { ARTIFACT_SCANS_PER_PAGE, artifactScansKey } from "@/lib/query-keys";
-import { isScanNotCataloged, NOT_CATALOGED_EXPLANATION } from "@/lib/scan-utils";
+import {
+  isScanIncomplete,
+  isScanNotCataloged,
+  NOT_CATALOGED_EXPLANATION,
+} from "@/lib/scan-utils";
 
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -122,7 +126,10 @@ export function ArtifactScansSection({
       accessor: (s) => s.findings_count,
       sortable: true,
       cell: (s) =>
-        isScanNotCataloged(s.status, s.scan_completeness) ? (
+        // A scan without a result has no findings count; its 0 is a placeholder.
+        isScanIncomplete(s.status) ? (
+          <span className="text-xs text-muted-foreground">not assessed</span>
+        ) : isScanNotCataloged(s.status, s.scan_completeness) ? (
           <span className="text-xs text-muted-foreground" title={NOT_CATALOGED_EXPLANATION}>
             not assessed
           </span>

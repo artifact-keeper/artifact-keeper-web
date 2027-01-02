@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The scan list in the artifact Security tab no longer shows 0 findings for a scan without a result** (#1533) - a scan that failed, was still running or did not apply to the artifact showed 0, as if nothing had been found. It now says "not assessed".
 - **A Dependency-Track integration that is not configured is no longer shown as an outage** (#1460) - the security dashboard, the DT Projects page and the artifact Security tab said that the service is unavailable and would reconnect on its own, because they did not tell "off" from "not reachable". They now say that it is not configured. The outage text stays for a configured service that does not answer.
 - **DT Projects no longer shows 0 vulnerabilities for projects whose numbers are not known** (#1416) - the page loaded the numbers of the first 30 projects only and showed 0 for all others, and for a project whose request failed. The list now has pages and loads the numbers of the page on screen, and an unknown number is shown as "-". Sorting now applies to the page on screen.
 - **Blast Radius no longer loads forever when no hosted repository is affected** (#1455) - the section on users with access waited for a request that is only sent for a repository. It now says that there is no repository to check.
