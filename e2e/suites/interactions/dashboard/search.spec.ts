@@ -50,6 +50,22 @@ test.describe('Search', () => {
     await expect(page.getByText('All formats')).toBeVisible({ timeout: 10000 });
   });
 
+  test('the repository picker searches on the server and keeps the choice', async ({ page }) => {
+    await navigateTo(page, '/search');
+    const picker = page.getByRole('combobox', { name: 'Repository', exact: true });
+    await picker.click();
+
+    const searched = page.waitForResponse(
+      (r) => r.url().includes('/api/v1/repositories?') && r.url().includes('q=e2e-maven'),
+    );
+    await page.getByPlaceholder('Search repositories...').fill('e2e-maven');
+    expect((await searched).ok()).toBe(true);
+
+    await page.getByRole('option', { name: /\(e2e-maven-local\)/ }).click();
+    await expect(page.getByPlaceholder('Search repositories...')).toHaveCount(0);
+    await expect(picker).toContainText('e2e-maven-local');
+  });
+
   test('GAVC search tab shows all 4 inputs', async ({ page }) => {
     await navigateTo(page, '/search');
     await page.waitForTimeout(1000);
