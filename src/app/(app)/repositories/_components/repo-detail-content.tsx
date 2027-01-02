@@ -306,6 +306,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   // A Remote's upstream mode for the "Cache-only" header badge (#1094).
   const { data: upstreamMode } = useUpstreamMode(repository);
   const repoFormat = repository?.format;
+  const repoType = repository?.repo_type;
   // Derive effective view mode: explicit user choice wins; otherwise default
   // to `grouped` for formats that support grouping.
   const viewMode: ArtifactViewMode =
@@ -784,6 +785,15 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
       }
       const formatPath = formatRouteDownloadPathFor(repository, artifact.path, formatHandlers);
       const url = formatPath ?? artifactsApi.getDownloadUrl(repoKey, artifact.path);
+      // A scan policy can refuse a hosted file that has no recorded hold.
+      if (!formatPath && (repoType === "local" || repoType === "staging")) {
+        const refusal = await artifactsApi.downloadRefusal(url);
+        if (refusal) {
+          toast.error(refusal);
+          setActionAnnounce(refusal);
+          return;
+        }
+      }
       // Maven artifacts store a bare artifactId as `name`, so saving under it
       // drops the version and extension (#477). The real filename is the last
       // path segment; fall back to `name` when the path is somehow empty.
@@ -808,7 +818,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
         document.body.removeChild(link);
       }
     },
-    [repoKey, repository, formatHandlers]
+    [repoKey, repository, repoType, formatHandlers]
   );
 
   const handleUpload = useCallback(
@@ -845,7 +855,6 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   // Grouped (Maven) view only knows a file's path, not its full Artifact
   // record.  Fetch the detail on demand so clicking a file row inside a GAV
   // group opens the same dialog as the flat list (issues #444, #445).
-  const repoType = repository?.repo_type;
   const loadArtifact = useCallback(
     async (filePath: string): Promise<Artifact> => {
       // For a virtual repository the by-path route streams the file itself and

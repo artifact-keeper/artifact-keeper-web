@@ -111,6 +111,7 @@ vi.mock("@/lib/api/artifacts", () => ({
     getDownloadUrl: () => "/download",
     createDownloadTicket: vi.fn(),
     get: vi.fn(),
+    downloadRefusal: vi.fn().mockResolvedValue(null),
     delete: vi.fn(),
     invalidateCache: vi.fn(),
     upload: vi.fn(),

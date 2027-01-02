@@ -900,6 +900,40 @@ describe("artifactsApi", () => {
     });
   });
 
+  describe("downloadRefusal (#1410)", () => {
+    const REASON = "Artifact download is blocked by the repository's scan policy";
+    const refusalOf = async (...responses: Response[]) => {
+      const fetchMock = vi.fn();
+      for (const r of responses) fetchMock.mockResolvedValueOnce(r);
+      vi.stubGlobal("fetch", fetchMock);
+      const { artifactsApi } = await import("../artifacts");
+      const refusal = await artifactsApi.downloadRefusal("/dl/a.tgz");
+      vi.unstubAllGlobals();
+      return { refusal, methods: fetchMock.mock.calls.map(([, init]) => init.method) };
+    };
+
+    it("reads the server's reason once HEAD is refused", async () => {
+      const body = JSON.stringify({ code: "FORBIDDEN", message: REASON });
+      expect(
+        await refusalOf(new Response(null, { status: 403 }), new Response(body, { status: 403 })),
+      ).toEqual({ refusal: REASON, methods: ["HEAD", "GET"] });
+    });
+
+    it.each([200, 302, 401, 404, 405, 500])("leaves a HEAD answered %i to the download", async (status) => {
+      expect(await refusalOf(new Response(null, { status }))).toEqual({
+        refusal: null,
+        methods: ["HEAD"],
+      });
+    });
+
+    it("is null when the request itself fails", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+      const { artifactsApi } = await import("../artifacts");
+      expect(await artifactsApi.downloadRefusal("/dl/a.tgz")).toBeNull();
+      vi.unstubAllGlobals();
+    });
+  });
+
   it("getDownloadUrl returns correct URL", async () => {
     const { artifactsApi } = await import("../artifacts");
     expect(artifactsApi.getDownloadUrl("repo-key", "com/lib.jar")).toBe(

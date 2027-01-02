@@ -147,6 +147,7 @@ vi.mock("@/lib/api/repositories", () => ({ repositoriesApi: { get: vi.fn() } }))
 vi.mock("@/lib/api/artifacts", () => ({
   artifactsApi: {
     listGrouped: vi.fn(),
+    downloadRefusal: vi.fn().mockResolvedValue(null),
     getAbsoluteDownloadUrl: () => "http://localhost/download",
     getDownloadUrl: () => "/download",
     createDownloadTicket: (...a: unknown[]) => mockCreateDownloadTicket(...a),

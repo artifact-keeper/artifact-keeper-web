@@ -26,7 +26,8 @@ import type {
   MavenComponent,
   PaginatedResponse,
 } from '@/types';
-import { apiFetch, assertData, narrowEnum } from '@/lib/api/fetch';
+import { apiFetch, assertData, fetchWithSession, narrowEnum } from '@/lib/api/fetch';
+import { bodyMessage } from '@/lib/api/overload';
 import { unwrap } from '@/lib/sdk-utils';
 import { quotaRefusalFrom } from '@/lib/quota';
 import { encodeArtifactPath } from '@/lib/artifact-download';
@@ -309,6 +310,33 @@ export const artifactsApi = {
   /** Percent-encoded, so that `#`, `?` and `%` in a file name reach the server (#1403). */
   getDownloadUrl: (repoKey: string, artifactPath: string): string => {
     return `/api/v1/repositories/${repoKey}/download/${encodeArtifactPath(artifactPath)}`;
+  },
+
+  /**
+   * The server's reason when its download gate refuses `url` (403 or 409), else
+   * null. A browser download shows no error of its own (#1410). Asks with HEAD,
+   * which neither sends the file nor counts as a download, and reads the reason
+   * with a GET only once that is refused. Anything unclear is null, so that the
+   * download itself decides.
+   */
+  downloadRefusal: async (url: string): Promise<string | null> => {
+    const send = (method: string) =>
+      fetchWithSession(url, () =>
+        // A redirect leads to the object store: allowed, and not ours to follow.
+        fetch(url, { method, credentials: 'include', redirect: 'manual' }),
+      );
+    const refused = (r: Response) => r.status === 403 || r.status === 409;
+    try {
+      if (!refused(await send('HEAD'))) return null;
+      const response = await send('GET');
+      if (!refused(response)) {
+        await response.body?.cancel();
+        return null;
+      }
+      return bodyMessage(await response.text()) ?? 'The server refused this download.';
+    } catch {
+      return null;
+    }
   },
 
   /**

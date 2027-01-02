@@ -60,6 +60,7 @@ vi.mock("@/lib/api/artifacts", () => {
     delete: vi.fn(),
     upload: vi.fn(),
     createDownloadTicket: vi.fn(),
+    downloadRefusal: vi.fn(),
     getDownloadUrl: vi.fn((key: string, path: string) => `/dl/${key}/${path}`),
     getAbsoluteDownloadUrl: vi.fn((key: string, path: string) => `http://ak.test/dl/${key}/${path}`),
   };
@@ -141,6 +142,8 @@ beforeEach(() => {
   h.artifacts.findRow.mockReset().mockResolvedValue(undefined);
   h.artifacts.getById.mockReset().mockResolvedValue(ROW);
   h.artifacts.getStats.mockReset().mockResolvedValue(null);
+  h.artifacts.createDownloadTicket.mockReset().mockResolvedValue("tk");
+  h.artifacts.downloadRefusal.mockReset().mockResolvedValue(null);
   h.artifacts.delete.mockReset().mockResolvedValue(undefined);
   h.repositories.listMembers.mockReset().mockResolvedValue({ members: [] });
 });
@@ -283,5 +286,41 @@ describe("deleting an artifact (#1396)", () => {
     await dismiss(await askFromRow());
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(h.artifacts.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("downloading a hosted file (#1410)", () => {
+  let clicked: (string | null)[];
+  beforeEach(() => {
+    clicked = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute("href"));
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the reason of a refused download instead of starting it", async () => {
+    const reason = "Artifact download is blocked by the repository's scan policy";
+    h.artifacts.downloadRefusal.mockResolvedValue(reason);
+    renderRepo();
+    await userEvent.click(await screen.findByRole("button", { name: "Download config.yaml" }));
+
+    await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith(reason));
+    expect(h.artifacts.downloadRefusal).toHaveBeenCalledWith("/dl/demo/team/config.yaml");
+    expect(h.artifacts.createDownloadTicket).not.toHaveBeenCalled();
+    expect(clicked).toEqual([]);
+  });
+
+  it("starts the download when nothing refuses it", async () => {
+    renderRepo();
+    await userEvent.click(await screen.findByRole("button", { name: "Download config.yaml" }));
+    await waitFor(() => expect(clicked).toEqual(["/dl/demo/team/config.yaml?ticket=tk"]));
+  });
+
+  it("does not ask first for a remote, where the check could fetch from upstream", async () => {
+    renderRepo({ repo_type: "remote" });
+    await userEvent.click(await screen.findByRole("button", { name: "Download config.yaml" }));
+    await waitFor(() => expect(clicked).toHaveLength(1));
+    expect(h.artifacts.downloadRefusal).not.toHaveBeenCalled();
   });
 });
