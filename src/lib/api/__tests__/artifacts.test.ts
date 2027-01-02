@@ -39,6 +39,18 @@ describe("artifactsApi", () => {
     expect(result.pagination).toEqual({ total: 1 });
   });
 
+  it("findRow returns the listing row of exactly this path (#1364)", async () => {
+    const items = [{ id: "a1", path: "org/x.jar" }, { id: "a2", path: "org/x.jar.sha1" }];
+    mockListArtifacts.mockResolvedValue({ data: { items }, error: undefined });
+    const { artifactsApi } = await import("../artifacts");
+    expect((await artifactsApi.findRow("m2", "org/x.jar"))?.id).toBe("a1");
+    expect(mockListArtifacts).toHaveBeenCalledWith({
+      path: { key: "m2" },
+      query: expect.objectContaining({ path_prefix: "org/x.jar" }),
+    });
+    expect(await artifactsApi.findRow("m2", "org/x")).toBeUndefined();
+  });
+
   it("list throws on error", async () => {
     mockListArtifacts.mockResolvedValue({ data: undefined, error: "fail" });
     const { artifactsApi } = await import("../artifacts");

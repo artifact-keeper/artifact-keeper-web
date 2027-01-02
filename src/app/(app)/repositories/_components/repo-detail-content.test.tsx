@@ -915,6 +915,7 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
   beforeEach(() => {
     cleanup();
     repository.format = "docker";
+    repository.repo_type = "local";
     h.searchParams = new URLSearchParams("view=grouped");
     h.artifactsQueryKeys = [];
     h.artifactsQueryFns = [];
@@ -923,6 +924,7 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
   afterEach(() => {
     cleanup();
     repository.format = "generic";
+    repository.repo_type = "virtual";
     h.searchParams = new URLSearchParams();
     h.artifactsQueryKeys = [];
     h.artifactsQueryFns = [];

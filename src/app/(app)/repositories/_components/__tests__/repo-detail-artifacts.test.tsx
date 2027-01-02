@@ -1,0 +1,216 @@
+// @vitest-environment jsdom
+import React from "react";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import "@testing-library/jest-dom/vitest";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+// The Artifacts tab and the detail dialog with the real query client, table,
+// grouped lists and dialogs; only the API modules and unrelated tabs are faked.
+
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
+});
+
+const h = vi.hoisted(() => ({
+  search: "",
+  user: { is_admin: true } as { is_admin: boolean } | null,
+  repo: {} as Record<string, unknown>,
+  artifacts: {} as Record<string, ReturnType<typeof vi.fn>>,
+  repositories: {} as Record<string, ReturnType<typeof vi.fn>>,
+  toast: {} as Record<string, ReturnType<typeof vi.fn>>,
+}));
+
+vi.mock("next/navigation", () => {
+  const router = { push: vi.fn(), replace: vi.fn() };
+  return {
+    useRouter: () => router,
+    useSearchParams: () => new URLSearchParams(h.search),
+  };
+});
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: h.user !== null, user: h.user }),
+}));
+vi.mock("@/providers/system-config-provider", () => ({
+  useSystemConfig: () => ({ config: { max_upload_size_bytes: 0 } }),
+}));
+vi.mock("sonner", () => {
+  h.toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+  return { toast: h.toast };
+});
+vi.mock("@/lib/api/repositories", () => {
+  h.repositories = { get: vi.fn(), listMembers: vi.fn() };
+  return { repositoriesApi: h.repositories };
+});
+vi.mock("@/lib/api/artifacts", () => {
+  h.artifacts = {
+    listGrouped: vi.fn(),
+    get: vi.fn(),
+    findRow: vi.fn(),
+    getById: vi.fn(),
+    getStats: vi.fn(),
+    delete: vi.fn(),
+    upload: vi.fn(),
+    createDownloadTicket: vi.fn(),
+    getDownloadUrl: vi.fn((key: string, path: string) => `/dl/${key}/${path}`),
+    getAbsoluteDownloadUrl: vi.fn((key: string, path: string) => `http://ak.test/dl/${key}/${path}`),
+  };
+  return { artifactsApi: h.artifacts };
+});
+vi.mock("@/lib/api/security", () => ({
+  securityApi: { getRepoSecurity: vi.fn().mockResolvedValue({}), triggerScan: vi.fn() },
+}));
+vi.mock("@/lib/api/admin", () => ({
+  adminApi: { getHealth: vi.fn().mockResolvedValue({ version: "1.13.11" }) },
+}));
+vi.mock("@/hooks/use-format-handlers", () => ({
+  useFormatHandlers: () => ({ data: undefined, isPending: false }),
+}));
+vi.mock("@/hooks/use-upstream-mode", () => ({ useUpstreamMode: () => ({ data: undefined }) }));
+vi.mock("@/hooks/use-instance-quota", () => ({ useInstanceQuota: () => undefined }));
+vi.mock("@/components/setup/repo-setup-guide", () => ({ RepoSetupGuide: () => <div /> }));
+vi.mock("@/components/setup/ci-token-dialog", () => ({ CiTokenCard: () => <div /> }));
+vi.mock("../sbom-tab-content", () => ({ SbomTabContent: () => <div /> }));
+vi.mock("../security-tab-content", () => ({ SecurityTabContent: () => <div /> }));
+vi.mock("../package-analysis-tab-content", () => ({ PackageAnalysisTabContent: () => <div /> }));
+vi.mock("../health-tab-content", () => ({ HealthTabContent: () => <div /> }));
+vi.mock("../notifications-tab-content", () => ({ NotificationsTabContent: () => <div /> }));
+vi.mock("../virtual-members-panel", () => ({ VirtualMembersPanel: () => <div /> }));
+vi.mock("../packages-tab-content", () => ({ PackagesTabContent: () => <div /> }));
+vi.mock("../repo-settings-tab", () => ({ RepoSettingsTab: () => <div /> }));
+vi.mock("../repo-labels-panel", () => ({ RepoLabelsPanel: () => <div /> }));
+vi.mock("../repo-storage-panel", () => ({ RepoStoragePanel: () => <div /> }));
+vi.mock("../repo-folder-storage-panel", () => ({ RepoFolderStoragePanel: () => <div /> }));
+vi.mock("../conda-allowlist-summary", () => ({ CondaAllowlistSummary: () => <div /> }));
+vi.mock("../proxy-scan-summary", () => ({ ProxyScanSummarySection: () => <div /> }));
+
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { RepoDetailContent } from "../repo-detail-content";
+
+const ROW = {
+  id: "a1",
+  repository_key: "demo",
+  path: "team/config.yaml",
+  name: "config.yaml",
+  size_bytes: 10,
+  checksum_sha256: "c".repeat(64),
+  content_type: "application/x-yaml",
+  download_count: 0,
+  created_at: "2026-07-01T00:00:00Z",
+  quarantine_status: "not_quarantined",
+};
+
+function page(items: unknown[], total = items.length, extra = {}) {
+  return { items, pagination: { page: 1, per_page: 20, total, total_pages: 1 }, ...extra };
+}
+
+let client: QueryClient;
+function renderRepo(repo: Record<string, unknown> = {}, search = "tab=artifacts") {
+  h.search = search;
+  h.repositories.get.mockResolvedValue({
+    id: "r1",
+    key: "demo",
+    name: "Demo",
+    format: "generic",
+    repo_type: "local",
+    ...repo,
+  });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <RepoDetailContent repoKey="demo" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  h.user = { is_admin: true };
+  for (const fn of [...Object.values(h.artifacts), ...Object.values(h.toast)]) fn.mockClear();
+  h.artifacts.listGrouped.mockReset().mockResolvedValue(page([ROW]));
+  h.artifacts.get.mockReset().mockResolvedValue(ROW);
+  h.artifacts.findRow.mockReset().mockResolvedValue(undefined);
+  h.artifacts.getById.mockReset().mockResolvedValue(ROW);
+  h.artifacts.getStats.mockReset().mockResolvedValue(null);
+  h.artifacts.delete.mockReset().mockResolvedValue(undefined);
+  h.repositories.listMembers.mockReset().mockResolvedValue({ members: [] });
+});
+afterEach(cleanup);
+
+describe("a file of the grouped Maven view (#1364)", () => {
+  const JAR = "com/example/demo/1.0.0/demo-1.0.0.jar";
+  const jarRow = { ...ROW, id: "jar", path: JAR, name: "demo" };
+  const grouped = page([], 1, {
+    components: [
+      {
+        id: "c1",
+        repository_key: "demo",
+        group_id: "com.example",
+        artifact_id: "demo",
+        version: "1.0.0",
+        artifact_files: ["demo-1.0.0.jar"],
+        size_bytes: 10,
+        download_count: 0,
+        created_at: "2026-07-01T00:00:00Z",
+      },
+    ],
+  });
+
+  async function clickJar(repoType: string) {
+    h.artifacts.listGrouped.mockResolvedValue(grouped);
+    renderRepo({ format: "maven", repo_type: repoType });
+    await userEvent.click(await screen.findByRole("button", { name: /com\.example/ }));
+    await userEvent.click(await screen.findByText("demo-1.0.0.jar"));
+  }
+
+  it("opens from the listing row on a remote, where the by-path route answers 404", async () => {
+    h.artifacts.get.mockRejectedValue(new Error("Failed to fetch artifact: 404"));
+    h.artifacts.findRow.mockResolvedValue(jarRow);
+    await clickJar("remote");
+
+    expect(within(await screen.findByRole("dialog")).getByText(JAR)).toBeInTheDocument();
+    expect(h.artifacts.findRow).toHaveBeenCalledWith("demo", JAR);
+    expect(h.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("opens from the listing row on a virtual, without asking the route that streams the file", async () => {
+    h.artifacts.findRow.mockResolvedValue(jarRow);
+    await clickJar("virtual");
+
+    expect(within(await screen.findByRole("dialog")).getByText(JAR)).toBeInTheDocument();
+    expect(h.artifacts.get).not.toHaveBeenCalled();
+  });
+
+  it("finds a proxied file of a virtual in its remote member", async () => {
+    h.repositories.listMembers.mockResolvedValue({
+      members: [
+        { member_repo_key: "hosted", member_repo_type: "local", priority: 1 },
+        { member_repo_key: "central", member_repo_type: "remote", priority: 2 },
+      ],
+    });
+    h.artifacts.findRow.mockImplementation(async (key: string) =>
+      key === "central" ? { ...jarRow, repository_key: "central" } : undefined,
+    );
+    await clickJar("virtual");
+
+    expect(within(await screen.findByRole("dialog")).getByText(JAR)).toBeInTheDocument();
+    expect(h.artifacts.findRow.mock.calls.map(([key]) => key)).toEqual(["demo", "central"]);
+  });
+
+  it("says so when no listing has the file", async () => {
+    await clickJar("virtual");
+    await waitFor(() =>
+      expect(h.toast.error).toHaveBeenCalledWith("Could not load details for demo-1.0.0.jar"),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

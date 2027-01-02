@@ -267,6 +267,20 @@ export const artifactsApi = {
     return adaptArtifact(assertData(data, 'artifactsApi.getById'));
   },
 
+  /**
+   * The listing row of one file, or undefined when the listing has none. The
+   * listing also describes proxied files and the files of a virtual
+   * repository's members, which the by-path route of `get` does not (#1364).
+   */
+  findRow: async (repoKey: string, artifactPath: string): Promise<Artifact | undefined> => {
+    // Sorted by path, so the file itself comes before e.g. its `.sha1`.
+    const { items } = await artifactsApi.list(repoKey, {
+      path_prefix: artifactPath,
+      per_page: 10,
+    });
+    return items.find((a) => a.path === artifactPath);
+  },
+
   delete: async (repoKey: string, artifactPath: string): Promise<void> => {
     await unwrap(deleteArtifact({ path: { key: repoKey, path: artifactPath } }));
   },

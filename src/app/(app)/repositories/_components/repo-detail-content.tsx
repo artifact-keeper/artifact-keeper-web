@@ -840,10 +840,38 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   // Grouped (Maven) view only knows a file's path, not its full Artifact
   // record.  Fetch the detail on demand so clicking a file row inside a GAV
   // group opens the same dialog as the flat list (issues #444, #445).
+  const repoType = repository?.repo_type;
+  const loadArtifact = useCallback(
+    async (filePath: string): Promise<Artifact> => {
+      // For a virtual repository the by-path route streams the file itself and
+      // for a proxied file of a remote one it is a 404, so both take the
+      // listing row (#1364).
+      if (repoType !== "virtual") {
+        try {
+          return await artifactsApi.get(repoKey, filePath);
+        } catch (err) {
+          if (repoType !== "remote") throw err;
+        }
+      }
+      let row = await artifactsApi.findRow(repoKey, filePath);
+      if (!row && repoType === "virtual") {
+        // A virtual's own listing leaves out what its remote members cached.
+        const { members } = await repositoriesApi.listMembers(repoKey);
+        for (const m of members) {
+          if (m.member_repo_type !== "remote") continue;
+          row = await artifactsApi.findRow(m.member_repo_key, filePath).catch(() => undefined);
+          if (row) break;
+        }
+      }
+      if (!row) throw new Error("Artifact not found");
+      return row;
+    },
+    [repoKey, repoType],
+  );
   const showDetailByPath = useCallback(
     async (filePath: string, filename: string) => {
       try {
-        const artifact = await artifactsApi.get(repoKey, filePath);
+        const artifact = await loadArtifact(filePath);
         setSelectedArtifact(artifact);
         setArtifactTab("details");
         setDetailOpen(true);
@@ -851,7 +879,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
         toast.error(`Could not load details for ${filename}`);
       }
     },
-    [repoKey],
+    [loadArtifact],
   );
 
   // --- artifact columns ---
