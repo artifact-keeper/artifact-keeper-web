@@ -648,13 +648,15 @@ describe("RepoSetupGuide", () => {
       expect(text).toContain("generic artifact upload routes refuse MCP repositories");
     });
 
-    it("labels an open catalog instead of the packages-first note", async () => {
+    it("says that an open policy still needs the package in a backing repository (#1434)", async () => {
       const user = userEvent.setup();
       render(<RepoSetupGuide repo={mcp({ mcp_package_policy: "open" })} />);
       await user.click(screen.getByRole("tab", { name: "Publish" }));
       const text = panelText("Publish");
-      expect(text).toContain("package policy is open");
-      expect(text).not.toContain("your package to Artifact Keeper first");
+      expect(text).toContain("package policy is open: an entry may also name another registry");
+      expect(text).toContain("your package to Artifact Keeper first");
+      expect(text).toContain("served from there and gated");
+      expect(text).not.toContain("nothing is resolved");
     });
 
     it("replaces Publish with the approval note on a Remote repository", async () => {

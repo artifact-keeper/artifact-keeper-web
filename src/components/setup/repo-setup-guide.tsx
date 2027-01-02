@@ -786,18 +786,21 @@ function getMcpClientVariants(repo: Repository): SetupClientVariant[] {
     },
   ];
 
-  const policyStep: SetupStep =
-    repo.mcp_package_policy === "open"
-      ? {
-          title: "Open catalog",
-          description:
-            "This repository's package policy is open: packages[] is stored and served as published, and nothing is resolved or gated.",
-        }
-      : {
-          title: "Publish the package first",
-          description:
-            "Under the own-repos package policy every package must already be in Artifact Keeper: publish (or pull through a Remote) your package to Artifact Keeper first, then publish the server.json. A refused publish answers 422 with one line naming the entry and the fix: mcp_external_registry (no backing repository for the registryType, mcpb included, or a registryBaseUrl or image host outside this instance), mcp_package_not_found (that exact version, tag or digest is not in the backing repository; pull it through first), mcp_package_version_unpinned (an npm, PyPI, NuGet or Cargo entry without version), mcp_oci_floating_tag (:latest or no tag), mcp_oci_legacy_fields (version, registryBaseUrl or fileSha256 on an OCI entry) and mcp_oci_not_an_image.",
-        };
+  // Both policies resolve and gate every package. `open` only accepts one that
+  // names another registry as well.
+  const open = repo.mcp_package_policy === "open";
+  const policyStep: SetupStep = {
+    title: "Publish the package first",
+    description: `Every package must already be in Artifact Keeper: publish (or pull through a Remote) your package to Artifact Keeper first, then publish the server.json. ${
+      open
+        ? "This repository's package policy is open: an entry may also name another registry. The package is still looked up by name and version in the backing repository, served from there and gated, so the same name has to mean the same package."
+        : "The package policy of this repository is own-repos: an entry may not name another registry."
+    } A refused publish answers 422 with one line naming the entry and the fix: mcp_external_registry (no backing repository for the registryType, mcpb included, or ${
+      open
+        ? "another registry than the upstream of the Remote that holds the package"
+        : "a registryBaseUrl or image host outside this instance"
+    }), mcp_package_not_found (that exact version, tag or digest is not in the backing repository; pull it through first), mcp_package_version_unpinned (an npm, PyPI, NuGet or Cargo entry without version), mcp_oci_floating_tag (:latest or no tag), mcp_oci_legacy_fields (version, registryBaseUrl or fileSha256 on an OCI entry) and mcp_oci_not_an_image.`,
+  };
 
   const publishVariant: SetupClientVariant = isRemoteMcpRepo(repo)
     ? {
