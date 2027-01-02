@@ -27,6 +27,8 @@ interface StatCardProps {
   className?: string;
   /** Hover tooltip content. */
   tooltip?: ReactNode;
+  /** The value is not known, as when its request failed: shows "-" instead of a zero */
+  unavailable?: boolean;
 }
 
 const colorMap = {
@@ -50,14 +52,17 @@ const bgColorMap = {
 export function StatCard({
   icon: Icon,
   label,
-  value,
+  value: knownValue,
   description,
-  color = "default",
+  color: knownColor = "default",
   onClick,
   href,
   className,
   tooltip,
+  unavailable = false,
 }: StatCardProps) {
+  const value = unavailable ? "-" : knownValue;
+  const color = unavailable ? "default" : knownColor;
   const interactive = !!onClick || !!href;
   const card = (
     <Card

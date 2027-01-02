@@ -32,6 +32,7 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import { ListError } from "@/components/common/list-error";
 
 import { FORMAT_OPTIONS } from "./_lib/constants";
 import { StagingListItem } from "./_components/staging-list-item";
@@ -58,7 +59,7 @@ export default function StagingPage() {
   });
 
   // --- query ---
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [
       "staging-repositories",
       formatFilter === "__all__" ? undefined : formatFilter,
@@ -158,6 +159,8 @@ export default function StagingPage() {
               </div>
             ))}
           </div>
+        ) : error && !data?.items.length ? (
+          <ListError error={error} onRetry={refetch} />
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <Package className="size-8 mb-2 opacity-50" />

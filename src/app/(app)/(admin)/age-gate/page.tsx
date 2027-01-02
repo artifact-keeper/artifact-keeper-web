@@ -5,7 +5,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useState, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Hourglass, RefreshCw, AlertCircle, AlertTriangle, Loader2 } from "lucide-react";
+import { Hourglass, RefreshCw, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -17,7 +17,7 @@ import {
   type AgeGateStatus,
 } from "@/lib/api/age-gate";
 import { adminApi } from "@/lib/api/admin";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 import { formatDate } from "@/lib/utils";
 
@@ -43,6 +43,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { ListError } from "@/components/common/list-error";
 
 /** Colour the status control so a decided row still reads at a glance. */
 const STATUS_TRIGGER_CLASS: Record<string, string> = {
@@ -288,15 +289,12 @@ export default function AgeGatePage() {
       )}
 
       {statuses.length > 0 && !isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load the age gate queue</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load the age gate queue"
+          error={error}
+          onRetry={refetch}
+          stale={rows.length > 0}
+        />
       )}
 
       {statuses.length > 0 && !isLoading && !isError && rows.length === 0 && (
@@ -307,7 +305,7 @@ export default function AgeGatePage() {
         </div>
       )}
 
-      {statuses.length > 0 && !isLoading && !isError && rows.length > 0 && (
+      {statuses.length > 0 && !isLoading && rows.length > 0 && (
         <div className="overflow-x-auto rounded-md border">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left">

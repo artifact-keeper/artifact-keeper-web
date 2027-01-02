@@ -69,7 +69,7 @@ export default function DtProjectsPage() {
   const [pageSize, setPageSize] = useState(20);
 
   // -- fetch DT status --
-  const { data: dtStatus } = useQuery({
+  const { data: dtStatus, error: statusError, refetch: refetchStatus } = useQuery({
     queryKey: ["dt", "status"],
     queryFn: dtApi.getStatus,
   });
@@ -80,6 +80,8 @@ export default function DtProjectsPage() {
   const {
     data: projects,
     isLoading: projectsLoading,
+    error: projectsError,
+    refetch: refetchProjects,
   } = useQuery({
     queryKey: ["dt", "projects"],
     queryFn: dtApi.listProjects,
@@ -302,6 +304,8 @@ export default function DtProjectsPage() {
           setPage(1);
         }}
         loading={projectsLoading}
+        error={projectsError ?? statusError}
+        onRetry={projectsError ? refetchProjects : refetchStatus}
         emptyMessage={
           searchQuery.trim()
             ? "No projects match your search."

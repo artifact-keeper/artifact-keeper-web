@@ -50,6 +50,10 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 // The trust-policy card has its own query and its own test.
+// Has a query of its own, which the shared answer below would fail as well
+vi.mock("./signing-repositories-panel", () => ({
+  SigningRepositoriesPanel: () => null,
+}));
 vi.mock("./_components/attestation-policy-card", () => ({
   AttestationPolicyCard: () => <div data-stub="attestation-policy-card" />,
 }));

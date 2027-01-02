@@ -82,6 +82,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ListError } from "@/components/common/list-error";
 
 // ---------------------------------------------------------------------------
 // Provider type helpers
@@ -237,7 +238,7 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
   const queryClient = useQueryClient();
   const qKey = [...QUERY_KEYS.CI_OIDC_MAPPINGS, provider.id];
 
-  const { data: mappings, isLoading } = useQuery({
+  const { data: mappings, isLoading, error, refetch } = useQuery({
     queryKey: qKey,
     queryFn: () => ciOidcApi.listMappings(provider.id),
   });
@@ -428,6 +429,8 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
         </div>
+      ) : error && !mappings?.length ? (
+        <ListError error={error} onRetry={refetch} />
       ) : mappings && mappings.length > 0 ? (
         <Table>
           <TableHeader>
@@ -705,7 +708,7 @@ export default function CiOidcPage() {
   const [form, setForm] = useState<ProviderForm>(BLANK_PROVIDER_FORM);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  const { data: providers, isLoading } = useQuery({
+  const { data: providers, isLoading, error, refetch } = useQuery({
     queryKey: QUERY_KEYS.CI_OIDC,
     queryFn: ciOidcApi.list,
   });
@@ -857,6 +860,8 @@ const toggleMutation = useMutation({
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
+          ) : error && !providers?.length ? (
+            <ListError error={error} onRetry={refetch} />
           ) : providers && providers.length > 0 ? (
             <div className="divide-y">
               {providers.map((p) => {

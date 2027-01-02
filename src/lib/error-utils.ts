@@ -308,6 +308,12 @@ export function isForbiddenError(error: unknown): boolean {
   );
 }
 
+/** Whether the backend said that the thing does not exist, and not merely that the request failed. */
+export function isNotFoundError(error: unknown): boolean {
+  if (!isPlainObject(error)) return false;
+  return extractHttpStatus(error) === 404 || errorCode(error) === 'NOT_FOUND';
+}
+
 /**
  * Patterns the backend uses when rejecting a password that was recently used.
  * Kept as a single source of truth so both the change-password page and

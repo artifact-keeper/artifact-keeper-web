@@ -62,6 +62,8 @@ import { PromotionDialog } from "./promotion-dialog";
 import { RejectionDialog } from "./rejection-dialog";
 import { PromotionHistory } from "./promotion-history";
 import { SafeText } from "@/components/common/safe-text";
+import { ListError } from "@/components/common/list-error";
+import { isNotFoundError } from "@/lib/error-utils";
 
 interface StagingDetailContentProps {
   repoKey: string;
@@ -99,13 +101,13 @@ export function StagingDetailContent({
   const [rejectionOpen, setRejectionOpen] = useState(false);
 
   // --- queries ---
-  const { data: repository, isLoading: repoLoading } = useQuery({
+  const { data: repository, isLoading: repoLoading, error: repoError, refetch: refetchRepo } = useQuery({
     queryKey: ["repository", repoKey],
     queryFn: () => repositoriesApi.get(repoKey),
     enabled: !!repoKey,
   });
 
-  const { data: artifactsData, isLoading: artifactsLoading } = useQuery({
+  const { data: artifactsData, isLoading: artifactsLoading, error: artifactsError, refetch: refetchArtifacts } = useQuery({
     queryKey: ["staging-artifacts", repoKey, searchQuery, page, pageSize],
     queryFn: () =>
       promotionApi.listStagingArtifacts(repoKey, {
@@ -187,6 +189,16 @@ export function StagingDetailContent({
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-64" />
       </div>
+    );
+  }
+
+  if (!repository && repoError && !isNotFoundError(repoError)) {
+    return (
+      <ListError
+        title="Couldn't load this staging repository"
+        error={repoError}
+        onRetry={refetchRepo}
+      />
     );
   }
 
@@ -347,6 +359,13 @@ export function StagingDetailContent({
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
+          ) : artifactsError && artifacts.length === 0 ? (
+            <ListError
+              className="rounded-md border"
+              error={artifactsError}
+              onRetry={refetchArtifacts}
+              onPreviousPage={page > 1 ? () => goToPage(page - 1) : undefined}
+            />
           ) : artifacts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-md">
               <Package className="size-8 mb-2 opacity-50" />

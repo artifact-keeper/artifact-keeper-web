@@ -170,7 +170,7 @@ export default function BackupsPage() {
     enabled: !!user?.is_admin,
     refetchInterval: 10000,
   });
-  const { data, isLoading, isFetching } = useQuery(backupsQuery(statusFilter));
+  const { data, isLoading, isFetching, error, refetch } = useQuery(backupsQuery(statusFilter));
   // Whatever the table is filtered by. Without a filter it is the same cache entry.
   const { data: allData } = useQuery(backupsQuery("__all__"));
 
@@ -539,22 +539,26 @@ export default function BackupsPage() {
           label="Total Backups"
           value={allData?.total ?? 0}
           color="blue"
+          unavailable={!allData}
         />
         <StatCard
           icon={CheckCircle2}
           label="Completed"
           value={completedBackups}
           color="green"
+          unavailable={!allData}
         />
         <StatCard
           icon={HardDrive}
           label="Total Backup Size"
           value={formatBytes(totalSize)}
           color="purple"
+          unavailable={!allData}
         />
         <StatCard
           icon={CalendarDays}
           label="Last Backup"
+          unavailable={!allData}
           value={
             lastBackup
               ? new Date(lastBackup.created_at).toLocaleDateString()
@@ -591,7 +595,7 @@ export default function BackupsPage() {
       </div>
 
       {/* Table */}
-      {!isLoading && backups.length === 0 && statusFilter === "__all__" ? (
+      {!isLoading && !error && backups.length === 0 && statusFilter === "__all__" ? (
         <EmptyState
           icon={Archive}
           title="No backups yet"
@@ -608,6 +612,8 @@ export default function BackupsPage() {
           columns={columns}
           data={backups}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           emptyMessage="No backups with this status."
           rowKey={(b) => b.id}
         />

@@ -104,7 +104,7 @@ export default function LicensePoliciesPage() {
   const [form, setForm] = useState<PolicyForm>(EMPTY_FORM);
 
   // -- queries --
-  const { data: policies, isLoading } = useQuery({
+  const { data: policies, isLoading, error, refetch } = useQuery({
     queryKey: ["license-policies"],
     queryFn: () => sbomApi.listPolicies(),
     enabled: !!user?.is_admin,
@@ -381,7 +381,7 @@ export default function LicensePoliciesPage() {
         }
       />
 
-      {!isLoading && (policies?.length ?? 0) === 0 ? (
+      {!isLoading && !error && (policies?.length ?? 0) === 0 ? (
         <EmptyState
           icon={Scale}
           title="No license policies"
@@ -398,6 +398,8 @@ export default function LicensePoliciesPage() {
           columns={columns}
           data={policies ?? []}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           emptyMessage="No policies found."
           rowKey={(p) => p.id}
           onRowClick={handleEdit}

@@ -82,14 +82,14 @@ export default function MonitoringPage() {
   const [suppressTarget, setSuppressTarget] = useState<AlertState | null>(null);
   const [suppressHours, setSuppressHours] = useState("1");
 
-  const { data: alerts, isLoading: alertsLoading } = useQuery({
+  const { data: alerts, isLoading: alertsLoading, error: alertsError, refetch: refetchAlerts } = useQuery({
     queryKey: ["monitoring-alerts"],
     queryFn: () => monitoringApi.getAlerts(),
     enabled: !!user?.is_admin,
     refetchInterval: 30000,
   });
 
-  const { data: healthLog, isLoading: logLoading } = useQuery({
+  const { data: healthLog, isLoading: logLoading, error: logError, refetch: refetchLog } = useQuery({
     queryKey: ["monitoring-log", serviceFilter],
     queryFn: () =>
       monitoringApi.getHealthLog({
@@ -270,6 +270,8 @@ export default function MonitoringPage() {
         <EmptyState
           icon={Activity}
           title="No alert data"
+          error={alertsError}
+          onRetry={refetchAlerts}
           description="Run a health check to start monitoring services."
           action={
             <Button size="sm" onClick={() => checkMutation.mutate()}>
@@ -317,6 +319,8 @@ export default function MonitoringPage() {
               <EmptyState
                 icon={Clock}
                 title="No health log entries"
+                error={logError}
+                onRetry={refetchLog}
                 description="Health checks are recorded every 60 seconds."
               />
             </div>

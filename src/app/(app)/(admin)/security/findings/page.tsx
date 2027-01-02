@@ -25,6 +25,7 @@ import { FilterSelect } from "@/components/common/filter-select";
 import { PageHeader } from "@/components/common/page-header";
 import { SeverityBadge, severityRank } from "@/components/common/severity-badge";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
+import { ListError } from "@/components/common/list-error";
 import { formatRelativeTimestamp } from "@/lib/cache-time";
 import { ApiError, apiErrorMessage } from "@/lib/api/fetch";
 import { isForbiddenError, toUserMessage } from "@/lib/error-utils";
@@ -146,8 +147,7 @@ function FindingsPageContent() {
       setPage(1);
     },
     loading: isLoading,
-    // On an error the alert above says why; "nothing matches" would be wrong.
-    emptyMessage: error ? "No vulnerabilities to show." : "Nothing matches these filters.",
+    emptyMessage: "Nothing matches these filters.",
   };
 
   const scope = [(byArtifact ? undefined : severity) ?? "All", state && state !== "all" ? state : null]
@@ -221,15 +221,18 @@ function FindingsPageContent() {
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
-        >
-          {findingsErrorMessage(error)}
-        </div>
+        <ListError
+          className="rounded-md border"
+          title="Couldn't load the vulnerabilities"
+          message={findingsErrorMessage(error)}
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
-      {byArtifact ? (
+      {error && !data ? null : byArtifact ? (
         <DataTable
           {...tableProps}
           columns={artifactColumns(goToArtifact)}

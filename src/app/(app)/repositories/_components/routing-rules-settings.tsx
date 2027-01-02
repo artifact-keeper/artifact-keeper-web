@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ListError } from "@/components/common/list-error";
 
 interface RoutingRulesSettingsProps {
   repository: Repository;
@@ -44,7 +45,7 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
     [repository.key]
   );
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey,
     queryFn: () => repositoriesApi.getRoutingRules(repository.key),
   });
@@ -191,7 +192,14 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
         </div>
       ) : (
         <div className="space-y-4">
-          {rules.length === 0 ? (
+          {error && !data ? (
+            <ListError
+              className="rounded-md border"
+              title="Couldn't load the routing rules"
+              error={error}
+              onRetry={refetch}
+            />
+          ) : rules.length === 0 ? (
             <div className="rounded-md border border-dashed p-6 text-center">
               <p className="text-sm text-muted-foreground">
                 No routing rules configured. Requests are forwarded upstream

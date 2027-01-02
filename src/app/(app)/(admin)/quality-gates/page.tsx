@@ -68,6 +68,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ListError } from "@/components/common/list-error";
 
 // -- Gate form state --
 
@@ -521,13 +522,13 @@ export default function QualityGatesPage() {
   const [editForm, setEditForm] = useState<GateFormState>(emptyForm);
 
   // -- Queries --
-  const { data: gates, isLoading: gatesLoading } = useQuery({
+  const { data: gates, isLoading: gatesLoading, error: gatesError, refetch: refetchGates } = useQuery({
     queryKey: ["quality-gates"],
     queryFn: () => qualityGatesApi.listGates(),
     enabled: !!user?.is_admin,
   });
 
-  const { data: dashboard, isLoading: dashLoading } = useQuery({
+  const { data: dashboard, isLoading: dashLoading, error: dashError, refetch: refetchDash } = useQuery({
     queryKey: ["quality-health-dashboard"],
     queryFn: () => qualityGatesApi.getHealthDashboard(),
     enabled: !!user?.is_admin,
@@ -748,6 +749,13 @@ export default function QualityGatesPage() {
             </Card>
           )}
         </>
+      ) : dashError ? (
+        <ListError
+          className="rounded-md border"
+          title="Couldn't load the health scores"
+          error={dashError}
+          onRetry={refetchDash}
+        />
       ) : null}
 
       {/* Gate Stats */}
@@ -763,18 +771,21 @@ export default function QualityGatesPage() {
             icon={ShieldCheck}
             label="Total Gates"
             value={gates?.length ?? 0}
+            unavailable={!gates}
             color="blue"
           />
           <StatCard
             icon={CheckCircle2}
             label="Enabled"
             value={enabledCount}
+            unavailable={!gates}
             color="green"
           />
           <StatCard
             icon={AlertTriangle}
             label="Blocking"
             value={blockCount}
+            unavailable={!gates}
             color={blockCount > 0 ? "red" : "default"}
           />
         </div>
@@ -797,6 +808,8 @@ export default function QualityGatesPage() {
               <EmptyState
                 icon={ShieldCheck}
                 title="No quality gates"
+                error={gatesError}
+                onRetry={refetchGates}
                 description="Create a quality gate to enforce minimum standards for your artifacts."
                 action={
                   <Button

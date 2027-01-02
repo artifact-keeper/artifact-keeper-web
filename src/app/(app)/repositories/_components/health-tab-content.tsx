@@ -8,6 +8,8 @@ import { HealthBadge, UNRATED_EXPLANATION } from "@/components/health-badge";
 
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ListError } from "@/components/common/list-error";
+import { isNotFoundError } from "@/lib/error-utils";
 
 interface HealthTabContentProps {
   artifact: Artifact;
@@ -55,7 +57,7 @@ const SCORE_COMPONENTS = [
 ];
 
 export function HealthTabContent({ artifact }: HealthTabContentProps) {
-  const { data: health, isLoading, error } = useQuery({
+  const { data: health, isLoading, error, refetch } = useQuery({
     queryKey: ["artifact-health", artifact.id],
     queryFn: () => qualityGatesApi.getArtifactHealth(artifact.id),
     retry: false,
@@ -73,7 +75,11 @@ export function HealthTabContent({ artifact }: HealthTabContentProps) {
     );
   }
 
-  if (error || !health) {
+  if (error && !health && !isNotFoundError(error)) {
+    return <ListError title="Couldn't load the health data" error={error} onRetry={refetch} />;
+  }
+
+  if (!health) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
         <HeartPulse className="size-8 mb-2 opacity-40" />

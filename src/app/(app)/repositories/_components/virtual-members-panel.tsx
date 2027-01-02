@@ -30,6 +30,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
+import { ListError } from "@/components/common/list-error";
 
 interface VirtualMembersPanelProps {
   repository: Repository;
@@ -56,7 +57,7 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
   const [memberToRemove, setMemberToRemove] = useState<VirtualRepoMember | null>(null);
 
   // Fetch members for this virtual repo
-  const { data: membersData, isLoading: membersLoading } = useQuery({
+  const { data: membersData, isLoading: membersLoading, error: membersError, refetch: refetchMembers } = useQuery({
     queryKey: ["virtual-members", repository.key],
     queryFn: () => repositoriesApi.listMembers(repository.key),
     enabled: repository.repo_type === "virtual",
@@ -201,7 +202,13 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
         </div>
       )}
 
-      {sortedMembers.length === 0 ? (
+      {membersError && !membersData ? (
+        <ListError
+          className="rounded-lg border"
+          error={membersError}
+          onRetry={refetchMembers}
+        />
+      ) : sortedMembers.length === 0 ? (
         <div className="border rounded-lg p-6 text-center text-muted-foreground">
           {membersData?.notice ? (
             <p className="text-sm">{membersData.notice}</p>

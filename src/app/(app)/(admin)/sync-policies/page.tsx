@@ -4,7 +4,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Workflow, Plus, Trash2, Pencil, AlertCircle, AlertTriangle, RotateCcw, Loader2 } from "lucide-react";
+import { Workflow, Plus, Trash2, Pencil, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -15,7 +15,7 @@ import {
   type SyncPolicy,
   type CreateSyncPolicyRequest,
 } from "@/lib/api/sync-policies";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { ListError } from "@/components/common/list-error";
 
 const QUERY_KEY = ["sync-policies"];
 // `pull` is not implemented and the backend refuses it (artifact-keeper#5293):
@@ -66,7 +67,7 @@ export default function SyncPoliciesPage() {
   const [form, setForm] = useState<CreateSyncPolicyRequest>(emptyForm);
   const [deleteTarget, setDeleteTarget] = useState<SyncPolicy | null>(null);
 
-  const { data: policies, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: policies, isLoading, isError, error, refetch } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => syncPoliciesApi.list(),
     enabled: !!user?.is_admin,
@@ -183,15 +184,12 @@ export default function SyncPoliciesPage() {
       )}
 
       {!isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load sync policies</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RotateCcw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load sync policies"
+          error={error}
+          onRetry={refetch}
+          stale={rows.length > 0}
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (
@@ -202,7 +200,7 @@ export default function SyncPoliciesPage() {
         </div>
       )}
 
-      {!isLoading && !isError && rows.length > 0 && (
+      {!isLoading && rows.length > 0 && (
         <ul className="divide-y rounded-md border">
           {rows.map((p) => {
             const missing = missingTargets(p);

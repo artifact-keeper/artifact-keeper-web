@@ -216,7 +216,7 @@ export function McpToolsTab({
   const { user } = useAuth();
   const qc = useQueryClient();
   const [picked, setPicked] = useState<string | null>(null);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: mcpKeys.capabilities(repoKey, name, version),
     queryFn: () => mcpApi.capabilities(repoKey, name, version),
   });
@@ -243,7 +243,14 @@ export function McpToolsTab({
     );
   }
   if (!data) {
-    return <EmptyState icon={Wrench} title="Capabilities are not available on this server" />;
+    return (
+      <EmptyState
+        icon={Wrench}
+        title="Capabilities are not available on this server"
+        error={error}
+        onRetry={refetch}
+      />
+    );
   }
 
   const canProbe = data.introspection.probeEnabled || data.introspection.sandboxEnabled;

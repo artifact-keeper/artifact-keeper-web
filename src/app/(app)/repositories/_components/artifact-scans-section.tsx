@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldAlert, AlertTriangle, Clock } from "lucide-react";
+import { ShieldAlert, Clock } from "lucide-react";
 
 import { useAuth } from "@/providers/auth-provider";
 import { securityApi } from "@/lib/api/security";
@@ -27,6 +27,7 @@ import {
   ScanTypeBadge,
   scanTypeLabel,
 } from "@/components/common/scan-type-badge";
+import { ListError } from "@/components/common/list-error";
 
 const SCAN_STATUS_BADGE: Record<string, string> = {
   completed: "text-emerald-600 bg-emerald-100 dark:bg-emerald-950/40",
@@ -67,7 +68,7 @@ export function ArtifactScansSection({
   const { user } = useAuth();
   const isAdmin = !!user?.is_admin;
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error, isPlaceholderData } = useQuery({
+  const { data, isLoading, isError, error, refetch, isPlaceholderData } = useQuery({
     queryKey: artifactScansKey(artifactId, page),
     queryFn: () =>
       securityApi.listArtifactScans(artifactId, {
@@ -186,20 +187,14 @@ export function ArtifactScansSection({
         )}
       </div>
 
-      {isError ? (
-        <div className="flex items-start gap-3 rounded-lg border border-red-300 bg-red-50 p-4 dark:border-red-800 dark:bg-red-950/30">
-          <AlertTriangle className="size-5 text-red-600 dark:text-red-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-medium text-red-800 dark:text-red-400">
-              Could not load scan results
-            </p>
-            <p className="text-xs text-red-700 dark:text-red-500 mt-1">
-              {error instanceof Error
-                ? error.message
-                : "Unable to load scan results for this artifact."}
-            </p>
-          </div>
-        </div>
+      {isError && !data ? (
+        <ListError
+          className="rounded-lg border"
+          title="Could not load scan results"
+          error={error}
+          onRetry={refetch}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       ) : isLoading ? (
         <Skeleton className="h-24 w-full" />
       ) : total === 0 ? (
@@ -228,6 +223,8 @@ export function ArtifactScansSection({
           onPageChange={setPage}
           fetching={isPlaceholderData}
           emptyMessage="No scan results"
+          error={error}
+          onRetry={refetch}
           rowKey={(s) => s.id}
         />
       )}

@@ -330,7 +330,7 @@ describe("SecurityScanDetailPage findings filters (#858)", () => {
     expect(alert).toHaveTextContent(/Allowed values/);
     // A rejected filter must not read as "no findings match".
     expect(screen.queryByTestId("dt-row")).toBeNull();
-    expect(screen.getByTestId("dt-total")).toHaveTextContent("0");
+    expect(screen.queryByTestId("dt-total")).toBeNull();
   });
 
   it("tells the user the filters excluded everything when nothing matches", () => {

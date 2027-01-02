@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle } from "@/components/ui/alert";
+import { ListError } from "@/components/common/list-error";
 
 // -- Grade distribution segment bar --
 
@@ -175,7 +176,7 @@ export default function HealthDashboardPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: dashboard, isLoading } = useQuery({
+  const { data: dashboard, isLoading, error, refetch } = useQuery({
     queryKey: ["health-dashboard"],
     queryFn: qualityGatesApi.getHealthDashboard,
     enabled: !!user?.is_admin,
@@ -351,6 +352,15 @@ export default function HealthDashboardPage() {
           <Skeleton className="h-48 rounded-lg" />
           <Skeleton className="h-64 rounded-lg" />
         </div>
+      )}
+
+      {error && !dashboard && !isLoading && (
+        <ListError
+          className="rounded-md border"
+          title="Couldn't load the health scores"
+          error={error}
+          onRetry={refetch}
+        />
       )}
 
       {dashboard && (

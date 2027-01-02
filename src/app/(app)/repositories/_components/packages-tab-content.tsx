@@ -51,6 +51,7 @@ import { PackageMetadataViewer } from "./package-metadata-viewer";
 import { McpServerGallery } from "./mcp-server-gallery";
 import { isMcpFormat } from "@/lib/mcp/format";
 import { SafeText } from "@/components/common/safe-text";
+import { ListError } from "@/components/common/list-error";
 
 interface PackagesTabContentProps {
   repositoryKey: string;
@@ -79,7 +80,7 @@ function CatalogPackagesTab({
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
 
   // Fetch packages for this repository
-  const { data: packagesData, isLoading: packagesLoading } = useQuery({
+  const { data: packagesData, isLoading: packagesLoading, error: packagesError, refetch: refetchPackages } = useQuery({
     queryKey: ["repo-packages", repositoryKey, search, page, pageSize],
     queryFn: () =>
       packagesApi.list({
@@ -104,7 +105,7 @@ function CatalogPackagesTab({
   });
 
   // Fetch versions for selected package
-  const { data: packageVersions, isLoading: versionsLoading } = useQuery({
+  const { data: packageVersions, isLoading: versionsLoading, error: versionsError, refetch: refetchVersions } = useQuery({
     queryKey: ["package-versions", selectedPackageId],
     queryFn: () => packagesApi.getVersions(selectedPackageId!),
     enabled: !!selectedPackageId,
@@ -127,6 +128,8 @@ function CatalogPackagesTab({
         pkg={selectedPkg}
         versions={packageVersions ?? []}
         versionsLoading={versionsLoading}
+        versionsError={versionsError}
+        onRetryVersions={refetchVersions}
         repositoryKey={repositoryKey}
         repositoryFormat={repositoryFormat}
         repositoryType={repositoryType}
@@ -233,6 +236,8 @@ function CatalogPackagesTab({
           setPage(1);
         }}
         loading={packagesLoading}
+        error={packagesError}
+        onRetry={refetchPackages}
         emptyMessage="No packages in this repository yet."
         rowKey={(p) => p.id}
         onRowClick={handleSelectPackage}
@@ -257,6 +262,8 @@ function PackageDetailView({
   pkg,
   versions,
   versionsLoading,
+  versionsError,
+  onRetryVersions,
   repositoryKey,
   repositoryFormat,
   repositoryType,
@@ -265,6 +272,8 @@ function PackageDetailView({
   pkg: Package;
   versions: PackageVersion[];
   versionsLoading: boolean;
+  versionsError: unknown;
+  onRetryVersions: () => unknown;
   repositoryKey: string;
   repositoryFormat: string;
   repositoryType?: string;
@@ -383,6 +392,8 @@ function PackageDetailView({
             <div className="flex items-center justify-center py-12">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>
+          ) : versionsError && versions.length === 0 ? (
+            <ListError error={versionsError} onRetry={onRetryVersions} />
           ) : versions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Tag className="size-8 text-muted-foreground/40 mb-2" />

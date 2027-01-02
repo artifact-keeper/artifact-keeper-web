@@ -66,6 +66,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
+import { ListError } from "@/components/common/list-error";
 import { VendoredAdvisoriesSummary } from "./vendored-advisories-summary";
 import { openSeverityBreakdown, OPEN_SEVERITY_COUNTS_HINT } from "@/lib/severity-counts";
 
@@ -258,7 +259,8 @@ export function SecurityTabContent({
   const {
     data: cveHistory,
     isLoading: cvesLoading,
-    isError: cvesFailed,
+    error: cvesError,
+    refetch: refetchCves,
   } = useQuery({
     queryKey: ["cve-history", artifact.id, finishedScans],
     queryFn: () => sbomApi.getCveHistory(artifact.id),
@@ -325,7 +327,7 @@ export function SecurityTabContent({
   });
 
   // DT project findings
-  const { data: dtFindings, isLoading: dtFindingsLoading } = useQuery({
+  const { data: dtFindings, isLoading: dtFindingsLoading, error: dtFindingsError, refetch: refetchDtFindings } = useQuery({
     queryKey: ["dt-project-findings", dtProjectUuid],
     queryFn: () => dtApi.getProjectFindings(dtProjectUuid!),
     enabled: dtEnabled && dtProjectUuid != null,
@@ -716,10 +718,13 @@ export function SecurityTabContent({
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-32 w-full" />
         </>
-      ) : analyzable && cvesFailed && !cveHistory ? (
-        <p role="alert" className="text-sm text-destructive" data-testid="vulns-not-loaded">
-          The CVE list could not be loaded, so this is not a clean result.
-        </p>
+      ) : analyzable && cvesError && !cveHistory ? (
+        <ListError
+          data-testid="vulns-not-loaded"
+          title="The CVE list could not be loaded, so this is not a clean result."
+          error={cvesError}
+          onRetry={refetchCves}
+        />
       ) : total === 0 ? (
         <div
           className="flex flex-col items-center justify-center py-12 text-center"
@@ -898,6 +903,12 @@ export function SecurityTabContent({
                 {/* DT findings table */}
                 {dtFindingsLoading ? (
                   <Skeleton className="h-32 w-full" />
+                ) : dtFindingsError && !dtFindings ? (
+                  <ListError
+                    title="Couldn't load the Dependency-Track findings"
+                    error={dtFindingsError}
+                    onRetry={refetchDtFindings}
+                  />
                 ) : sortedDtFindings.length > 0 ? (
                   <DataTable
                     columns={dtFindingsColumns}

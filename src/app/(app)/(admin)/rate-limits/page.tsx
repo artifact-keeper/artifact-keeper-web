@@ -56,6 +56,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ListError } from "@/components/common/list-error";
 
 export const RATE_LIMITS_QUERY_KEY = ["rate-limits"] as const;
 export const RATE_LIMIT_EXEMPTIONS_QUERY_KEY = ["rate-limit-exemptions"] as const;
@@ -260,11 +261,13 @@ function AddExemptionDialog({ disabled }: { disabled: boolean }) {
 function ExemptionsTable({
   exemptions,
   isLoading,
-  isError,
+  error,
+  onRetry,
 }: {
   exemptions: RateLimitExemption[] | undefined;
   isLoading: boolean;
-  isError: boolean;
+  error: unknown;
+  onRetry: () => unknown;
 }) {
   const queryClient = useQueryClient();
   const [pendingDelete, setPendingDelete] = useState<RateLimitExemption | null>(null);
@@ -287,15 +290,14 @@ function ExemptionsTable({
     );
   }
 
-  if (isError) {
+  if (error && !exemptions) {
     return (
-      <Alert variant="destructive">
-        <AlertTitle>Exemptions unavailable</AlertTitle>
-        <AlertDescription>
-          Unable to load rate-limit exemptions. This server may not support
-          managing exemptions through the UI yet.
-        </AlertDescription>
-      </Alert>
+      <ListError
+        title="Exemptions unavailable"
+        message="Unable to load rate-limit exemptions. This server may not support managing exemptions through the UI yet."
+        error={error}
+        onRetry={onRetry}
+      />
     );
   }
 
@@ -474,7 +476,8 @@ export default function RateLimitsPage() {
           <ExemptionsTable
             exemptions={exemptionsQuery.data}
             isLoading={exemptionsQuery.isLoading}
-            isError={exemptionsQuery.isError}
+            error={exemptionsQuery.error}
+            onRetry={exemptionsQuery.refetch}
           />
         </CardContent>
       </Card>

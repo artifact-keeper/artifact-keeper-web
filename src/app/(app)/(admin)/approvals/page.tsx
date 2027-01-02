@@ -123,6 +123,8 @@ export default function ApprovalsPage() {
   const {
     data: pendingData,
     isLoading: pendingLoading,
+    error: pendingError,
+    refetch: refetchPending,
   } = useQuery({
     queryKey: ["approvals", "pending", pendingPage],
     queryFn: () =>
@@ -136,6 +138,8 @@ export default function ApprovalsPage() {
   const {
     data: historyData,
     isLoading: historyLoading,
+    error: historyError,
+    refetch: refetchHistory,
   } = useQuery({
     queryKey: ["approvals", "history", historyPage, historyStatus],
     queryFn: () =>
@@ -402,6 +406,7 @@ export default function ApprovalsPage() {
             icon={Clock}
             label="Pending Requests"
             value={pendingTotal}
+            unavailable={!pendingData}
             color={pendingTotal > 0 ? "yellow" : "green"}
           />
           <StatCard
@@ -447,7 +452,7 @@ export default function ApprovalsPage() {
               data={[]}
               loading
             />
-          ) : pendingItems.length === 0 ? (
+          ) : pendingItems.length === 0 && !pendingError ? (
             <EmptyState
               icon={Inbox}
               title="No pending approvals"
@@ -463,6 +468,8 @@ export default function ApprovalsPage() {
               onPageChange={setPendingPage}
               rowKey={(r) => r.id}
               emptyMessage="No pending approval requests."
+              error={pendingError}
+              onRetry={refetchPending}
             />
           )}
         </TabsContent>
@@ -497,7 +504,7 @@ export default function ApprovalsPage() {
               data={[]}
               loading
             />
-          ) : historyItems.length === 0 ? (
+          ) : historyItems.length === 0 && !historyError ? (
             <EmptyState
               icon={ClipboardCheck}
               title="No approval history"
@@ -513,6 +520,8 @@ export default function ApprovalsPage() {
               onPageChange={setHistoryPage}
               rowKey={(r) => r.id}
               emptyMessage="No approval history found."
+              error={historyError}
+              onRetry={refetchHistory}
             />
           )}
         </TabsContent>

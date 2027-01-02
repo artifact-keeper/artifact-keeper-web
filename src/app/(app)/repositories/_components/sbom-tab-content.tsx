@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/collapsible";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { CopyButton } from "@/components/common/copy-button";
+import { ListError } from "@/components/common/list-error";
 import { ProxySbomPanel, ProxySbomPartialBanner } from "./proxy-sbom-panel";
 
 interface SbomTabContentProps {
@@ -93,7 +94,7 @@ export function SbomTabContent({
   const [componentsPageSize, setComponentsPageSize] = useState(10);
 
   // Fetch existing SBOMs for artifact
-  const { data: sboms, isLoading: sbomsLoading } = useQuery({
+  const { data: sboms, isLoading: sbomsLoading, error: sbomsError, refetch: refetchSboms } = useQuery({
     queryKey: ["sboms", artifact.id],
     queryFn: () => sbomApi.list({ artifact_id: artifact.id }),
   });
@@ -151,6 +152,8 @@ export function SbomTabContent({
   const {
     data: componentsData,
     isLoading: componentsLoading,
+    error: componentsError,
+    refetch: refetchComponents,
     isPlaceholderData: componentsStale,
   } = useQuery({
     queryKey: [
@@ -410,10 +413,10 @@ export function SbomTabContent({
           )}
 
           {/* Components table */}
-          {componentsTotal > 0 && (
+          {(componentsTotal > 0 || !!componentsError) && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
-                Components ({componentsTotal})
+                Components{componentsData && ` (${componentsTotal})`}
               </p>
               <DataTable
                 columns={componentColumns}
@@ -427,6 +430,8 @@ export function SbomTabContent({
                   setComponentsPage(1);
                 }}
                 loading={componentsLoading}
+                error={componentsError}
+                onRetry={refetchComponents}
                 fetching={componentsStale}
                 emptyMessage="No components found"
                 rowKey={(c) => c.id}
@@ -484,6 +489,8 @@ export function SbomTabContent({
             {currentSbom.generator && ` by ${currentSbom.generator}`}
           </p>
         </div>
+      ) : sbomsError && !sboms ? (
+        <ListError error={sbomsError} onRetry={refetchSboms} />
       ) : (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <FileText className="size-12 text-muted-foreground/50 mb-4" />

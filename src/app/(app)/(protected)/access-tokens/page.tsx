@@ -180,7 +180,7 @@ export default function AccessTokensPage() {
     setTokenRepoSelector({});
   };
 
-  const { data: accessTokens = [], isLoading: tokensLoading } = useQuery({
+  const { data: accessTokens = [], isLoading: tokensLoading, error, refetch } = useQuery({
     queryKey: ["profile", "access-tokens"],
     queryFn: () => profileApi.listAccessTokens(),
   });
@@ -290,7 +290,7 @@ export default function AccessTokensPage() {
           : "A token can do only what your account can, in every repository your account can reach."}
       </p>
 
-      {accessTokens.length === 0 && !tokensLoading ? (
+      {accessTokens.length === 0 && !tokensLoading && !error ? (
         <EmptyState
           icon={Key}
           title="No access tokens"
@@ -301,6 +301,8 @@ export default function AccessTokensPage() {
           columns={tokenColumns}
           data={accessTokens}
           loading={tokensLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(t) => t.id}
           emptyMessage="No access tokens found."
         />

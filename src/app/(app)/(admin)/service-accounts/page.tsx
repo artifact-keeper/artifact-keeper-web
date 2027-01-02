@@ -168,7 +168,7 @@ export default function ServiceAccountsPage() {
   );
 
   // Queries
-  const { data: accounts = [], isLoading } = useQuery({
+  const { data: accounts = [], isLoading, error, refetch } = useQuery({
     queryKey: ["service-accounts"],
     queryFn: () => serviceAccountsApi.list(),
     enabled: !!currentUser?.is_admin,
@@ -197,7 +197,12 @@ export default function ServiceAccountsPage() {
     retry: false,
   });
 
-  const { data: tokens = [], isLoading: tokensLoading } = useQuery({
+  const {
+    data: tokens = [],
+    isLoading: tokensLoading,
+    error: tokensError,
+    refetch: refetchTokens,
+  } = useQuery({
     queryKey: ["service-account-tokens", tokenAccount?.id],
     queryFn: () =>
       tokenAccount ? serviceAccountsApi.listTokens(tokenAccount.id) : [],
@@ -616,7 +621,7 @@ export default function ServiceAccountsPage() {
         }
       />
 
-      {accounts.length === 0 && !isLoading ? (
+      {accounts.length === 0 && !isLoading && !error ? (
         <EmptyState
           icon={Bot}
           title="No service accounts"
@@ -633,6 +638,8 @@ export default function ServiceAccountsPage() {
           columns={columns}
           data={accounts}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(a) => a.id}
           emptyMessage="No service accounts found."
         />
@@ -940,7 +947,7 @@ export default function ServiceAccountsPage() {
                 </Button>
               </div>
 
-              {tokens.length === 0 && !tokensLoading ? (
+              {tokens.length === 0 && !tokensLoading && !tokensError ? (
                 <EmptyState
                   icon={Key}
                   title="No tokens"
@@ -960,6 +967,8 @@ export default function ServiceAccountsPage() {
                   columns={tokenColumns}
                   data={tokens}
                   loading={tokensLoading}
+                  error={tokensError}
+                  onRetry={refetchTokens}
                   rowKey={(t) => t.id}
                   emptyMessage="No tokens found."
                 />

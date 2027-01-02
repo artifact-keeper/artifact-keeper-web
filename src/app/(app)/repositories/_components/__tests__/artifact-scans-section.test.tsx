@@ -29,11 +29,16 @@ vi.mock("@/lib/api/dependency-track", () => ({
   dtApi: {},
 }));
 
-vi.mock("@/lib/error-utils", () => ({ mutationErrorToast: () => () => {} }));
+vi.mock("@/lib/error-utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/error-utils")>()),
+  mutationErrorToast: () => () => {},
+}));
 
 vi.mock("lucide-react", () => {
   const icon = () => null;
   return {
+    AlertCircle: icon,
+    RotateCcw: icon,
     ShieldAlert: icon,
     ShieldCheck: icon,
     AlertTriangle: icon,

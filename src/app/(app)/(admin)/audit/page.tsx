@@ -37,6 +37,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ListError } from "@/components/common/list-error";
 
 export const AUDIT_LOG_QUERY_KEY = ["admin-audit-log"] as const;
 
@@ -129,7 +130,7 @@ export default function AuditLogPage() {
   );
 
   // -- queries --
-  const { data, isLoading, isError, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...AUDIT_LOG_QUERY_KEY, page, pageSize, applied],
     queryFn: () =>
       auditApi.list({ ...appliedQuery, page, per_page: pageSize }),
@@ -437,15 +438,18 @@ export default function AuditLogPage() {
       </div>
 
       {/* Data table */}
-      {isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Audit log unavailable</AlertTitle>
-          <AlertDescription>
-            Unable to load audit events. This server may not support the audit
-            query endpoint yet, or the request failed.
-          </AlertDescription>
-        </Alert>
-      ) : (
+      {error && (
+        <ListError
+          className="rounded-md border"
+          title="Audit log unavailable"
+          message="Unable to load audit events. This server may not support the audit query endpoint yet, or the request failed."
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
+      )}
+      {(data || !error) && (
         <DataTable
           columns={columns}
           data={data?.items ?? []}

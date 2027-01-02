@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ListError } from "@/components/common/list-error";
 
 export const DOWNLOADS_QUERY_KEY = ["admin-downloads"] as const;
 
@@ -219,7 +220,7 @@ function DownloadsContent() {
   );
 
   // -- queries --
-  const { data, isLoading, isError, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...DOWNLOADS_QUERY_KEY, page, pageSize, applied],
     queryFn: () => fetchDownloads(applied, page, pageSize),
     enabled: !!user?.is_admin && view === "events",
@@ -233,7 +234,8 @@ function DownloadsContent() {
   const {
     data: sample,
     isLoading: sampleLoading,
-    isError: sampleError,
+    error: sampleError,
+    refetch: refetchSample,
   } = useQuery({
     queryKey: [...DOWNLOADS_QUERY_KEY, "sample", applied],
     queryFn: () => fetchDownloads(applied, 1, DOWNLOADS_MAX_PER_PAGE),
@@ -545,7 +547,8 @@ function DownloadsContent() {
     );
   }
 
-  const viewError = view === "events" ? isError : sampleError;
+  const viewError = view === "events" ? error : sampleError;
+  const viewData = view === "events" ? data : sample;
 
   return (
     <div className="space-y-6">
@@ -689,15 +692,18 @@ function DownloadsContent() {
         </TabsList>
       </Tabs>
 
-      {viewError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Download attribution unavailable</AlertTitle>
-          <AlertDescription>
-            Unable to load download events. This server may not support the
-            download-attribution endpoints yet, or the request failed.
-          </AlertDescription>
-        </Alert>
-      ) : view === "events" ? (
+      {viewError && (
+        <ListError
+          className="rounded-md border"
+          title="Download attribution unavailable"
+          message="Unable to load download events. This server may not support the download-attribution endpoints yet, or the request failed."
+          error={viewError}
+          onRetry={view === "events" ? refetch : refetchSample}
+          stale={!!viewData}
+          onPreviousPage={view === "events" && page > 1 ? () => setPage(page - 1) : undefined}
+        />
+      )}
+      {viewError && !viewData ? null : view === "events" ? (
         <DataTable
           columns={eventColumns}
           data={data?.downloads ?? []}

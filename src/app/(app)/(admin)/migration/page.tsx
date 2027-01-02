@@ -404,12 +404,14 @@ export default function MigrationPage() {
   const {
     data: connections = [],
     isLoading: connectionsLoading,
+    error: connectionsError,
+    refetch: refetchConnections,
   } = useQuery({
     queryKey: ["migration", "connections"],
     queryFn: () => migrationApi.listConnections(),
   });
 
-  const { data: migrationsData, isLoading: migrationsLoading } = useQuery({
+  const { data: migrationsData, isLoading: migrationsLoading, error: migrationsError, refetch: refetchMigrations } = useQuery({
     queryKey: ["migration", "jobs"],
     queryFn: () => migrationApi.listMigrations({ per_page: 100 }),
     refetchInterval: (q) =>
@@ -420,7 +422,7 @@ export default function MigrationPage() {
   const migrations = migrationsData?.items ?? [];
   const detailJob = migrations.find((j) => j.id === detailJobId) ?? null;
 
-  const { data: detailItems } = useQuery({
+  const { data: detailItems, error: itemsError, refetch: refetchItems } = useQuery({
     queryKey: ["migration", "items", detailJob?.id],
     queryFn: () =>
       migrationApi.listMigrationItems(detailJob!.id, { per_page: 100 }),
@@ -1188,7 +1190,7 @@ export default function MigrationPage() {
             </Button>
           </div>
 
-          {connections.length === 0 && !connectionsLoading ? (
+          {connections.length === 0 && !connectionsLoading && !connectionsError ? (
             <EmptyState
               icon={Database}
               title="No connections"
@@ -1205,6 +1207,8 @@ export default function MigrationPage() {
               columns={connColumns}
               data={connections}
               loading={connectionsLoading}
+              error={connectionsError}
+              onRetry={refetchConnections}
               rowKey={(c) => c.id}
               emptyMessage="No connections found."
             />
@@ -1243,7 +1247,7 @@ export default function MigrationPage() {
             </div>
           </div>
 
-          {migrations.length === 0 && !migrationsLoading ? (
+          {migrations.length === 0 && !migrationsLoading && !migrationsError ? (
             <EmptyState
               icon={ArrowRight}
               title="No migration jobs"
@@ -1263,6 +1267,8 @@ export default function MigrationPage() {
               columns={migColumns}
               data={migrations}
               loading={migrationsLoading}
+              error={migrationsError}
+              onRetry={refetchMigrations}
               rowKey={(j) => j.id}
               emptyMessage="No migration jobs found."
             />
@@ -2041,7 +2047,9 @@ export default function MigrationPage() {
               <DataTable
                 columns={itemColumns}
                 data={detailItems?.items ?? []}
-                loading={!detailItems}
+                loading={!detailItems && !itemsError}
+                error={itemsError}
+                onRetry={refetchItems}
                 rowKey={(i) => i.id}
                 emptyMessage="No items."
               />

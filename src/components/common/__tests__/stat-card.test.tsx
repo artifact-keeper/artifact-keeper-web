@@ -22,4 +22,10 @@ describe("StatCard", () => {
     render(<StatCard icon={Database} label="Users" value={3} />);
     expect(screen.queryByRole("link")).toBeNull();
   });
+
+  it('shows "-" and not a zero when the value is not known (#1384)', () => {
+    render(<StatCard icon={Database} label="Users" value={0} unavailable />);
+    expect(screen.getByText("-")).toBeInTheDocument();
+    expect(screen.queryByText("0")).toBeNull();
+  });
 });

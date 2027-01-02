@@ -40,6 +40,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ListError } from "@/components/common/list-error";
 
 interface PromotionHistoryProps {
   repoKey: string;
@@ -59,7 +60,7 @@ export function PromotionHistory({ repoKey }: PromotionHistoryProps) {
   const [statusFilter, setStatusFilter] = useState("__all__");
   const pageSize = 20;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["promotion-history", repoKey, page, pageSize, statusFilter],
     queryFn: () =>
       promotionApi.getPromotionHistory(repoKey, {
@@ -112,7 +113,13 @@ export function PromotionHistory({ repoKey }: PromotionHistoryProps) {
         </Select>
       </div>
 
-      {entries.length === 0 ? (
+      {error && entries.length === 0 ? (
+        <ListError
+          error={error}
+          onRetry={refetch}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
+      ) : entries.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
           <ArrowRight className="size-8 mb-2 opacity-50" />
           {statusFilter === "__all__" ? (

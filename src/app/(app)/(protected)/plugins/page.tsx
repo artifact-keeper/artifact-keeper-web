@@ -152,7 +152,7 @@ export default function PluginsPage() {
   const [zipFile, setZipFile] = useState<File | null>(null);
 
   // -- queries --
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [
       "plugins",
       statusFilter === "__all__" ? undefined : statusFilter,
@@ -472,7 +472,7 @@ export default function PluginsPage() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total</p>
-              <p className="text-2xl font-semibold">{plugins.length}</p>
+              <p className="text-2xl font-semibold">{data ? plugins.length : "-"}</p>
             </div>
             <Puzzle className="size-8 text-muted-foreground/30" />
           </CardContent>
@@ -482,7 +482,7 @@ export default function PluginsPage() {
             <div>
               <p className="text-sm text-muted-foreground">Active</p>
               <p className="text-2xl font-semibold text-emerald-600">
-                {activeCount}
+                {data ? activeCount : "-"}
               </p>
             </div>
             <CheckCircle2 className="size-8 text-emerald-200" />
@@ -495,7 +495,7 @@ export default function PluginsPage() {
               <p
                 className={`text-2xl font-semibold ${errorCount > 0 ? "text-red-600" : ""}`}
               >
-                {errorCount}
+                {data ? errorCount : "-"}
               </p>
             </div>
             <XCircle
@@ -507,7 +507,7 @@ export default function PluginsPage() {
           <CardContent>
             <p className="text-sm text-muted-foreground">Disabled</p>
             <p className="text-2xl font-semibold">
-              {plugins.length - activeCount - errorCount}
+              {data ? plugins.length - activeCount - errorCount : "-"}
             </p>
           </CardContent>
         </Card>
@@ -538,7 +538,7 @@ export default function PluginsPage() {
       </div>
 
       {/* Table */}
-      {plugins.length === 0 && !isLoading ? (
+      {plugins.length === 0 && !isLoading && !error ? (
         <EmptyState
           icon={Puzzle}
           title="No plugins installed"
@@ -561,6 +561,8 @@ export default function PluginsPage() {
           columns={columns}
           data={plugins}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(p) => p.id}
           emptyMessage="No plugins found."
         />
