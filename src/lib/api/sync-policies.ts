@@ -24,6 +24,8 @@ export interface SyncPolicy {
   filter: string;
   /** The stored filter as a whole; the form can only edit one include path. */
   artifact_filter: Record<string, unknown>;
+  repo_selector: Record<string, unknown>;
+  peer_selector: Record<string, unknown>;
   replication_mode: string;
   priority: number;
   precedence: number;
@@ -75,6 +77,23 @@ export function includePaths(policy: SyncPolicy): unknown[] {
   return Array.isArray(paths) ? paths : [];
 }
 
+function isEmptySelector(selector: Record<string, unknown>): boolean {
+  return Object.values(selector).every(
+    (v) => !v || (typeof v === "object" && Object.keys(v).length === 0),
+  );
+}
+
+/**
+ * What a policy does not select. An empty selector matches nothing on the
+ * server, not everything, so such a policy never replicates (#1426).
+ */
+export function missingTargets(policy: SyncPolicy): string[] {
+  return [
+    ...(isEmptySelector(policy.repo_selector) ? ["repositories"] : []),
+    ...(isEmptySelector(policy.peer_selector) ? ["peers"] : []),
+  ];
+}
+
 function adapt(sdk: SyncPolicyResponse): SyncPolicy {
   return {
     id: sdk.id,
@@ -83,6 +102,8 @@ function adapt(sdk: SyncPolicyResponse): SyncPolicy {
     enabled: sdk.enabled,
     filter: sdk.filter ?? "",
     artifact_filter: sdk.artifact_filter ?? {},
+    repo_selector: sdk.repo_selector ?? {},
+    peer_selector: sdk.peer_selector ?? {},
     replication_mode: sdk.replication_mode,
     priority: sdk.priority,
     precedence: sdk.precedence,

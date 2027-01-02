@@ -108,6 +108,8 @@ const POLICY = {
   enabled: true,
   filter: "*.tar.gz",
   artifact_filter: { include_paths: ["*.tar.gz"] },
+  repo_selector: { match_labels: {}, match_formats: ["generic"], match_pattern: null, match_repos: [] },
+  peer_selector: { all: true, match_labels: {}, match_region: null, match_peers: [] },
   replication_mode: "mirror",
   priority: 100,
   precedence: 0,
@@ -281,5 +283,33 @@ describe("SyncPoliciesPage", () => {
     await user.click(screen.getByRole("button", { name: /Edit mirror-releases/i }));
     expect(screen.getByLabelText(/Filter glob/i)).toBeDisabled();
     expect(screen.getByText(/2 include paths \(a\/\*, b\/\*\)/)).toBeInTheDocument();
+  });
+  // What the server stores for a policy created without selectors.
+  const EMPTY_REPOS = { match_labels: {}, match_formats: [], match_pattern: null, match_repos: [] };
+  const EMPTY_PEERS = { all: false, match_labels: {}, match_region: null, match_peers: [] };
+
+  it("warns in the list that a policy without selectors replicates nothing (#1426)", () => {
+    queryResponse = {
+      data: [
+        { ...POLICY, id: "sp2", name: "empty", description: "", filter: "", artifact_filter: {}, repo_selector: EMPTY_REPOS, peer_selector: EMPTY_PEERS },
+        { ...POLICY, id: "sp3", name: "no-peers", peer_selector: EMPTY_PEERS },
+      ],
+    };
+    render(<SyncPoliciesPage />);
+    expect(screen.getByText(/Selects no repositories and no peers, so it replicates nothing/)).toBeInTheDocument();
+    expect(screen.getByText(/Selects no peers, so it replicates nothing/)).toBeInTheDocument();
+    expect(screen.queryByText("all artifacts")).not.toBeInTheDocument();
+  });
+
+  it("says in the create dialog that repositories and peers are missing, not for a complete policy (#1426)", async () => {
+    const user = userEvent.setup();
+    queryResponse = { data: [POLICY] };
+    render(<SyncPoliciesPage />);
+    expect(screen.queryByText(/replicates nothing/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Edit mirror-releases/i }));
+    expect(screen.queryByText(/cannot choose repositories or peers/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /new policy/i }));
+    expect(screen.getByText(/cannot choose repositories or peers/)).toBeInTheDocument();
   });
 });
