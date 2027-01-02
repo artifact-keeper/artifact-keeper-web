@@ -125,6 +125,9 @@ function SplitCells({
   );
 }
 
+// The server returns the largest stale artifacts up to this limit, no total.
+const STALE_LIMIT = 50;
+
 export default function AnalyticsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -157,9 +160,10 @@ export default function AnalyticsPage() {
 
   const { data: staleArtifacts, isLoading: staleLoading } = useQuery({
     queryKey: ["analytics-stale", staleDays],
-    queryFn: () => analyticsApi.getStaleArtifacts({ days: staleDays, limit: 50 }),
+    queryFn: () => analyticsApi.getStaleArtifacts({ days: staleDays, limit: STALE_LIMIT }),
     enabled: !!user?.is_admin,
   });
+  const staleCapped = (staleArtifacts?.length ?? 0) >= STALE_LIMIT;
 
   const { data: storageTrend, isLoading: trendLoading } = useQuery({
     queryKey: ["analytics-trend"],
@@ -291,7 +295,7 @@ export default function AnalyticsPage() {
           <StatCard
             icon={Clock}
             label="Stale Artifacts"
-            value={staleArtifacts?.length ?? "..."}
+            value={staleCapped ? `${STALE_LIMIT}+` : (staleArtifacts?.length ?? "...")}
             color={
               (staleArtifacts?.length ?? 0) > 10 ? "yellow" : "green"
             }
@@ -545,6 +549,7 @@ export default function AnalyticsPage() {
                   <CardTitle className="text-base">Stale Artifacts</CardTitle>
                   <CardDescription>
                     Artifacts not downloaded in {staleDays}+ days.
+                    {staleCapped && ` The list shows the ${STALE_LIMIT} largest.`}
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
