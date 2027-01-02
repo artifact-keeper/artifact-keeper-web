@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { DataTablePagination } from "@/components/common/data-table-pagination";
 import {
   Select,
   SelectTrigger,
@@ -107,6 +107,8 @@ export default function AgeGatePage() {
   const queryClient = useQueryClient();
 
   const [statuses, setStatuses] = useState<AgeGateStatus[]>(["pending"]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(100);
   const [transition, setTransition] = useState<
     { review: AgeGateReview; target: AgeGateStatus } | null
   >(null);
@@ -137,10 +139,8 @@ export default function AgeGatePage() {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ["age-gate-reviews", statusKey],
-    // Capped page without pagination; the truncation notice below surfaces it
-    // when the server's total exceeds what this one fetch returned.
-    queryFn: () => ageGateApi.listReviews({ statuses, perPage: 100 }),
+    queryKey: ["age-gate-reviews", statusKey, page, pageSize],
+    queryFn: () => ageGateApi.listReviews({ statuses, page, perPage: pageSize }),
     enabled: !!user?.is_admin && statuses.length > 0,
   });
 
@@ -179,6 +179,7 @@ export default function AgeGatePage() {
   };
 
   const toggleStatus = (status: AgeGateStatus, checked: boolean) => {
+    setPage(1);
     setStatuses((current) =>
       checked
         ? AGE_GATE_STATUSES.filter((s) => s === status || current.includes(s))
@@ -407,7 +408,19 @@ export default function AgeGatePage() {
         </div>
       )}
 
-      <ListTruncationNotice shown={rows.length} total={reviewPage?.total ?? 0} />
+      {(reviewPage?.total ?? 0) > pageSize && (
+        <DataTablePagination
+          total={reviewPage?.total ?? 0}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPage(1);
+            setPageSize(size);
+          }}
+          itemLabel="reviews"
+        />
+      )}
 
       <Dialog open={transition !== null} onOpenChange={(o) => { if (!o) closeDialog(); }}>
         <DialogContent>
