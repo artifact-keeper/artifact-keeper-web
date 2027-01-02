@@ -928,7 +928,7 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
               onChange={(e) =>
                 setOverrides((o) => ({
                   ...o,
-                  key: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""),
+                  key: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""),
                 }))
               }
               required

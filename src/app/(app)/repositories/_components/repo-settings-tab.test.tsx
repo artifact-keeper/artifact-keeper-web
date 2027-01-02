@@ -559,8 +559,20 @@ describe("RepoSettingsTab - General Section", () => {
     await user.clear(keyInput);
     await user.type(keyInput, "My Repo!");
 
-    // Only lowercase alphanumeric, hyphens, and underscores should remain
+    // Only lowercase alphanumeric, hyphens, underscores and dots should remain
     expect((keyInput as HTMLInputElement).value).toBe("myrepo");
+  });
+
+  it("keeps a dot in the key, as the backend accepts it (#1505)", async () => {
+    const user = userEvent.setup();
+    render(<RepoSettingsTab repository={baseRepo} />, {
+      wrapper: createWrapper(),
+    });
+
+    const keyInput = screen.getByLabelText("Repository Key");
+    await user.clear(keyInput);
+    await user.type(keyInput, "my.repo_1-a");
+    expect((keyInput as HTMLInputElement).value).toBe("my.repo_1-a");
   });
 
   it("discards changes when discard button is clicked", async () => {
