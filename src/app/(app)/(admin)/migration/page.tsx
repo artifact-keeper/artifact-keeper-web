@@ -155,8 +155,12 @@ function jobScope(job: MigrationJob): string {
   return `${repos[0]} and ${others} other repo${others > 1 ? "s" : ""}`;
 }
 
+/**
+ * The server would start the transfer of an assessment too, but one is only
+ * made to look at the source (#1421).
+ */
 function isStartable(job: MigrationJob): boolean {
-  return job.status === "pending" || job.status === "ready";
+  return job.job_type !== "assessment" && (job.status === "pending" || job.status === "ready");
 }
 
 // A completed job is 100% by definition; the item-count ratio the backend
@@ -992,7 +996,7 @@ export default function MigrationPage() {
               <TooltipContent>Cancel</TooltipContent>
             </Tooltip>
           )}
-          {(TERMINAL_STATUSES.has(j.status) || j.status === "pending") && (
+          {(TERMINAL_STATUSES.has(j.status) || j.status === "pending" || j.status === "ready") && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

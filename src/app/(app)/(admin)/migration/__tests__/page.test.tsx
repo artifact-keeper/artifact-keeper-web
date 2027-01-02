@@ -1099,6 +1099,21 @@ describe("MigrationPage — migrations tab and status mutations", () => {
     expect(capturedMutations.startMig.mutate).toHaveBeenCalledWith("ready-1");
   });
 
+  it("offers Delete but no Start for a finished assessment (#1421)", async () => {
+    configureQueries({
+      connections: { data: [makeConnection()], isLoading: false },
+      migrations: {
+        data: { items: [makeJob({ status: "ready", job_type: "assessment" })], pagination: {} },
+        isLoading: false,
+      },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    const table = within(screen.getByRole("table"));
+    expect(table.queryByTestId("icon-Play")).toBeNull();
+    expect(table.getByTestId("icon-Trash2")).toBeInTheDocument();
+  });
+
   it("Start All fires only the pending and ready jobs", async () => {
     configureQueries({
       connections: { data: [makeConnection()], isLoading: false },
@@ -1109,6 +1124,7 @@ describe("MigrationPage — migrations tab and status mutations", () => {
             makeJob({ id: "j2", status: "running" }),
             makeJob({ id: "j3", status: "pending" }),
             makeJob({ id: "j4", status: "completed" }),
+            makeJob({ id: "j5", status: "ready", job_type: "assessment" }),
           ],
           pagination: {},
         },

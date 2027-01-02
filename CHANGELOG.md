@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An assessment is no longer offered for a start as a migration** (#1421) - a finished assessment had a Start button, and Start All included it, which began the real transfer. A finished assessment can now be deleted instead. Run Assessment on a migration that was not started turns that job into an assessment; create a new migration for the transfer.
 - **Deleting a migration connection says what goes with it** (#1422) - The confirmation said that the connection's migration jobs remain, but the server deletes them with their items and reports, and the Migration Jobs tab kept listing them until a reload. The dialog now says so, the deleted jobs leave the list at once, and an open report of one of them closes.
 - **The assessment panel of a migration job no longer shows zeros instead of a result** (#1423) - The panel asked for the result only once, usually before there was one, and the server answers that with zeros. It now asks again when the job changes its state, says whether an assessment is missing, running or unavailable, and lists its warnings. The user count is gone, since the server does not assess users.
 - **Audit log explains license refusals** (artifact-keeper#6783) - Blocked proxy downloads show the requested file and the license policy reason when the backend supplies one. Hover over the entry for the full event.
