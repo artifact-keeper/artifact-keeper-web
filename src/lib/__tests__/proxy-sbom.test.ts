@@ -297,6 +297,15 @@ describe("detectInventoryCompleteness", () => {
     ).toBe("partial");
   });
 
+  it("reads the claim out of the SPDX creation comment (#1395)", () => {
+    expect(
+      detectInventoryCompleteness(null, {
+        spdxVersion: "SPDX-2.3",
+        creationInfo: { comment: "artifact-keeper scan-completeness: partial" },
+      }),
+    ).toBe("partial");
+  });
+
   it("treats any non-complete value as partial rather than guessing", () => {
     expect(
       detectInventoryCompleteness({ inventory_completeness: "truncated" }, null),
