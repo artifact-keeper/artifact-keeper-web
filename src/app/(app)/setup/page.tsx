@@ -178,7 +178,7 @@ const FORMAT_CATEGORIES: { key: string; label: string; formats: string[] }[] = [
   {
     key: "linux",
     label: "Linux",
-    formats: ["debian", "rpm", "alpine", "opkg"],
+    formats: ["debian", "rpm", "alpine", "opkg", "pacman"],
   },
   {
     key: "ecosystem",

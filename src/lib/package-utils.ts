@@ -274,6 +274,7 @@ export const FORMAT_OPTIONS: string[] = [
   "cran",
   "vagrant",
   "opkg",
+  "pacman",
   "p2",
   "bazel",
   "protobuf",

@@ -239,6 +239,7 @@ export type RepositoryFormat =
   | 'cran'
   | 'vagrant'
   | 'opkg'
+  | 'pacman'
   | 'p2'
   | 'bazel'
   | 'protobuf'

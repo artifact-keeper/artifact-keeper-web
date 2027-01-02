@@ -32,6 +32,7 @@ export const FORMAT_OPTIONS: { value: RepositoryFormat; label: string; group: st
   { value: "rpm", label: "RPM/YUM", group: "Linux" },
   { value: "alpine", label: "Alpine APK", group: "Linux" },
   { value: "opkg", label: "OPKG", group: "Linux" },
+  { value: "pacman", label: "Pacman (Arch Linux)", group: "Linux" },
   // Language ecosystem aliases
   { value: "poetry", label: "Poetry", group: "Ecosystem" },
   { value: "conda", label: "Conda", group: "Ecosystem" },

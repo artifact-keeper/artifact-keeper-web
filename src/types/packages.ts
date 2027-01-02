@@ -52,6 +52,7 @@ export type PackageType =
   | 'cran'
   | 'vagrant'
   | 'opkg'
+  | 'pacman'
   | 'p2'
   | 'bazel'
   | 'incus'

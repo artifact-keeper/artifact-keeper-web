@@ -328,6 +328,7 @@ const REPO_FORMATS = new Set<RepositoryFormat>([
   'cran',
   'vagrant',
   'opkg',
+  'pacman',
   'p2',
   'bazel',
   'protobuf',

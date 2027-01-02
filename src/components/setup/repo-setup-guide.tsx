@@ -1341,6 +1341,52 @@ gpgcheck=0`,
           code: `apk add <package-name>`,
         },
       ];
+    case "pacman": {
+      if (repo.repo_type === "remote" || repo.repo_type === "virtual") {
+        return [
+          {
+            title: "pacman needs a hosted repository",
+            description: `The server serves pacman packages from local and staging repositories only. This ${repo.repo_type} repository answers pacman with an error.`,
+          },
+        ];
+      }
+      const isPublic = resolveVisibility(repo) === "public";
+      const url = `${REGISTRY_URL}/pacman/${repoKey}`;
+      const serverUrl = isPublic ? url : url.replace("://", "://YOUR_USERNAME:YOUR_TOKEN@");
+      const curlAuth = isPublic ? "" : "-u YOUR_USERNAME:YOUR_TOKEN ";
+      const packageFile = "my-package-1.0.0-1-x86_64.pkg.tar.zst";
+      const upload = `curl --fail-with-body -H "Authorization: Bearer YOUR_TOKEN" \\\n  -T`;
+      return [
+        {
+          title: "Trust the signing key of the repository",
+          description:
+            "Only for a repository with a signing key, which signs the package database. The download fails with error 404 if there is none: skip this step then. The second command shows the key ID to put into the last one.",
+          code: `curl -fL ${curlAuth}-o artifact-keeper.asc ${url}/gpg-key.asc
+gpg --show-keys artifact-keeper.asc
+sudo pacman-key --add artifact-keeper.asc
+sudo pacman-key --lsign-key <key-id>`,
+        },
+        {
+          title: "Add the repository",
+          description: `Add to /etc/pacman.conf. ${isPublic ? "" : "This repository is not public, so the address carries your credentials (percent-encode any @ or : in them). Every user of the machine can read this file, so use a token that can only read. "}With this SigLevel, pacman refuses a package without a signature. Import the public key of whoever signs your packages with pacman-key as well. SigLevel = Optional would accept packages without a signature: pacman then installs them with root rights and cannot notice that one was changed.`,
+          code: `[${repoKey}]
+SigLevel = Required DatabaseOptional
+Server = ${serverUrl}/$arch`,
+        },
+        {
+          title: "Upload a package",
+          publish: true,
+          description:
+            "Keep the file name that makepkg gave the package; the server refuses any other. Upload the package first, then its signature (makepkg --sign).",
+          code: `${upload} ${packageFile} ${url}/${packageFile}
+${upload} ${packageFile}.sig ${url}/${packageFile}.sig`,
+        },
+        {
+          title: "Install a package",
+          code: "sudo pacman -Syu <package-name>",
+        },
+      ];
+    }
     case "vscode": {
       // The gateway serves the VSCodium/code-server gallery-service contract
       // under /vscode/<repoKey>/... ; official VS Code additionally exposes

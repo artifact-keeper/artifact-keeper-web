@@ -260,6 +260,37 @@ describe("RepoSetupGuide", () => {
     });
   });
 
+  describe("pacman (#1515)", () => {
+    const pacman = (repo: Partial<Repository> = {}) =>
+      render(<RepoSetupGuide repo={makeRepo({ format: "pacman", key: "arch", ...repo })} />).container.textContent ?? "";
+    const host = window.location.host;
+
+    it("adds the repository to pacman.conf and uploads to its own route", () => {
+      const text = pacman({ is_public: true });
+      expect(text).toContain(
+        `[arch]\nSigLevel = Required DatabaseOptional\nServer = ${window.location.origin}/pacman/arch/$arch`,
+      );
+      expect(text).toContain(`-o artifact-keeper.asc ${window.location.origin}/pacman/arch/gpg-key.asc`);
+      const file = "my-package-1.0.0-1-x86_64.pkg.tar.zst";
+      expect(text).toContain(`-T ${file} ${window.location.origin}/pacman/arch/${file}`);
+      expect(text).toContain(`-T ${file}.sig ${window.location.origin}/pacman/arch/${file}.sig`);
+      expect(text).not.toContain("/api/v1/repositories/");
+      expect(text).not.toContain("TrustAll");
+    });
+
+    it("carries credentials when the repository is not public", () => {
+      const text = pacman({ is_public: false });
+      expect(text).toContain(`Server = http://YOUR_USERNAME:YOUR_TOKEN@${host}/pacman/arch/$arch`);
+      expect(text).toContain("curl -fL -u YOUR_USERNAME:YOUR_TOKEN -o artifact-keeper.asc");
+    });
+
+    it.each(["remote", "virtual"] as const)("says that a %s repository does not serve pacman", (repo_type) => {
+      const text = pacman({ repo_type });
+      expect(text).toContain("pacman needs a hosted repository");
+      expect(text).not.toContain("pacman.conf");
+    });
+  });
+
   it("renders client-variant tabs for JVM formats", () => {
     render(<RepoSetupGuide repo={makeRepo({ format: "maven" })} />);
     expect(screen.getByRole("tab", { name: "Maven" })).toBeTruthy();

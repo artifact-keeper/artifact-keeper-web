@@ -507,7 +507,7 @@ describe("repositoriesApi.narrowFormat (via get)", () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
-  it.each(["github", "mise", "aqua"] as const)("preserves the %s mirror format", async (format) => {
+  it.each(["github", "mise", "aqua", "pacman"] as const)("preserves the %s format", async (format) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockGetRepository.mockResolvedValue({
       data: {

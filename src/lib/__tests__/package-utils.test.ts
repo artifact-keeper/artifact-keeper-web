@@ -98,7 +98,7 @@ describe("getInstallCommand", () => {
     }
   );
 
-  it.each(["generic", "github", "mise", "aqua", "jetbrains", "mlmodel", "p2", "protobuf", "unknown-format"])(
+  it.each(["generic", "github", "mise", "aqua", "jetbrains", "mlmodel", "p2", "protobuf", "pacman", "unknown-format"])(
     "%s needs real artifact paths instead of a copyable placeholder",
     (format) => expect(getInstallCommand(pkg, ver, format)).toBeNull(),
   );

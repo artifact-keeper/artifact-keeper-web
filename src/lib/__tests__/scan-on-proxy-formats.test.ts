@@ -74,6 +74,8 @@ const EXPECTED_GATED: Record<RepositoryFormat, boolean> = {
   cran: false,
   vagrant: false,
   opkg: false,
+  // Hosted only (artifact-keeper#3343).
+  pacman: false,
   p2: false,
   bazel: false,
   protobuf: false,
