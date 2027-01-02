@@ -268,8 +268,8 @@ describe("CurationRulesManager", () => {
     expect(screen.getByText("staging-npm")).toBeInTheDocument();
     // global-scoped rule shows "global"
     expect(screen.getByText("global")).toBeInTheDocument();
-    // block action + disabled badge
-    expect(screen.getByText("block")).toBeInTheDocument();
+    // both rules block: one by its action, one by its config; + disabled badge
+    expect(screen.getAllByText("block")).toHaveLength(2);
     expect(screen.getByText("disabled")).toBeInTheDocument();
   });
 
@@ -334,6 +334,19 @@ describe("CurationRulesManager", () => {
     ).not.toBeInTheDocument();
     await user.click(screen.getByLabelText(/^Affix check/i));
     expect(screen.getByLabelText(/Affix max downloads/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ action: "flag" }, "flag"],
+    [{}, "flag"],
+    [{ action: "block", block_typosquat: true }, "block"],
+    [{ block_typosquat: true }, "flag, blocks typosquats"],
+    [{ block_typosquat: true, typosquat_check: false }, "flag"],
+  ])("lists a popularity rule with config %j as %s (#1466)", (config, label) => {
+    rulesResponse = { data: [{ ...POP_RULE, action: "allow", config }], isLoading: false };
+    render(<CurationRulesManager />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText("allow")).not.toBeInTheDocument();
   });
 
   it("round-trips an existing popularity rule into the edit form", async () => {

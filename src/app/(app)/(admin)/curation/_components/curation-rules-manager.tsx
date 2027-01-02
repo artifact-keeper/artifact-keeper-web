@@ -374,6 +374,14 @@ function formFromRule(r: CurationRule): RuleFormState {
   };
 }
 
+/** What a popularity rule does, from its config: it ignores the rule's `action`. */
+function popularityAction(config: Record<string, unknown>): string {
+  const action = config.action === "block" ? "block" : "flag";
+  const blocksTyposquats =
+    action === "flag" && config.block_typosquat === true && config.typosquat_check !== false;
+  return blocksTyposquats ? "flag, blocks typosquats" : action;
+}
+
 function numField(v: string): number | undefined {
   const n = Number.parseInt(v, 10);
   return Number.isNaN(n) ? undefined : n;
@@ -558,7 +566,9 @@ export function CurationRulesManager() {
                 const pt = ptById.get(r.id);
                 const effectiveAction = pt
                   ? unknownLabel(pt.action, pt.raw_action)
-                  : r.action;
+                  : r.rule_type === "popularity"
+                    ? popularityAction(r.config ?? {})
+                    : r.action;
                 return (
                   <tr key={r.id}>
                     <td className="px-3 py-2">
