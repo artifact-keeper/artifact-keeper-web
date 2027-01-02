@@ -274,6 +274,13 @@ describe("AnalyticsPage local/remote accounting", () => {
     expect(screen.getByText("Access Denied")).toBeDefined();
   });
 
+  it("names the 30 days that the server returns by default (#1437)", async () => {
+    await renderPage();
+    expect(screen.getByText(/Daily snapshots of total storage usage in the last 30 days\./)).toBeTruthy();
+    expect(screen.getByText("Daily download counts in the last 30 days.")).toBeTruthy();
+    expect(screen.queryByText(/selected period/)).toBeNull();
+  });
+
   describe("stale artifacts", () => {
     function withStale(count: number) {
       const stale = Array.from({ length: count }, (_, i) => ({

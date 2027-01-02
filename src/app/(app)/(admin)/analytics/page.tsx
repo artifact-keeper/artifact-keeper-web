@@ -415,7 +415,7 @@ export default function AnalyticsPage() {
                     Storage Over Time
                   </CardTitle>
                   <CardDescription>
-                    Daily snapshots of total storage usage. Remote figures for
+                    Daily snapshots of total storage usage in the last 30 days. Remote figures for
                     snapshots predating proxy accounting are reconstructed from
                     cache timestamps, so they read as lower bounds.
                   </CardDescription>
@@ -491,7 +491,7 @@ export default function AnalyticsPage() {
                 <div>
                   <CardTitle className="text-base">Download Trends</CardTitle>
                   <CardDescription>
-                    Daily download counts over the selected period.
+                    Daily download counts in the last 30 days.
                   </CardDescription>
                 </div>
                 <SplitToggle split={split} onToggle={() => setSplit(!split)} />
