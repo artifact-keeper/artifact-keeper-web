@@ -448,3 +448,76 @@ describe("a link with ?tab= (#1444)", () => {
     expect(await selected()).toBe("Packages");
   });
 });
+
+describe("deleting the last row of the last page (#1445)", () => {
+  it("shows the page before it instead of an empty list", async () => {
+    const last = { ...ROW, id: "a21", name: "last.yaml", path: "team/last.yaml" };
+    let total = 21;
+    h.artifacts.listGrouped.mockImplementation(async (_key: string, params: { page: number }) =>
+      params.page === 1 ? page([ROW], total) : page(total > 20 ? [last] : [], total),
+    );
+    h.artifacts.delete.mockImplementation(async () => {
+      total = 20;
+    });
+    renderRepo();
+    await screen.findByRole("button", { name: "config.yaml" });
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete last.yaml" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+    );
+
+    expect(await screen.findByRole("button", { name: "config.yaml" })).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["maven", { components: [] }],
+    ["docker", { docker_tags: [] }],
+  ])("steps back in the grouped %s view too", async (format, extra) => {
+    const filled = {
+      maven: {
+        components: [
+          {
+            id: "c1",
+            repository_key: "demo",
+            group_id: "com.example",
+            artifact_id: "demo",
+            version: "1.0.0",
+            artifact_files: ["demo-1.0.0.jar"],
+            size_bytes: 10,
+            download_count: 0,
+            created_at: "2026-07-01T00:00:00Z",
+          },
+        ],
+      },
+      docker: {
+        docker_tags: [
+          {
+            id: "a1",
+            repository_key: "demo",
+            image: "library/hello",
+            tag: "latest",
+            manifest_digest: `sha256:${"a".repeat(64)}`,
+            total_size_bytes: 2048,
+            layer_count: 1,
+            is_index: false,
+            last_pushed_at: "2026-07-01T00:00:00Z",
+          },
+        ],
+      },
+    }[format as "maven" | "docker"];
+    let total = 21;
+    h.artifacts.listGrouped.mockImplementation(async (_key: string, params: { page: number }) => {
+      if (params.page === 1) return page([], total, filled);
+      total = 20;
+      return page([], total, extra);
+    });
+    renderRepo({ format });
+    await userEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await waitFor(() =>
+      expect(h.artifacts.listGrouped.mock.calls.map(([, p]) => p.page)).toContain(2),
+    );
+    expect(await screen.findByText("Page 1 of 1")).toBeInTheDocument();
+  });
+});

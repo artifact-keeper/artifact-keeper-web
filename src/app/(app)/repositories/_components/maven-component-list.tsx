@@ -11,7 +11,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DataTablePagination } from "@/components/common/data-table-pagination";
+import {
+  DataTablePagination,
+  useStepBackFromEmptyPage,
+} from "@/components/common/data-table-pagination";
 import { artifactsApi } from "@/lib/api/artifacts";
 import { isPomFile, mavenFilePath } from "@/lib/maven";
 import { cn, formatBytes } from "@/lib/utils";
@@ -65,6 +68,14 @@ export function MavenComponentList({
   onFileSelect,
   formatDownloadPath,
 }: MavenComponentListProps) {
+  useStepBackFromEmptyPage({
+    empty: !loading && components.length === 0,
+    total,
+    page,
+    pageSize,
+    onPageChange,
+  });
+
   if (loading) {
     return (
       // M3: announce loading to AT — without aria-live, SR users get silence

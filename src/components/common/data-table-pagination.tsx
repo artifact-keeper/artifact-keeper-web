@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,26 @@ export interface DataTablePaginationProps {
   pageSizeOptions?: number[];
   /** Noun used in the "N results" / range label (default: "results"). */
   itemLabel?: string;
+}
+
+/**
+ * Goes to the last page when the current one is past the end, as after its only
+ * row was deleted (#1445). Needs a known total, so a failed request moves nothing.
+ */
+export function useStepBackFromEmptyPage({
+  empty,
+  total = 0,
+  page,
+  pageSize,
+  onPageChange,
+}: {
+  /** The page has loaded and has no rows */
+  empty: boolean;
+} & Pick<DataTablePaginationProps, "page" | "pageSize" | "onPageChange"> & { total?: number }) {
+  const lastPage = Math.ceil(total / pageSize);
+  useEffect(() => {
+    if (empty && lastPage > 0 && page > lastPage) onPageChange?.(lastPage);
+  }, [empty, lastPage, page, onPageChange]);
 }
 
 /**

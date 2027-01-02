@@ -11,7 +11,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { CopyButton } from "@/components/common/copy-button";
-import { DataTablePagination } from "@/components/common/data-table-pagination";
+import {
+  DataTablePagination,
+  useStepBackFromEmptyPage,
+} from "@/components/common/data-table-pagination";
 import { formatBytes } from "@/lib/utils";
 import type { DockerTag } from "@/types";
 
@@ -84,6 +87,14 @@ export function DockerTagList({
   // M7: actionable default — tells users how to add a tag, not just that there isn't one.
   emptyMessage = "No image tags found. Push an image (`docker push <registry>/<image>:<tag>`) to see it here, or switch to Flat view to inspect raw blobs.",
 }: DockerTagListProps) {
+  useStepBackFromEmptyPage({
+    empty: !loading && tags.length === 0,
+    total,
+    page,
+    pageSize,
+    onPageChange,
+  });
+
   if (loading) {
     return (
       // M3: announce loading to AT so SR users hear "Loading image tags" instead

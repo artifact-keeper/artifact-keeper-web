@@ -32,6 +32,7 @@ vi.mock("@/components/common/copy-button", () => ({
 }));
 
 vi.mock("@/components/common/data-table-pagination", () => ({
+  useStepBackFromEmptyPage: vi.fn(),
   DataTablePagination: ({ total, itemLabel }: { total: number; itemLabel?: string }) => (
     <div data-testid="pagination" data-total={total} data-item-label={itemLabel} />
   ),
