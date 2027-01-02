@@ -303,6 +303,13 @@ describe("RepositoriesContent", () => {
     expect(screen.getByText(/manage artifact repositories/i)).toBeInTheDocument();
   });
 
+  it("lets the header buttons wrap on a narrow screen (#1506)", () => {
+    render(<RepositoriesContent />);
+    const header = screen.getByRole("heading", { level: 1 }).parentElement?.parentElement;
+    expect(header).toContainElement(screen.getByText("Create Repository"));
+    expect(header).toHaveClass("flex-wrap");
+  });
+
   it("renders Create Repository button when authenticated", () => {
     render(<RepositoriesContent />);
     expect(screen.getByText("Create Repository")).toBeInTheDocument();
