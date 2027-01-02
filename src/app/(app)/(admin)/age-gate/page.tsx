@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { DataTablePagination } from "@/components/common/data-table-pagination";
+import { DataTablePagination, useStepBackFromEmptyPage } from "@/components/common/data-table-pagination";
 import {
   Select,
   SelectTrigger,
@@ -145,6 +145,14 @@ export default function AgeGatePage() {
   });
 
   const rows = useMemo(() => reviewPage?.items ?? [], [reviewPage]);
+  // Deciding the last review of the last page empties it.
+  useStepBackFromEmptyPage({
+    empty: !isFetching && reviewPage !== undefined && rows.length === 0,
+    total: reviewPage?.total,
+    page,
+    pageSize,
+    onPageChange: setPage,
+  });
   const repositoryKeys = useMemo(() => [...new Set(rows.map((r) => r.repositoryKey))], [rows]);
 
   const { data: repoConfigs } = useQuery({

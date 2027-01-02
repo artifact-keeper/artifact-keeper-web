@@ -38,6 +38,10 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   };
+  // Radix Select uses these when it opens the options list.
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
   api.listPolicies.mockResolvedValue([policy]);
   api.upsertPolicy.mockResolvedValue(policy);
 });

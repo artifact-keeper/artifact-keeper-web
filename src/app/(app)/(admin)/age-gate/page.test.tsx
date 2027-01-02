@@ -493,6 +493,19 @@ describe("AgeGatePage", () => {
       expect(api.listReviews).toHaveBeenLastCalledWith({ statuses: ["pending"], page: 2, perPage: 100 });
     });
 
+    it("steps back from a page that became empty (#1390)", async () => {
+      const user = userEvent.setup();
+      reviewsData = { data: { items: [REVIEW], total: 101 }, isLoading: false };
+      const { rerender } = render(<AgeGatePage />);
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      expect(api.listReviews).toHaveBeenLastCalledWith({ statuses: ["pending"], page: 2, perPage: 100 });
+
+      // The only review of page 2 was decided.
+      reviewsData = { data: { items: [], total: 100 }, isLoading: false };
+      rerender(<AgeGatePage />);
+      expect(api.listReviews).toHaveBeenLastCalledWith({ statuses: ["pending"], page: 1, perPage: 100 });
+    });
+
     it("does not show pagination when all matching reviews fit on the page", () => {
       reviewsData = { data: { items: [REVIEW], total: 1 }, isLoading: false };
       render(<AgeGatePage />);
