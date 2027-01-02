@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.4] - 2027-01-01
+
+53 bugs in repository settings, artifact lists, downloads and the security pages. No new features.
+
+### Sponsors
+
+Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
+
+**Backers**
+
+- **Advailo, SIA** ([@advailo](https://github.com/advailo))
+- **Ash A.** ([@dragonpaw](https://github.com/dragonpaw))
+- **Gabriel Rodriguez** ([@injectedfusion](https://github.com/injectedfusion))
+- **Mike** ([@huylv95](https://github.com/huylv95))
+- and one sponsor who chose to stay private
+
+[Become a sponsor](https://github.com/sponsors/artifact-keeper) to support the project and get your name listed here.
+
+### Thank You
+
+- **[@matthiasmast](https://github.com/matthiasmast)** for finding and reporting 52 of the 53 bugs fixed in this release.
+
+### Compatibility
+
+- For backend 1.13.x, best with 1.13.11. It still runs against backend 1.12.x.
+
 ### Fixed
 
 - **The scan list in the artifact Security tab no longer shows 0 findings for a scan without a result** (#1533) - a scan that failed, was still running or did not apply to the artifact showed 0, as if nothing had been found. It now says "not assessed".
