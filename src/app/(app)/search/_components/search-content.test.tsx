@@ -9,17 +9,35 @@ import { render, screen, cleanup, fireEvent, within } from "@testing-library/rea
 // ---------------------------------------------------------------------------
 
 const mockPush = vi.fn();
-const mockReplace = vi.fn();
-const mockSearchParams = new URLSearchParams();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  useSearchParams: () => mockSearchParams,
-}));
+// A working router: the page reads the search it shows from the URL.
+const { url, mockReplace } = vi.hoisted(() => {
+  const url = { params: new URLSearchParams(), listeners: new Set<() => void>() };
+  const mockReplace = vi.fn((href: string) => {
+    url.params = new URL(href, "http://localhost").searchParams;
+    url.listeners.forEach((notify) => notify());
+  });
+  return { url, mockReplace };
+});
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useRouter: () => ({ push: mockPush, replace: mockReplace }),
+    useSearchParams: () =>
+      useSyncExternalStore(
+        (notify) => {
+          url.listeners.add(notify);
+          return () => url.listeners.delete(notify);
+        },
+        () => url.params
+      ),
+  };
+});
 
 let useQueryResponses: Record<string, any> = {};
 let useQueryCallIndex = 0;
 
 vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: (opts: any) => {
     useQueryCallIndex++;
     const keyStr = opts.queryKey[0];
@@ -198,6 +216,7 @@ describe("SearchContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useQueryCallIndex = 0;
+    url.params = new URLSearchParams();
 
     useQueryResponses = {
       "repositories": {
