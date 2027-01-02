@@ -75,6 +75,11 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
 import { unwrap } from "@/lib/sdk-utils";
+import {
+  applyConfigEdits,
+  configFields,
+  type PluginConfigResponse,
+} from "./_lib/config-fields";
 
 // -- types --
 
@@ -101,12 +106,6 @@ interface Plugin {
 interface PluginsResponse {
   items: Plugin[];
   total: number;
-}
-
-interface PluginConfig {
-  key: string;
-  value: string;
-  description?: string;
 }
 
 // -- constants --
@@ -178,13 +177,15 @@ export default function PluginsPage() {
       const data = await unwrap(getPluginConfig({
         path: { id: configPlugin!.id },
       }));
-      return (data as any).items as PluginConfig[];
+      return data as any as PluginConfigResponse;
     },
     // Config is admin-only (#2512). Non-admins never trigger the request; the
     // Configure affordance is hidden for them, and a stale-admin 403 is handled
     // gracefully in the dialog below.
     enabled: !!configPlugin && isAdmin,
   });
+
+  const fields = pluginConfig ? configFields(pluginConfig) : [];
 
   const plugins = data?.items ?? [];
   const activeCount = plugins.filter((p) => p.status === "active").length;
@@ -233,7 +234,7 @@ export default function PluginsPage() {
       config,
     }: {
       id: string;
-      config: Record<string, string>;
+      config: Record<string, unknown>;
     }) => {
       await unwrap(updatePluginConfig({
         path: { id },
@@ -798,30 +799,24 @@ export default function PluginsPage() {
                     >
                       {toUserMessage(configError, "Failed to load configuration.")}
                     </p>
-                  ) : pluginConfig && pluginConfig.length > 0 ? (
+                  ) : pluginConfig && fields.length > 0 ? (
                     <form
                       className="space-y-4"
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (configPlugin) {
-                          const merged = pluginConfig.reduce(
-                            (acc, c) => ({
-                              ...acc,
-                              [c.key]:
-                                configValues[c.key] !== undefined
-                                  ? configValues[c.key]
-                                  : c.value,
-                            }),
-                            {} as Record<string, string>
-                          );
-                          saveConfigMutation.mutate({
-                            id: configPlugin.id,
-                            config: merged,
-                          });
+                          try {
+                            saveConfigMutation.mutate({
+                              id: configPlugin.id,
+                              config: applyConfigEdits(pluginConfig, fields, configValues),
+                            });
+                          } catch (error) {
+                            toast.error(toUserMessage(error, "Invalid configuration"));
+                          }
                         }
                       }}
                     >
-                      {pluginConfig.map((c) => (
+                      {fields.map((c) => (
                         <div key={c.key} className="space-y-2">
                           <Label htmlFor={`cfg-${c.key}`}>{c.key}</Label>
                           {c.description && (
@@ -831,7 +826,7 @@ export default function PluginsPage() {
                           )}
                           <Input
                             id={`cfg-${c.key}`}
-                            defaultValue={c.value}
+                            defaultValue={c.text}
                             onChange={(e) =>
                               setConfigValues((prev) => ({
                                 ...prev,

@@ -24,6 +24,8 @@ interface MutationConfig {
   onError?: (...a: unknown[]) => void;
 }
 const mutationConfigs: MutationConfig[] = [];
+const mutates = Array.from({ length: 6 }, () => vi.fn());
+let configQueryFn: () => unknown = () => undefined;
 const mockInvalidate = vi.fn();
 let pluginsResp: {
   data: unknown;
@@ -31,7 +33,7 @@ let pluginsResp: {
   isFetching?: boolean;
 } = { data: { items: [], total: 0 }, isLoading: false };
 let configResp: { data: unknown; isError?: boolean; error?: unknown } = {
-  data: [],
+  data: {},
   isError: false,
 };
 
@@ -49,11 +51,14 @@ vi.mock("@tanstack/react-query", () => ({
         /* ignore */
       }
     }
+    if (key === "plugin-config") configQueryFn = opts.queryFn;
     return key === "plugin-config" ? configResp : pluginsResp;
   },
   useMutation: (config: MutationConfig) => {
+    // The page calls its six mutations in the same order on every render.
+    const mutate = mutates[mutationConfigs.length % 6];
     mutationConfigs.push(config);
-    return { mutate: vi.fn(), isPending: false };
+    return { mutate, isPending: false };
   },
   useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
 }));
@@ -163,7 +168,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   isAdmin = true;
   pluginsResp = { data: { items: [PLUGIN], total: 1 }, isLoading: false };
-  configResp = { data: [], isError: false };
+  configResp = { data: {}, isError: false };
 });
 afterEach(() => cleanup());
 
@@ -225,14 +230,37 @@ describe("PluginsPage — config 403 handling", () => {
   it("renders the config form when the fetch succeeds", async () => {
     const user = userEvent.setup();
     configResp = {
-      data: [{ key: "webhook_url", value: "https://x", description: "hook" }],
+      data: {
+        plugin_id: "p1",
+        config: { room: "r1", retries: 3 },
+        schema: { properties: { room: { type: "string", description: "Chat room" } } },
+      },
       isError: false,
     };
     render(<PluginsPage />);
     await user.click(
       screen.getByRole("button", { name: /configure acme-handler/i }),
     );
-    expect(await screen.findByLabelText("webhook_url")).toBeInTheDocument();
+    expect(await screen.findByLabelText("room")).toHaveValue("r1");
+    expect(screen.getByText("Chat room")).toBeInTheDocument();
+    expect(screen.getByLabelText("retries")).toHaveValue("3");
+
+    // Saving keeps the untouched number a number (#1425).
+    await user.clear(screen.getByLabelText("room"));
+    await user.type(screen.getByLabelText("room"), "r2");
+    await user.click(screen.getByRole("button", { name: "Save Configuration" }));
+    expect(mutates[3]).toHaveBeenCalledWith({ id: "p1", config: { room: "r2", retries: 3 } });
+  });
+
+  it("reads the config as the server sends it (#1425)", async () => {
+    const user = userEvent.setup();
+    render(<PluginsPage />);
+    const answer = { plugin_id: "p1", config: { room: "r1" }, schema: null };
+    sdk.getPluginConfig.mockResolvedValue({ data: answer, error: null } as never);
+    await user.click(
+      screen.getByRole("button", { name: /configure acme-handler/i }),
+    );
+    await expect(configQueryFn()).resolves.toEqual(answer);
   });
 
   it("save-config mutation reports a 403 via an error toast (graceful)", () => {
