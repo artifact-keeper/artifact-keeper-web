@@ -9,6 +9,7 @@ import type {
 } from '@artifact-keeper/sdk';
 import type { Artifact, PaginatedResponse } from '@/types';
 import { assertData, narrowEnum } from '@/lib/api/fetch';
+import type { QuarantineFields } from '@/lib/quarantine';
 import { unwrap } from '@/lib/sdk-utils';
 
 export interface SearchResult {
@@ -20,9 +21,8 @@ export interface SearchResult {
   format?: string;
   version?: string;
   size_bytes?: number;
-  is_quarantined?: boolean;
+  quarantine_status?: string | null;
   quarantine_until?: string | null;
-  quarantine_reason?: string | null;
   created_at: string;
   highlights?: string[];
 }
@@ -88,24 +88,9 @@ const SEARCH_RESULT_TYPES = new Set<SearchResult['type']>(['artifact', 'package'
 // back to 'artifact' for unrecognized values rather than throwing — search
 // UIs should still render unknown items.
 function adaptSearchResult(sdk: SearchResultItem): SearchResult {
-  // SDK type doesn't model quarantine fields yet, but the backend returns them
-  // and the search UI renders <QuarantineBadge> from them. Read via passthrough
-  // and narrow each field to its declared local type.
-  const passthrough = sdk as unknown as Record<string, unknown>;
-  const isQuarantined =
-    typeof passthrough.is_quarantined === 'boolean' ? passthrough.is_quarantined : undefined;
-  const quarantineUntil =
-    typeof passthrough.quarantine_until === 'string'
-      ? passthrough.quarantine_until
-      : passthrough.quarantine_until === null
-        ? null
-        : undefined;
-  const quarantineReason =
-    typeof passthrough.quarantine_reason === 'string'
-      ? passthrough.quarantine_reason
-      : passthrough.quarantine_reason === null
-        ? null
-        : undefined;
+  // The SDK type does not model the quarantine fields yet. Every 1.13 backend
+  // sends the status, and the end of a timed hold; the reason is never listed.
+  const quarantine = sdk as SearchResultItem & QuarantineFields;
   return {
     id: sdk.id,
     type: narrowEnum(sdk.type, SEARCH_RESULT_TYPES, 'artifact'),
@@ -115,9 +100,8 @@ function adaptSearchResult(sdk: SearchResultItem): SearchResult {
     format: sdk.format ?? undefined,
     version: sdk.version ?? undefined,
     size_bytes: sdk.size_bytes ?? undefined,
-    is_quarantined: isQuarantined,
-    quarantine_until: quarantineUntil,
-    quarantine_reason: quarantineReason,
+    quarantine_status: quarantine.quarantine_status,
+    quarantine_until: quarantine.quarantine_until,
     created_at: sdk.created_at,
     highlights: sdk.highlights ?? undefined,
   };

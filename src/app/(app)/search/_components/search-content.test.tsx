@@ -86,6 +86,8 @@ vi.mock("lucide-react", () => {
     X: stub("X"),
     AlertCircle: stub("AlertCircle"),
     RefreshCw: stub("RefreshCw"),
+    ShieldAlert: stub("ShieldAlert"),
+    ShieldX: stub("ShieldX"),
   };
 });
 
@@ -1132,5 +1134,28 @@ describe("SearchContent", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("The server could not be reached.");
     expect(screen.queryByText(/results found/i)).not.toBeInTheDocument();
+  });
+
+  // ---- Quarantine badge ----
+
+  it.each(["List view", "Grid view"])("badges held and rejected results in %s (#1494)", (view) => {
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: [
+          { ...sampleResults[0], id: "held", quarantine_status: "quarantined" },
+          { ...sampleResults[0], id: "rejected", quarantine_status: "rejected" },
+          { ...sampleResults[0], id: "clear", quarantine_status: "not_quarantined" },
+        ],
+        pagination: { page: 1, per_page: 20, total: 3, total_pages: 1 },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+    fireEvent.click(screen.getByLabelText(view));
+
+    expect(screen.getAllByText("Quarantined")).toHaveLength(1);
+    expect(screen.getAllByText("Rejected")).toHaveLength(1);
   });
 });

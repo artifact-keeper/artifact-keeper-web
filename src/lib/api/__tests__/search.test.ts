@@ -73,6 +73,8 @@ describe("searchApi", () => {
         type: "package",
         repository_key: "npm-public",
         created_at: "2025-01-01",
+        quarantine_status: "quarantined",
+        quarantine_until: "2099-01-01T00:00:00Z",
       };
       const response = {
         items: [sdkItem],
@@ -106,9 +108,8 @@ describe("searchApi", () => {
             format: undefined,
             version: undefined,
             size_bytes: undefined,
-            is_quarantined: undefined,
-            quarantine_until: undefined,
-            quarantine_reason: undefined,
+            quarantine_status: "quarantined",
+            quarantine_until: "2099-01-01T00:00:00Z",
             created_at: "2025-01-01",
             highlights: undefined,
           },

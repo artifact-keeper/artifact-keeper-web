@@ -51,6 +51,7 @@ import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
 import { buildMavenSearchQuery } from "@/lib/maven";
 import { formatVersionLabel } from "@/lib/package-display";
 import { QuarantineBadge } from "@/components/common/quarantine-badge";
+import { quarantineBadgeKind } from "@/lib/quarantine";
 import { toUserMessage } from "@/lib/error-utils";
 import { formatBytes as formatBytesUtil, formatDate } from "@/lib/utils";
 import { useDocumentTitle } from "@/hooks/use-document-title";
@@ -1029,9 +1030,9 @@ export function SearchContent() {
                       <TableCell className="font-medium max-w-[250px]">
                         <span className="flex items-center gap-2">
                           <span className="truncate">{result.name}</span>
-                          {result.is_quarantined && (
+                          {quarantineBadgeKind(result) && (
                             <QuarantineBadge
-                              reason={result.quarantine_reason}
+                              kind={quarantineBadgeKind(result) ?? undefined}
                               quarantineUntil={result.quarantine_until}
                             />
                           )}
@@ -1129,9 +1130,9 @@ export function SearchContent() {
                       </Button>
                     </div>
                     <div className="flex items-center gap-2 mt-3 flex-wrap">
-                      {result.is_quarantined && (
+                      {quarantineBadgeKind(result) && (
                         <QuarantineBadge
-                          reason={result.quarantine_reason}
+                          kind={quarantineBadgeKind(result) ?? undefined}
                           quarantineUntil={result.quarantine_until}
                         />
                       )}
