@@ -18,6 +18,13 @@ import {
 import { toast } from "sonner";
 
 import { sbomApi } from "@/lib/api/sbom";
+import { securityApi } from "@/lib/api/security";
+import { ARTIFACT_SCANS_PER_PAGE, artifactScansKey } from "@/lib/query-keys";
+import {
+  hostedSbomNotice,
+  recordedCompleteness,
+  unwrapSbomDocument,
+} from "@/lib/proxy-sbom";
 import { mutationErrorToast } from "@/lib/error-utils";
 import {
   ANALYZABLE_DISABLED_REASON,
@@ -44,7 +51,7 @@ import {
 } from "@/components/ui/collapsible";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { CopyButton } from "@/components/common/copy-button";
-import { ProxySbomPanel } from "./proxy-sbom-panel";
+import { ProxySbomPanel, ProxySbomPartialBanner } from "./proxy-sbom-panel";
 
 interface SbomTabContentProps {
   artifact: Artifact;
@@ -94,6 +101,36 @@ export function SbomTabContent({
     queryFn: () => sbomApi.get(currentSbom!.id),
     enabled: !!currentSbom?.id,
   });
+
+  const sbomDocument = unwrapSbomDocument(sbomContent?.content);
+  const claim = sbomDocument && recordedCompleteness(sbomDocument);
+  const completeness = claim?.toLowerCase() === "complete" ? null : claim;
+  // Zero counts are a statement only once the document does not disown them.
+  const inventoryUnknown =
+    currentSbom?.component_count === 0 &&
+    (!sbomDocument || completeness?.toLowerCase() === "none");
+  const count = (n: number) => (inventoryUnknown ? "Unknown" : n.toString());
+
+  // The stored SBOM does not follow later scans, so say when it is behind one.
+  // Same request as the Security tab's.
+  const { data: scanList } = useQuery({
+    queryKey: artifactScansKey(artifact.id, 1),
+    queryFn: () =>
+      securityApi.listArtifactScans(artifact.id, {
+        page: 1,
+        per_page: ARTIFACT_SCANS_PER_PAGE,
+      }),
+    enabled: analyzable && !!currentSbom,
+    retry: false,
+  });
+  const scannedSince =
+    !!currentSbom &&
+    (scanList?.items ?? []).some(
+      (s) =>
+        s.status === "completed" &&
+        !!s.completed_at &&
+        new Date(s.completed_at) > new Date(currentSbom.generated_at),
+    );
 
   // Fetch one page of components
   const {
@@ -308,6 +345,18 @@ export function SbomTabContent({
       {/* SBOM Summary */}
       {currentSbom ? (
         <div className="space-y-4">
+          {completeness && (
+            <ProxySbomPartialBanner testId="sbom-incomplete">
+              {hostedSbomNotice(completeness)}
+            </ProxySbomPartialBanner>
+          )}
+          {scannedSince && (
+            <ProxySbomPartialBanner testId="sbom-outdated">
+              A scan finished after this SBOM was generated. Regenerate the SBOM to
+              include its results.
+            </ProxySbomPartialBanner>
+          )}
+
           {/* Stats grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <StatCard
@@ -317,15 +366,15 @@ export function SbomTabContent({
             />
             <StatCard
               label="Components"
-              value={currentSbom.component_count.toString()}
+              value={count(currentSbom.component_count)}
             />
             <StatCard
               label="Dependencies"
-              value={currentSbom.dependency_count.toString()}
+              value={count(currentSbom.dependency_count)}
             />
             <StatCard
               label="Licenses"
-              value={currentSbom.license_count.toString()}
+              value={count(currentSbom.license_count)}
             />
           </div>
 

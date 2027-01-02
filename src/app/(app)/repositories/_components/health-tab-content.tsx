@@ -16,7 +16,9 @@ interface HealthTabContentProps {
 const SCORE_COMPONENTS = [
   {
     key: "security_score" as const,
-    label: "Security",
+    label: "Repository security",
+    // The server takes this value from the repository, not from the file (#1391).
+    note: "The security score of the whole repository. For this file's own findings see the Security tab.",
     weight: "40%",
     icon: ShieldCheck,
     color: "text-emerald-600 dark:text-emerald-400",
@@ -174,6 +176,9 @@ export function HealthTabContent({ artifact }: HealthTabContentProps) {
                 value={value ?? 0}
                 className={`h-2 ${comp.progressColor}`}
               />
+              {"note" in comp && (
+                <p className="text-xs text-muted-foreground">{comp.note}</p>
+              )}
             </div>
           );
         })}

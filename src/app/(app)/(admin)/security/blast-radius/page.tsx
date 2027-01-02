@@ -28,6 +28,7 @@ import {
   type AffectedRepo,
   type BlastRadiusDownloader,
   type AccessibleUser,
+  type ProxyExposure,
 } from "@/lib/api/blast-radius";
 import { isValidUuid } from "@/lib/api/audit";
 import { visibilityFromAccessScope } from "@/lib/repo-visibility";
@@ -223,6 +224,64 @@ export default function BlastRadiusPage() {
     >
       <BlastRadiusContent />
     </Suspense>
+  );
+}
+
+/**
+ * Exposure through files cached from remote repositories. The rest of the
+ * report covers hosted artifacts only, so a missing answer must not read as
+ * "nobody is exposed" (#1353).
+ */
+function ProxyExposureSection({ exposure }: { exposure?: ProxyExposure }) {
+  return (
+    <section className="space-y-2" aria-label="Cached remote files">
+      <h2 className="text-lg font-semibold tracking-tight">
+        Cached remote files
+      </h2>
+      <p className="max-w-3xl text-sm text-muted-foreground">
+        {exposure?.coverage === "included"
+          ? "Files cached from remote repositories whose scan found this vulnerability. The rest of this report covers hosted artifacts only."
+          : exposure?.coverage === "not_applicable"
+            ? "Not part of a report on one artifact. To include files cached from remote repositories, analyze the CVE."
+            : "Unknown. This server did not report on files cached from remote repositories, and the rest of this report does not count them."}
+      </p>
+      {exposure?.coverage === "included" && (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <StatCard
+            icon={Bug}
+            label="Affected cached files"
+            value={exposure.affected_digest_count}
+            color={exposure.affected_digest_count > 0 ? "red" : "blue"}
+          />
+          <StatCard
+            icon={Database}
+            label="Remote repos"
+            value={exposure.affected_repo_count}
+            color={exposure.affected_repo_count > 0 ? "yellow" : "blue"}
+          />
+          <StatCard
+            icon={Users}
+            label="Users who downloaded"
+            value={exposure.downloader_user_count}
+            description={
+              exposure.anonymous_download_present ? "+ anonymous" : undefined
+            }
+            color={
+              exposure.downloader_user_count > 0 ||
+              exposure.anonymous_download_present
+                ? "yellow"
+                : "blue"
+            }
+          />
+          <StatCard
+            icon={Download}
+            label="Downloads from cache"
+            value={exposure.download_count}
+            color={exposure.download_count > 0 ? "yellow" : "blue"}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -602,21 +661,23 @@ function BlastRadiusContent() {
             )}
           </div>
 
-          {/* Summary tiles */}
+          {/* Summary tiles. The server counts artifacts and repositories only
+              once something was downloaded, so a zero is no all-clear: an
+              affected artifact may still be there (#1388). */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             <StatCard
               icon={Bug}
-              label="Affected artifacts"
+              label="Downloaded affected artifacts"
               value={data.summary.affected_artifact_count}
               color={
-                data.summary.affected_artifact_count > 0 ? "red" : "green"
+                data.summary.affected_artifact_count > 0 ? "red" : "blue"
               }
             />
             <StatCard
               icon={Database}
-              label="Affected repos"
+              label="Repos with such downloads"
               value={data.summary.affected_repo_count}
-              color={data.summary.affected_repo_count > 0 ? "yellow" : "green"}
+              color={data.summary.affected_repo_count > 0 ? "yellow" : "blue"}
             />
             <StatCard
               icon={Users}
@@ -631,7 +692,7 @@ function BlastRadiusContent() {
                 data.summary.downloader_user_count > 0 ||
                 data.summary.anonymous_download_present
                   ? "yellow"
-                  : "green"
+                  : "blue"
               }
             />
             <StatCard
@@ -648,6 +709,8 @@ function BlastRadiusContent() {
             />
           </div>
 
+          <ProxyExposureSection exposure={data.proxy_exposure} />
+
           {/* Affected repositories */}
           <section className="space-y-2" aria-label="Affected repositories">
             <h2 className="text-lg font-semibold tracking-tight">
@@ -657,7 +720,7 @@ function BlastRadiusContent() {
               columns={repoColumns}
               data={data.affected_repos}
               loading={false}
-              emptyMessage="No repositories hold an affected artifact."
+              emptyMessage="No hosted repository holds an affected artifact."
               rowKey={(r) => r.repository_id}
             />
           </section>
@@ -740,7 +803,12 @@ function BlastRadiusContent() {
               </div>
             )}
 
-            {accessibleError ? (
+            {applied.kind === "cve" && !effectiveRepoId ? (
+              <p className="text-sm text-muted-foreground">
+                No hosted repository holds an affected artifact, so there is no
+                access to list.
+              </p>
+            ) : accessibleError ? (
               <Alert variant="destructive">
                 <AlertTitle>Latent exposure unavailable</AlertTitle>
                 <AlertDescription>

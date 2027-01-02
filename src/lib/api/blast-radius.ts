@@ -134,23 +134,28 @@ const DownloaderSchema = z
   })
   .passthrough();
 
+/**
+ * Files cached from remote repositories, which `summary` and `affected_repos`
+ * leave out. The server counts them only for a CVE; `coverage` is
+ * `not_applicable` and every number a placeholder for an artifact.
+ */
 const ProxyExposureSchema = z.object({
+  coverage: z.string(),
   affected_digest_count: z.number(),
   affected_repo_count: z.number(),
-  anonymous_download_present: z.boolean(),
-  coverage: z.string(),
   download_count: z.number(),
   downloader_user_count: z.number(),
+  anonymous_download_present: z.boolean(),
 });
+export type ProxyExposure = z.infer<typeof ProxyExposureSchema>;
 
 const BlastRadiusSchema = z
   .object({
     target: TargetSchema,
     summary: SummarySchema,
+    proxy_exposure: ProxyExposureSchema.nullish(),
     affected_repos: z.array(AffectedRepoSchema),
     downloaders: z.array(DownloaderSchema),
-    // Not shown on the page, so an unexpected shape must not fail the rest of it.
-    proxy_exposure: ProxyExposureSchema.nullish().catch(undefined),
     total_downloaders: z.number(),
     page: z.number(),
     per_page: z.number(),
@@ -173,6 +178,7 @@ export function parseBlastRadius(data: unknown): BlastRadiusResponse {
       distinct_ip_count: parsed.data.summary.distinct_ip_count,
       total_download_count: parsed.data.summary.total_download_count,
     },
+    proxy_exposure: parsed.data.proxy_exposure ?? undefined,
     affected_repos: parsed.data.affected_repos.map((r) => ({
       repository_id: r.repository_id,
       repository_key: r.repository_key,
@@ -191,9 +197,6 @@ export function parseBlastRadius(data: unknown): BlastRadiusResponse {
     total_downloaders: parsed.data.total_downloaders,
     page: parsed.data.page,
     per_page: parsed.data.per_page,
-    ...(parsed.data.proxy_exposure
-      ? { proxy_exposure: parsed.data.proxy_exposure }
-      : {}),
   };
 }
 

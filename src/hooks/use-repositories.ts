@@ -6,6 +6,9 @@ import {
 import { QUERY_KEYS } from "@/lib/query-keys";
 import type { PaginatedResponse, Repository } from "@/types";
 
+/** The backend caps `per_page` at 100. */
+const MAX_PAGE_SIZE = 100;
+
 /**
  * Canonical key factory for repository-list queries (#669).
  *
@@ -42,6 +45,28 @@ export function useRepositories(
   return useQuery({
     queryKey: repositoryListKey(params),
     queryFn: () => repositoriesApi.list(params),
+    enabled: options?.enabled,
+  });
+}
+
+/**
+ * Every repository that matches the filters, across all pages. For pickers,
+ * which must not silently stop at one page.
+ */
+export function useAllRepositories(
+  params: Omit<ListRepositoriesParams, "page" | "per_page"> = {},
+  options?: UseRepositoriesOptions,
+): UseQueryResult<Repository[], Error> {
+  return useQuery({
+    queryKey: [...QUERY_KEYS.REPOSITORIES, "all", params],
+    queryFn: async () => {
+      const all: Repository[] = [];
+      for (let page = 1; ; page++) {
+        const res = await repositoriesApi.list({ ...params, page, per_page: MAX_PAGE_SIZE });
+        all.push(...res.items);
+        if (page >= (res.pagination?.total_pages ?? 1) || res.items.length === 0) return all;
+      }
+    },
     enabled: options?.enabled,
   });
 }

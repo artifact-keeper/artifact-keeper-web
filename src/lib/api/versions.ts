@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/fetch";
+import { encodeArtifactPath } from "@/lib/artifact-download";
 import type { RepositoryFormat } from "@/types";
 import type {
   ArtifactVersionResponse,
@@ -101,31 +102,20 @@ export function supportsVersioning(format: RepositoryFormat): boolean {
 }
 
 /**
- * Encode an artifact path for use inside a URL while keeping `/` separators
- * literal. The backend routes are Axum wildcards (`/versions/*path`,
- * `/download/*path`), so encoding the whole path with `encodeURIComponent`
- * (turning `/` into `%2F`) breaks the wildcard match and 404s — encode each
- * segment individually instead (same rule as `artifactsApi.get`).
- */
-export function encodeArtifactPath(path: string): string {
-  return path.split("/").map(encodeURIComponent).join("/");
-}
-
-/**
  * Host-less download path for a specific stored revision:
  * `/api/v1/repositories/{key}/download/{path}?version=<selector>`.
  *
- * The path portion is intentionally NOT encoded — it must byte-match the
- * value bound into download tickets (`artifactsApi.createDownloadTicket`
- * binds the ticket to the exact request path; the query string is not part
- * of that comparison, so `?version=` and `&ticket=` can be appended freely).
+ * The path portion is encoded like the value bound into download tickets
+ * (`artifactsApi.createDownloadTicket` binds the ticket to the exact request
+ * path; the query string is not part of that comparison, so `?version=` and
+ * `&ticket=` can be appended freely).
  */
 export function getVersionDownloadPath(
   repoKey: string,
   artifactPath: string,
   selector: number | string
 ): string {
-  const base = `/api/v1/repositories/${repoKey}/download/${artifactPath}`;
+  const base = `/api/v1/repositories/${repoKey}/download/${encodeArtifactPath(artifactPath)}`;
   return `${base}?version=${encodeURIComponent(String(selector))}`;
 }
 

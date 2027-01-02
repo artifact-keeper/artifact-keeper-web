@@ -23,10 +23,10 @@ describe("RepoDetailPanel", () => {
   afterEach(cleanup);
 
   it("drops the state of one repository when another is selected (#1363)", () => {
-    const { rerender } = render(<RepoDetailPanel repoKey="demo-a" />);
+    const { rerender } = render(<RepoDetailPanel repoKey="demo-a" onRenamed={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("demo-a"), { target: { value: "unsaved" } });
 
-    rerender(<RepoDetailPanel repoKey="demo-b" />);
+    rerender(<RepoDetailPanel repoKey="demo-b" onRenamed={vi.fn()} />);
     expect((screen.getByLabelText("demo-b") as HTMLInputElement).value).toBe("");
   });
 });

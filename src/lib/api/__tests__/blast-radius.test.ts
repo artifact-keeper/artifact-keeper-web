@@ -72,10 +72,19 @@ describe("blastRadiusApi", () => {
     );
   });
 
-  it("keeps the exposure through proxy-cached content", async () => {
-    mockApiFetch.mockResolvedValue(RESPONSE);
+  it("keeps the exposure through cached remote files (#1353)", async () => {
+    const proxy_exposure = {
+      coverage: "included",
+      affected_digest_count: 1,
+      affected_repo_count: 2,
+      download_count: 3,
+      downloader_user_count: 4,
+      anonymous_download_present: true,
+    };
     const mod = await import("../blast-radius");
-    expect((await mod.blastRadiusApi.forCve("CVE-2021-44228")).proxy_exposure).toEqual(PROXY_EXPOSURE);
+    mockApiFetch.mockResolvedValue({ ...RESPONSE, proxy_exposure });
+    const res = await mod.blastRadiusApi.forCve("CVE-2021-44228");
+    expect(res.proxy_exposure).toEqual(proxy_exposure);
   });
 
   it("accepts a backend that does not report proxy exposure", async () => {
@@ -84,7 +93,7 @@ describe("blastRadiusApi", () => {
     delete older.proxy_exposure;
     mockApiFetch.mockResolvedValue(older);
     const mod = await import("../blast-radius");
-    expect(await mod.blastRadiusApi.forCve("CVE-2021-44228")).not.toHaveProperty("proxy_exposure");
+    expect((await mod.blastRadiusApi.forCve("CVE-2021-44228")).proxy_exposure).toBeUndefined();
   });
 
   it("routes artifact targets through the artifact endpoint", async () => {

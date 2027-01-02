@@ -16,6 +16,38 @@
     "PluginsPage — config 403 handling > shows a generic error state for a non-403 config failure",
     "PluginsPage — config 403 handling > shows a not-authorized state when the config fetch is forbidden"
   ],
+  "src/app/(app)/repositories/_components/__tests__/artifact-scans-paging.test.tsx": [
+    "ArtifactScansSection links (#1465) > links to the admin-only scan page for administrators only",
+    "ArtifactScansSection paging (#1456) > goes back to the last page when the list has shrunk",
+    "ArtifactScansSection paging (#1456) > shows the server's total and reaches the older scans with the pager"
+  ],
+  "src/app/(app)/repositories/_components/__tests__/repo-requests.test.tsx": [
+    "Debian settings (#1415) > offers nothing for a Virtual",
+    "Debian settings (#1415) > saves and clears the metadata of a hosted repository without the proxy filters",
+    "Debian settings (#1415) > saves the filters of a Remote without the metadata",
+    "creating a repository while the list shows something else (#1442) > offers members from every page and sends the chosen one",
+    "creating a repository while the list shows something else (#1442) > says that a key is taken although its repository is not on the page",
+    "npm scope policy (#1400) > keeps a stored choice when a list is cleared",
+    "npm scope policy (#1400) > shows what a repository without a policy allows, and never stores a choice nobody made",
+    "npm scope policy (#1400) > stores the switch once it was used",
+    "package age policy (#1497) > asks for a duration instead of turning a stored 0 into 3 days",
+    "package age policy (#1497) > does not store an emptied duration, and none where none was stored",
+    "package age policy (#1497) > keeps a stored duration of 1441 minutes when switched off and on",
+    "package age policy (#1497) > keeps a stored duration of 20 minutes when switched off and on",
+    "package age policy (#1497) > keeps a stored duration of 90 minutes when switched off and on",
+    "renaming a repository in Settings (#1402) > moves the page to the new key",
+    "renaming a repository in Settings (#1402) > saves the cache TTL under the old key before the rename",
+    "saving upstream credentials in the Edit dialog (#1443) > shows that they were removed",
+    "saving upstream credentials in the Edit dialog (#1443) > shows them as configured and does not send them again",
+    "storage quota > Settings does not take an invalid number for an empty field (#1401)",
+    "storage quota > Settings removes a cleared quota (#1401)",
+    "storage quota > an unrelated save leaves a quota that is not a whole number of MB alone (#1482)",
+    "storage quota > the Edit dialog removes a cleared quota (#1401)",
+    "storage quota > the Edit dialog sends a new quota in bytes, and none when it was not changed (#1401)",
+    "the Add Webhook dialog (#1496) > forgets a typed secret when closed with Escape",
+    "the Add Webhook dialog (#1496) > forgets a typed secret when closed with the X",
+    "the webhook list of a repository (#1518) > counts and pages all webhooks, and leaves a page that became empty"
+  ],
   "src/app/(auth)/__tests__/login-ldap-totp.test.tsx": [
     "LDAP sign-in with TOTP enrolled (artifact-keeper#5484) > no TOTP: signs in straight away with no TOTP form (unchanged)",
     "LDAP sign-in with TOTP enrolled (artifact-keeper#5484) > shows the TOTP form and redeems the LDAP challenge token at /auth/totp/verify"
@@ -24,6 +56,11 @@
     "LoginPage wired to the real system-config provider > hides the credentials form when the anonymous payload reports local login disabled",
     "LoginPage wired to the real system-config provider > requests the public config endpoint",
     "LoginPage wired to the real system-config provider > shows the credentials form when the anonymous payload reports local login enabled"
+  ],
+  "src/lib/__tests__/artifact-requests.test.ts": [
+    "artifact requests as the server receives them > binds a ticket to the exact path of the download that carries it (#1403)",
+    "artifact requests as the server receives them > looks a listing row up by its path (#1364)",
+    "artifact requests as the server receives them > reads the notice header of an empty member list (#1412)"
   ],
   "src/lib/api/__tests__/acknowledgements.test.ts": [
     "acknowledgementsApi > refuses a response that dropped the list"
@@ -74,6 +111,7 @@
     "artifactsApi > createDownloadTicket returns ticket string",
     "artifactsApi > createDownloadTicketForPath binds the ticket to a format route path (#1330)",
     "artifactsApi > defaults analyzable to true on adaptArtifact when the backend omits the field",
+    "artifactsApi > findRow returns the listing row of exactly this path (#1364)",
     "artifactsApi > leaves cache fields undefined on adaptArtifact when omitted by the backend",
     "artifactsApi > list maps search param to q for backwards compat",
     "artifactsApi > list returns paginated artifacts",
@@ -90,7 +128,8 @@
     "artifactsApi > origin > listing rows carry the backend's null origin through",
     "artifactsApi > passes analyzable: false through adaptArtifact for proxy-cached artifacts",
     "artifactsApi > plumbs cache_cached_at / cache_expires_at through adaptArtifact when present",
-    "artifactsApi > preserves analyzable: true through adaptArtifact for hosted artifacts"
+    "artifactsApi > preserves analyzable: true through adaptArtifact for hosted artifacts",
+    "artifactsApi > uses one encoded path for the download, the copied URL and the ticket (#1403)"
   ],
   "src/lib/api/__tests__/audit.test.ts": [
     "auditApi > throws on a response that does not match the expected shape"

@@ -39,6 +39,18 @@ describe("artifactsApi", () => {
     expect(result.pagination).toEqual({ total: 1 });
   });
 
+  it("findRow returns the listing row of exactly this path (#1364)", async () => {
+    const items = [{ id: "a1", path: "org/x.jar" }, { id: "a2", path: "org/x.jar.sha1" }];
+    mockListArtifacts.mockResolvedValue({ data: { items }, error: undefined });
+    const { artifactsApi } = await import("../artifacts");
+    expect((await artifactsApi.findRow("m2", "org/x.jar"))?.id).toBe("a1");
+    expect(mockListArtifacts).toHaveBeenCalledWith({
+      path: { key: "m2" },
+      query: expect.objectContaining({ path_prefix: "org/x.jar" }),
+    });
+    expect(await artifactsApi.findRow("m2", "org/x")).toBeUndefined();
+  });
+
   it("list throws on error", async () => {
     mockListArtifacts.mockResolvedValue({ data: undefined, error: "fail" });
     const { artifactsApi } = await import("../artifacts");
@@ -888,6 +900,40 @@ describe("artifactsApi", () => {
     });
   });
 
+  describe("downloadRefusal (#1410)", () => {
+    const REASON = "Artifact download is blocked by the repository's scan policy";
+    const refusalOf = async (...responses: Response[]) => {
+      const fetchMock = vi.fn();
+      for (const r of responses) fetchMock.mockResolvedValueOnce(r);
+      vi.stubGlobal("fetch", fetchMock);
+      const { artifactsApi } = await import("../artifacts");
+      const refusal = await artifactsApi.downloadRefusal("/dl/a.tgz");
+      vi.unstubAllGlobals();
+      return { refusal, methods: fetchMock.mock.calls.map(([, init]) => init.method) };
+    };
+
+    it("reads the server's reason once HEAD is refused", async () => {
+      const body = JSON.stringify({ code: "FORBIDDEN", message: REASON });
+      expect(
+        await refusalOf(new Response(null, { status: 403 }), new Response(body, { status: 403 })),
+      ).toEqual({ refusal: REASON, methods: ["HEAD", "GET"] });
+    });
+
+    it.each([200, 302, 401, 404, 405, 500])("leaves a HEAD answered %i to the download", async (status) => {
+      expect(await refusalOf(new Response(null, { status }))).toEqual({
+        refusal: null,
+        methods: ["HEAD"],
+      });
+    });
+
+    it("is null when the request itself fails", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+      const { artifactsApi } = await import("../artifacts");
+      expect(await artifactsApi.downloadRefusal("/dl/a.tgz")).toBeNull();
+      vi.unstubAllGlobals();
+    });
+  });
+
   it("getDownloadUrl returns correct URL", async () => {
     const { artifactsApi } = await import("../artifacts");
     expect(artifactsApi.getDownloadUrl("repo-key", "com/lib.jar")).toBe(
@@ -941,6 +987,22 @@ describe("artifactsApi", () => {
     expect(mockCreateDownloadTicket).toHaveBeenCalledWith({
       body: { purpose: "download", resource_path: expectedPath },
     });
+  });
+
+  it("uses one encoded path for the download, the copied URL and the ticket (#1403)", async () => {
+    mockCreateDownloadTicket.mockResolvedValue({ data: { ticket: "tk" }, error: undefined });
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://registry.example.com");
+    const { artifactsApi } = await import("../artifacts");
+    const url = artifactsApi.getDownloadUrl("g", "docs/c#1 a?b+50%.txt");
+    expect(url).toBe("/api/v1/repositories/g/download/docs/c%231%20a%3Fb%2B50%25.txt");
+    expect(artifactsApi.getAbsoluteDownloadUrl("g", "docs/c#1 a?b+50%.txt")).toBe(
+      `https://registry.example.com${url}`
+    );
+    await artifactsApi.createDownloadTicket("g", "docs/c#1 a?b+50%.txt");
+    expect(mockCreateDownloadTicket).toHaveBeenCalledWith({
+      body: { purpose: "download", resource_path: url },
+    });
+    vi.unstubAllEnvs();
   });
 
   it("createDownloadTicketForPath binds the ticket to a format route path (#1330)", async () => {
@@ -1163,6 +1225,19 @@ describe("artifactsApi", () => {
       xhr.onload();
 
       await expect(promise).rejects.toThrow("Upload failed with status 502");
+    });
+
+    it.each([
+      [400, "Cannot publish to a virtual repository", "Cannot publish to a virtual repository"],
+      [404, "<html><body>Not Found</body></html>", "Upload failed with status 404"],
+      [400, "", "Upload failed with status 400"],
+    ])("takes the reason of a %i from a plain-text body only (#1448)", async (status, body, message) => {
+      const { artifactsApi } = await import("../artifacts");
+      const promise = artifactsApi.upload("my-repo", new File(["data"], "a.jar"));
+      xhrInstances[0].status = status;
+      xhrInstances[0].responseText = body;
+      xhrInstances[0].onload();
+      await expect(promise).rejects.toThrow(message);
     });
 
     it("sends the file once more after the session was refreshed (#1381)", async () => {

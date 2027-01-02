@@ -100,6 +100,7 @@ const mockMintTicket = vi.fn();
 vi.mock("@/lib/api/artifacts", () => ({
   artifactsApi: {
     listGrouped: vi.fn(),
+    downloadRefusal: vi.fn().mockResolvedValue(null),
     getAbsoluteDownloadUrl: (key: string, path: string) =>
       `http://ak.test/api/v1/repositories/${key}/download/${path}`,
     getAbsoluteUrl: (path: string) => `http://ak.test${path}`,

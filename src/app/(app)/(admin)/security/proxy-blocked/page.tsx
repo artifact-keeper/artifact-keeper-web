@@ -33,6 +33,9 @@ const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 /** How many CVE ids a row shows before it summarises the rest. */
 const CVES_SHOWN = 3;
 
+/** The server sends at most this many ids per row, without saying it cut (#1462). */
+const CVES_SENT_MAX = 20;
+
 /**
  * `fail_open` and `fail_closed` grade a stored `vulnerable` verdict alike, so a
  * listed item under either is refused today. Only `record_only` still serves it.
@@ -238,7 +241,8 @@ function ProxyBlockedContent() {
             ))}
             {r.cve_ids.length > CVES_SHOWN && (
               <span className="text-xs text-muted-foreground">
-                +{r.cve_ids.length - CVES_SHOWN} more
+                +{r.cve_ids.length - CVES_SHOWN}{" "}
+                {r.cve_ids.length >= CVES_SENT_MAX ? "or more" : "more"}
               </span>
             )}
           </div>

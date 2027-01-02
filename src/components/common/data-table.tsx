@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { DataTablePagination } from "@/components/common/data-table-pagination";
+import { DataTablePagination, useStepBackFromEmptyPage } from "@/components/common/data-table-pagination";
 
 export interface DataTableColumn<T> {
   id: string;
@@ -98,6 +98,23 @@ export function DataTable<T>({
   }, [data, sortColumn, sortDir, columns]);
 
   const totalItems = total ?? data.length;
+  useStepBackFromEmptyPage({
+    empty: !loading && !fetching && data.length === 0,
+    total,
+    page,
+    pageSize,
+    onPageChange,
+  });
+  const pagination = (
+    <DataTablePagination
+      total={totalItems}
+      page={page}
+      pageSize={pageSize}
+      onPageChange={onPageChange}
+      onPageSizeChange={onPageSizeChange}
+      pageSizeOptions={pageSizeOptions}
+    />
+  );
 
   if (loading) {
     return (
@@ -133,21 +150,25 @@ export function DataTable<T>({
 
   if (data.length === 0) {
     return (
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {columns.map((col) => (
-                <TableHead key={col.id} className={col.headerClassName}>
-                  {col.header}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-        </Table>
-        <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
-          {emptyMessage}
+      <div className="space-y-3">
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {columns.map((col) => (
+                  <TableHead key={col.id} className={col.headerClassName}>
+                    {col.header}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+          </Table>
+          <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
+            {emptyMessage}
+          </div>
         </div>
+        {/* A way back from an empty page of a list that is not empty. */}
+        {page > 1 && pagination}
       </div>
     );
   }
@@ -241,15 +262,7 @@ export function DataTable<T>({
         </Table>
       </div>
 
-      {/* Pagination */}
-      <DataTablePagination
-        total={totalItems}
-        page={page}
-        pageSize={pageSize}
-        onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
-        pageSizeOptions={pageSizeOptions}
-      />
+      {pagination}
     </div>
   );
 }

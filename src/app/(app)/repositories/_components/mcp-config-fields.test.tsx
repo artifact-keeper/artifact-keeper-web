@@ -194,7 +194,7 @@ describe("MCP config helpers", () => {
     expect(mcpCreateKeys("local").has("mcp_namespace_allow")).toBe(true);
     expect(
       buildMcpCreateFields({ ...EMPTY_MCP_CONFIG, mcp_package_policy: "open", mcp_package_repos: { npm: "x" } }, "local"),
-    ).toEqual({ mcp_package_policy: "open" });
+    ).toEqual({ mcp_package_policy: "open", mcp_package_repos: { npm: "x" } });
     expect(buildMcpCreateFields(EMPTY_MCP_CONFIG, "remote")).toEqual({});
     expect(buildMcpCreateFields({ ...EMPTY_MCP_CONFIG, mcp_probe_remotes: "hosted_only" }, "remote")).toEqual({
       mcp_probe_remotes: "hosted_only",
@@ -317,15 +317,16 @@ describe("McpConfigFields - hosted", () => {
     expect(seen.value.mcp_package_repos.npm).toBeUndefined();
   });
 
-  it("hides the pickers and warns under the open policy", async () => {
+  it("keeps the pickers under the open policy, which resolves packages too (#1434)", async () => {
     const user = userEvent.setup();
     const seen = renderFields();
     expect(screen.getByLabelText(/Own repositories/)).toHaveProperty("checked", true);
-    expect(screen.getByText(/served with Artifact Keeper coordinates and gated/)).toBeTruthy();
-    await user.click(screen.getByLabelText(/Open catalog: packages are not resolved or gated/));
+    expect(screen.getByText(/must be hosted or proxied by this instance/)).toBeTruthy();
+    await user.click(screen.getByLabelText(/Open: also accept packages that name another registry/));
     expect(seen.value.mcp_package_policy).toBe("open");
-    expect(screen.queryByTestId("mcp-backing-npm")).toBeNull();
-    expect(screen.getByRole("note").textContent).toMatch(/list of links/);
+    expect(screen.getByTestId("mcp-backing-npm")).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/looked up by name and version in the backing repository/);
+    expect(screen.queryByText(/not resolved|nothing is resolved/)).toBeNull();
   });
 
   it("toggles the namespace-grant requirement and links to the grants", async () => {

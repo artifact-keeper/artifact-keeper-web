@@ -43,6 +43,8 @@ describe("SCAN_TYPES (#858)", () => {
       "openscap",
       "incus",
       "external",
+      "mcp_lint",
+      "model",
     ]);
   });
 
@@ -65,6 +67,8 @@ describe("scanTypeLabel", () => {
     expect(scanTypeLabel("openscap")).toBe("OpenSCAP");
     expect(scanTypeLabel("incus")).toBe("Incus");
     expect(scanTypeLabel("grype")).toBe("Grype");
+    expect(scanTypeLabel("mcp_lint")).toBe("MCP Lint");
+    expect(scanTypeLabel("model")).toBe("ML Model");
   });
 
   it("returns an unmodelled scan type unchanged rather than hiding it", () => {
