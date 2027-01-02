@@ -65,7 +65,8 @@ export interface Package {
   format: string;
   description?: string;
   size_bytes: number;
-  download_count: number;
+  /** Null when the backend has no observed count (1.12.1 and later), which is not zero. */
+  download_count: number | null;
   created_at: string;
   updated_at: string;
   metadata?: Record<string, unknown>;
@@ -74,7 +75,8 @@ export interface Package {
 export interface PackageVersion {
   version: string;
   size_bytes: number;
-  download_count: number;
+  /** Null when the backend has no observed count (1.12.1 and later), which is not zero. */
+  download_count: number | null;
   created_at: string;
   checksum_sha256: string;
 }

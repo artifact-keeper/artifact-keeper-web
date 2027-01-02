@@ -10,6 +10,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
+    "test:contract": "node scripts/api-contract/check-apifetch.mjs && vitest run --config vitest.contract.config.ts",
+    "contract:generate": "node scripts/api-contract/generate.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:ci": "playwright test --reporter=github",
@@ -21,7 +23,7 @@
     "tutorial:generate-videos": "npx tsx e2e/tutorials/scripts/generate-videos.ts"
   },
   "dependencies": {
-    "@artifact-keeper/sdk": "^1.7.0",
+    "@artifact-keeper/sdk": "^1.13.11",
     "@hookform/resolvers": "^5.9.1",
     "@tanstack/react-query": "^5.101.4",
     "class-variance-authority": "^0.7.1",

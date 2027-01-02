@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiFetch } from "@/lib/api/fetch";
 import { isCveId, isGhsaId } from "@/lib/vuln-utils";
 import type {
-  BlastRadiusResponse,
+  BlastRadiusResponse as SdkBlastRadiusResponse,
   BlastRadiusSummary,
   BlastRadiusTargetInfo,
   AffectedRepo,
@@ -18,7 +18,6 @@ import type {
 // BlastRadiusDownloader). The zod schema below still validates at the trust
 // boundary.
 export type {
-  BlastRadiusResponse,
   BlastRadiusSummary,
   AffectedRepo,
   // 1.6.0 disclosure dimension (backend #2386): accessible-but-not-downloaded.
@@ -26,6 +25,12 @@ export type {
   AccessibleUser,
   RepoExposure,
 };
+/**
+ * `proxy_exposure` (exposure through proxy-cached content) is absent from a
+ * backend older than the one the SDK was generated from, so it is optional.
+ */
+export type BlastRadiusResponse = Omit<SdkBlastRadiusResponse, "proxy_exposure"> &
+  Partial<Pick<SdkBlastRadiusResponse, "proxy_exposure">>;
 export type BlastRadiusTarget = BlastRadiusTargetInfo;
 export type BlastRadiusDownloader = BlastDownloader;
 
@@ -129,12 +134,22 @@ const DownloaderSchema = z
   })
   .passthrough();
 
+const ProxyExposureSchema = z.object({
+  affected_digest_count: z.number(),
+  affected_repo_count: z.number(),
+  anonymous_download_present: z.boolean(),
+  coverage: z.string(),
+  download_count: z.number(),
+  downloader_user_count: z.number(),
+});
+
 const BlastRadiusSchema = z
   .object({
     target: TargetSchema,
     summary: SummarySchema,
     affected_repos: z.array(AffectedRepoSchema),
     downloaders: z.array(DownloaderSchema),
+    proxy_exposure: ProxyExposureSchema.nullish(),
     total_downloaders: z.number(),
     page: z.number(),
     per_page: z.number(),
@@ -175,6 +190,9 @@ export function parseBlastRadius(data: unknown): BlastRadiusResponse {
     total_downloaders: parsed.data.total_downloaders,
     page: parsed.data.page,
     per_page: parsed.data.per_page,
+    ...(parsed.data.proxy_exposure
+      ? { proxy_exposure: parsed.data.proxy_exposure }
+      : {}),
   };
 }
 

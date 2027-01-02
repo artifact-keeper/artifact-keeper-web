@@ -1,0 +1,3720 @@
+[
+ {
+  "name": "listReviews",
+  "method": "GET",
+  "path": "/api/v1/admin/age-gate/reviews",
+  "response": "zListReviewsResponse"
+ },
+ {
+  "name": "getReview",
+  "method": "GET",
+  "path": "/api/v1/admin/age-gate/reviews/{id}",
+  "response": "zGetReviewResponse"
+ },
+ {
+  "name": "approveReview",
+  "method": "POST",
+  "path": "/api/v1/admin/age-gate/reviews/{id}/approve",
+  "response": "zApproveReviewResponse",
+  "body": "zApproveReviewBody"
+ },
+ {
+  "name": "rejectReview",
+  "method": "POST",
+  "path": "/api/v1/admin/age-gate/reviews/{id}/reject",
+  "response": "zRejectReviewResponse",
+  "body": "zRejectReviewBody"
+ },
+ {
+  "name": "reopenReview",
+  "method": "POST",
+  "path": "/api/v1/admin/age-gate/reviews/{id}/reopen",
+  "response": "zReopenReviewResponse",
+  "body": "zReopenReviewBody"
+ },
+ {
+  "name": "getStaleArtifacts",
+  "method": "GET",
+  "path": "/api/v1/admin/analytics/artifacts/stale",
+  "response": "zGetStaleArtifactsResponse"
+ },
+ {
+  "name": "getDownloadTrends",
+  "method": "GET",
+  "path": "/api/v1/admin/analytics/downloads/trend",
+  "response": "zGetDownloadTrendsResponse"
+ },
+ {
+  "name": "getRepositoryTrend",
+  "method": "GET",
+  "path": "/api/v1/admin/analytics/repositories/{id}/trend",
+  "response": "zGetRepositoryTrendResponse"
+ },
+ {
+  "name": "captureSnapshot",
+  "method": "POST",
+  "path": "/api/v1/admin/analytics/snapshot",
+  "response": "zCaptureSnapshotResponse"
+ },
+ {
+  "name": "getStorageBreakdown",
+  "method": "GET",
+  "path": "/api/v1/admin/analytics/storage/breakdown",
+  "response": "zGetStorageBreakdownResponse"
+ },
+ {
+  "name": "getGrowthSummary",
+  "method": "GET",
+  "path": "/api/v1/admin/analytics/storage/growth",
+  "response": "zGetGrowthSummaryResponse"
+ },
+ {
+  "name": "getStorageTrend",
+  "method": "GET",
+  "path": "/api/v1/admin/analytics/storage/trend",
+  "response": "zGetStorageTrendResponse"
+ },
+ {
+  "name": "listAuditLogs",
+  "method": "GET",
+  "path": "/api/v1/admin/audit",
+  "response": "zListAuditLogsResponse"
+ },
+ {
+  "name": "listBackups",
+  "method": "GET",
+  "path": "/api/v1/admin/backups",
+  "response": "zListBackupsResponse"
+ },
+ {
+  "name": "createBackup",
+  "method": "POST",
+  "path": "/api/v1/admin/backups",
+  "response": "zCreateBackupResponse",
+  "body": "zCreateBackupBody"
+ },
+ {
+  "name": "deleteBackup",
+  "method": "DELETE",
+  "path": "/api/v1/admin/backups/{id}"
+ },
+ {
+  "name": "getBackup",
+  "method": "GET",
+  "path": "/api/v1/admin/backups/{id}",
+  "response": "zGetBackupResponse"
+ },
+ {
+  "name": "cancelBackup",
+  "method": "POST",
+  "path": "/api/v1/admin/backups/{id}/cancel"
+ },
+ {
+  "name": "executeBackup",
+  "method": "POST",
+  "path": "/api/v1/admin/backups/{id}/execute",
+  "response": "zExecuteBackupResponse"
+ },
+ {
+  "name": "restoreBackup",
+  "method": "POST",
+  "path": "/api/v1/admin/backups/{id}/restore",
+  "response": "zRestoreBackupResponse",
+  "body": "zRestoreBackupBody"
+ },
+ {
+  "name": "listBanners",
+  "method": "GET",
+  "path": "/api/v1/admin/banners",
+  "response": "zListBannersResponse"
+ },
+ {
+  "name": "createBanner",
+  "method": "POST",
+  "path": "/api/v1/admin/banners",
+  "response": "zCreateBannerResponse",
+  "body": "zCreateBannerBody"
+ },
+ {
+  "name": "deleteBanner",
+  "method": "DELETE",
+  "path": "/api/v1/admin/banners/{id}",
+  "response": "zDeleteBannerResponse"
+ },
+ {
+  "name": "getBanner",
+  "method": "GET",
+  "path": "/api/v1/admin/banners/{id}",
+  "response": "zGetBannerResponse"
+ },
+ {
+  "name": "updateBanner",
+  "method": "PUT",
+  "path": "/api/v1/admin/banners/{id}",
+  "response": "zUpdateBannerResponse",
+  "body": "zUpdateBannerBody"
+ },
+ {
+  "name": "ciOidcListProviders",
+  "method": "GET",
+  "path": "/api/v1/admin/ci-oidc",
+  "response": "zCiOidcListProvidersResponse"
+ },
+ {
+  "name": "createProvider",
+  "method": "POST",
+  "path": "/api/v1/admin/ci-oidc",
+  "response": "zCreateProviderResponse",
+  "body": "zCreateProviderBody"
+ },
+ {
+  "name": "deleteProvider",
+  "method": "DELETE",
+  "path": "/api/v1/admin/ci-oidc/{id}"
+ },
+ {
+  "name": "getProvider",
+  "method": "GET",
+  "path": "/api/v1/admin/ci-oidc/{id}",
+  "response": "zGetProviderResponse"
+ },
+ {
+  "name": "updateProvider",
+  "method": "PUT",
+  "path": "/api/v1/admin/ci-oidc/{id}",
+  "response": "zUpdateProviderResponse",
+  "body": "zUpdateProviderBody"
+ },
+ {
+  "name": "listMappings",
+  "method": "GET",
+  "path": "/api/v1/admin/ci-oidc/{id}/mappings",
+  "response": "zListMappingsResponse"
+ },
+ {
+  "name": "createMapping",
+  "method": "POST",
+  "path": "/api/v1/admin/ci-oidc/{id}/mappings",
+  "response": "zCreateMappingResponse",
+  "body": "zCreateMappingBody"
+ },
+ {
+  "name": "deleteMapping",
+  "method": "DELETE",
+  "path": "/api/v1/admin/ci-oidc/{id}/mappings/{mid}"
+ },
+ {
+  "name": "getMapping",
+  "method": "GET",
+  "path": "/api/v1/admin/ci-oidc/{id}/mappings/{mid}",
+  "response": "zGetMappingResponse"
+ },
+ {
+  "name": "updateMapping",
+  "method": "PUT",
+  "path": "/api/v1/admin/ci-oidc/{id}/mappings/{mid}",
+  "response": "zUpdateMappingResponse",
+  "body": "zUpdateMappingBody"
+ },
+ {
+  "name": "toggleMapping",
+  "method": "PATCH",
+  "path": "/api/v1/admin/ci-oidc/{id}/mappings/{mid}/toggle",
+  "response": "zToggleMappingResponse",
+  "body": "zToggleMappingBody"
+ },
+ {
+  "name": "toggleProvider",
+  "method": "PATCH",
+  "path": "/api/v1/admin/ci-oidc/{id}/toggle",
+  "response": "zToggleProviderResponse",
+  "body": "zToggleProviderBody"
+ },
+ {
+  "name": "runCleanup",
+  "method": "POST",
+  "path": "/api/v1/admin/cleanup",
+  "response": "zRunCleanupResponse",
+  "body": "zRunCleanupBody"
+ },
+ {
+  "name": "exportConfig",
+  "method": "GET",
+  "path": "/api/v1/admin/config/export",
+  "response": "zExportConfigResponse"
+ },
+ {
+  "name": "importConfig",
+  "method": "POST",
+  "path": "/api/v1/admin/config/import",
+  "response": "zImportConfigResponse",
+  "body": "zImportConfigBody"
+ },
+ {
+  "name": "listDownloads",
+  "method": "GET",
+  "path": "/api/v1/admin/downloads",
+  "response": "zListDownloadsResponse"
+ },
+ {
+  "name": "listDownloadsByIp",
+  "method": "GET",
+  "path": "/api/v1/admin/downloads/by-ip/{ip}",
+  "response": "zListDownloadsByIpResponse"
+ },
+ {
+  "name": "listDownloadsByUser",
+  "method": "GET",
+  "path": "/api/v1/admin/downloads/by-user/{user_id}",
+  "response": "zListDownloadsByUserResponse"
+ },
+ {
+  "name": "listPolicyBlocks",
+  "method": "GET",
+  "path": "/api/v1/admin/holds/policy-blocks",
+  "response": "zListPolicyBlocksResponse"
+ },
+ {
+  "name": "listQuarantine",
+  "method": "GET",
+  "path": "/api/v1/admin/holds/quarantine",
+  "response": "zListQuarantineResponse"
+ },
+ {
+  "name": "holdsSummary",
+  "method": "GET",
+  "path": "/api/v1/admin/holds/summary",
+  "response": "zHoldsSummaryResponse2"
+ },
+ {
+  "name": "listLifecyclePolicies",
+  "method": "GET",
+  "path": "/api/v1/admin/lifecycle",
+  "response": "zListLifecyclePoliciesResponse"
+ },
+ {
+  "name": "createLifecyclePolicy",
+  "method": "POST",
+  "path": "/api/v1/admin/lifecycle",
+  "response": "zCreateLifecyclePolicyResponse",
+  "body": "zCreateLifecyclePolicyBody"
+ },
+ {
+  "name": "getLifecycleCapabilities",
+  "method": "GET",
+  "path": "/api/v1/admin/lifecycle/capabilities",
+  "response": "zGetLifecycleCapabilitiesResponse"
+ },
+ {
+  "name": "executeAllPolicies",
+  "method": "POST",
+  "path": "/api/v1/admin/lifecycle/execute-all",
+  "response": "zExecuteAllPoliciesResponse"
+ },
+ {
+  "name": "deleteLifecyclePolicy",
+  "method": "DELETE",
+  "path": "/api/v1/admin/lifecycle/{id}"
+ },
+ {
+  "name": "getLifecyclePolicy",
+  "method": "GET",
+  "path": "/api/v1/admin/lifecycle/{id}",
+  "response": "zGetLifecyclePolicyResponse"
+ },
+ {
+  "name": "updateLifecyclePolicy",
+  "method": "PATCH",
+  "path": "/api/v1/admin/lifecycle/{id}",
+  "response": "zUpdateLifecyclePolicyResponse",
+  "body": "zUpdateLifecyclePolicyBody"
+ },
+ {
+  "name": "executePolicy",
+  "method": "POST",
+  "path": "/api/v1/admin/lifecycle/{id}/execute",
+  "response": "zExecutePolicyResponse"
+ },
+ {
+  "name": "previewPolicy",
+  "method": "POST",
+  "path": "/api/v1/admin/lifecycle/{id}/preview",
+  "response": "zPreviewPolicyResponse"
+ },
+ {
+  "name": "detachLifecycleRepository",
+  "method": "DELETE",
+  "path": "/api/v1/admin/lifecycle/{id}/repositories/{repository_id}",
+  "response": "zDetachLifecycleRepositoryResponse"
+ },
+ {
+  "name": "attachLifecycleRepository",
+  "method": "PUT",
+  "path": "/api/v1/admin/lifecycle/{id}/repositories/{repository_id}",
+  "response": "zAttachLifecycleRepositoryResponse"
+ },
+ {
+  "name": "mcpListNamespaceProofs",
+  "method": "GET",
+  "path": "/api/v1/admin/mcp/namespace-proofs",
+  "response": "zMcpListNamespaceProofsResponse"
+ },
+ {
+  "name": "mcpCreateNamespaceProof",
+  "method": "POST",
+  "path": "/api/v1/admin/mcp/namespace-proofs",
+  "response": "zMcpCreateNamespaceProofResponse",
+  "body": "zMcpCreateNamespaceProofBody"
+ },
+ {
+  "name": "mcpDeleteNamespaceProof",
+  "method": "DELETE",
+  "path": "/api/v1/admin/mcp/namespace-proofs/{id}"
+ },
+ {
+  "name": "mcpGetNamespaceProof",
+  "method": "GET",
+  "path": "/api/v1/admin/mcp/namespace-proofs/{id}",
+  "response": "zMcpGetNamespaceProofResponse"
+ },
+ {
+  "name": "mcpVerifyNamespaceProof",
+  "method": "POST",
+  "path": "/api/v1/admin/mcp/namespace-proofs/{id}/verify",
+  "response": "zMcpVerifyNamespaceProofResponse"
+ },
+ {
+  "name": "metrics",
+  "method": "GET",
+  "path": "/api/v1/admin/metrics"
+ },
+ {
+  "name": "getAlertStates",
+  "method": "GET",
+  "path": "/api/v1/admin/monitoring/alerts",
+  "response": "zGetAlertStatesResponse"
+ },
+ {
+  "name": "suppressAlert",
+  "method": "POST",
+  "path": "/api/v1/admin/monitoring/alerts/suppress",
+  "body": "zSuppressAlertBody"
+ },
+ {
+  "name": "runHealthCheck",
+  "method": "POST",
+  "path": "/api/v1/admin/monitoring/check",
+  "response": "zRunHealthCheckResponse"
+ },
+ {
+  "name": "getHealthLog",
+  "method": "GET",
+  "path": "/api/v1/admin/monitoring/health-log",
+  "response": "zGetHealthLogResponse"
+ },
+ {
+  "name": "getNpmUpstreamFeedStatus",
+  "method": "GET",
+  "path": "/api/v1/admin/npm/upstream-feed/status",
+  "response": "zGetNpmUpstreamFeedStatusResponse"
+ },
+ {
+  "name": "backfillPackages",
+  "method": "POST",
+  "path": "/api/v1/admin/packages/backfill",
+  "response": "zBackfillPackagesResponse"
+ },
+ {
+  "name": "deleteProxyScanVerdicts",
+  "method": "DELETE",
+  "path": "/api/v1/admin/proxy-scan-verdicts/{digest}",
+  "response": "zDeleteProxyScanVerdictsResponse"
+ },
+ {
+  "name": "getProxyScanVerdicts",
+  "method": "GET",
+  "path": "/api/v1/admin/proxy-scan-verdicts/{digest}",
+  "response": "zGetProxyScanVerdictsResponse"
+ },
+ {
+  "name": "adminListChecks",
+  "method": "GET",
+  "path": "/api/v1/admin/quality-checks",
+  "response": "zAdminListChecksResponse"
+ },
+ {
+  "name": "triggerReindex",
+  "method": "POST",
+  "path": "/api/v1/admin/reindex",
+  "response": "zTriggerReindexResponse"
+ },
+ {
+  "name": "backfillDebianPackages",
+  "method": "POST",
+  "path": "/api/v1/admin/repositories/{key}/backfill-debian",
+  "response": "zBackfillDebianPackagesResponse",
+  "body": "zBackfillDebianPackagesBody"
+ },
+ {
+  "name": "reindexRepositoryStorage",
+  "method": "POST",
+  "path": "/api/v1/admin/repositories/{key}/reindex-storage",
+  "response": "zReindexRepositoryStorageResponse",
+  "body": "zReindexRepositoryStorageBody"
+ },
+ {
+  "name": "rescanForInventory",
+  "method": "POST",
+  "path": "/api/v1/admin/rescan-for-inventory",
+  "response": "zRescanForInventoryResponse2",
+  "body": "zRescanForInventoryBody"
+ },
+ {
+  "name": "triggerSearchReindex",
+  "method": "POST",
+  "path": "/api/v1/admin/search/reindex",
+  "response": "zTriggerSearchReindexResponse"
+ },
+ {
+  "name": "artifactAccessibleUsers",
+  "method": "GET",
+  "path": "/api/v1/admin/security/artifact/{artifact_id}/accessible-users",
+  "response": "zArtifactAccessibleUsersResponse"
+ },
+ {
+  "name": "artifactBlastRadius",
+  "method": "GET",
+  "path": "/api/v1/admin/security/artifact/{artifact_id}/blast-radius",
+  "response": "zArtifactBlastRadiusResponse"
+ },
+ {
+  "name": "getCondaAliasMapStatus",
+  "method": "GET",
+  "path": "/api/v1/admin/security/conda-alias-map",
+  "response": "zGetCondaAliasMapStatusResponse"
+ },
+ {
+  "name": "reloadCondaAliasMap",
+  "method": "POST",
+  "path": "/api/v1/admin/security/conda-alias-map/reload",
+  "response": "zReloadCondaAliasMapResponse"
+ },
+ {
+  "name": "cveAccessibleUsers",
+  "method": "GET",
+  "path": "/api/v1/admin/security/cve/{cve_id}/accessible-users",
+  "response": "zCveAccessibleUsersResponse"
+ },
+ {
+  "name": "cveBlastRadius",
+  "method": "GET",
+  "path": "/api/v1/admin/security/cve/{cve_id}/blast-radius",
+  "response": "zCveBlastRadiusResponse"
+ },
+ {
+  "name": "listCveFindings",
+  "method": "GET",
+  "path": "/api/v1/admin/security/findings",
+  "response": "zListCveFindingsResponse2"
+ },
+ {
+  "name": "getScanQueue",
+  "method": "GET",
+  "path": "/api/v1/admin/security/scan-queue",
+  "response": "zGetScanQueueResponse"
+ },
+ {
+  "name": "getVulnDbStatus",
+  "method": "GET",
+  "path": "/api/v1/admin/security/vuln-db",
+  "response": "zGetVulnDbStatusResponse"
+ },
+ {
+  "name": "getSettings",
+  "method": "GET",
+  "path": "/api/v1/admin/settings",
+  "response": "zGetSettingsResponse"
+ },
+ {
+  "name": "updateSettings",
+  "method": "POST",
+  "path": "/api/v1/admin/settings",
+  "response": "zUpdateSettingsResponse",
+  "body": "zUpdateSettingsBody"
+ },
+ {
+  "name": "getRuntimeSettings",
+  "method": "GET",
+  "path": "/api/v1/admin/settings/system",
+  "response": "zGetRuntimeSettingsResponse"
+ },
+ {
+  "name": "updateRuntimeSettings",
+  "method": "PATCH",
+  "path": "/api/v1/admin/settings/system",
+  "response": "zUpdateRuntimeSettingsResponse",
+  "body": "zUpdateRuntimeSettingsBody"
+ },
+ {
+  "name": "getTokenPolicy",
+  "method": "GET",
+  "path": "/api/v1/admin/settings/token-policy",
+  "response": "zGetTokenPolicyResponse"
+ },
+ {
+  "name": "updateTokenPolicy",
+  "method": "PUT",
+  "path": "/api/v1/admin/settings/token-policy",
+  "response": "zUpdateTokenPolicyResponse",
+  "body": "zUpdateTokenPolicyBody"
+ },
+ {
+  "name": "getTotpPolicy",
+  "method": "GET",
+  "path": "/api/v1/admin/settings/totp-policy",
+  "response": "zGetTotpPolicyResponse"
+ },
+ {
+  "name": "updateTotpPolicy",
+  "method": "PUT",
+  "path": "/api/v1/admin/settings/totp-policy",
+  "response": "zUpdateTotpPolicyResponse",
+  "body": "zUpdateTotpPolicyBody"
+ },
+ {
+  "name": "sendTestEmail",
+  "method": "POST",
+  "path": "/api/v1/admin/smtp/test",
+  "response": "zSendTestEmailResponse",
+  "body": "zSendTestEmailBody"
+ },
+ {
+  "name": "listLdap",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/ldap",
+  "response": "zListLdapResponse"
+ },
+ {
+  "name": "createLdap",
+  "method": "POST",
+  "path": "/api/v1/admin/sso/ldap",
+  "response": "zCreateLdapResponse",
+  "body": "zCreateLdapBody"
+ },
+ {
+  "name": "deleteLdap",
+  "method": "DELETE",
+  "path": "/api/v1/admin/sso/ldap/{id}"
+ },
+ {
+  "name": "getLdap",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/ldap/{id}",
+  "response": "zGetLdapResponse"
+ },
+ {
+  "name": "updateLdap",
+  "method": "PUT",
+  "path": "/api/v1/admin/sso/ldap/{id}",
+  "response": "zUpdateLdapResponse",
+  "body": "zUpdateLdapBody"
+ },
+ {
+  "name": "testLdap",
+  "method": "POST",
+  "path": "/api/v1/admin/sso/ldap/{id}/test",
+  "response": "zTestLdapResponse"
+ },
+ {
+  "name": "toggleLdap",
+  "method": "PATCH",
+  "path": "/api/v1/admin/sso/ldap/{id}/toggle",
+  "body": "zToggleLdapBody"
+ },
+ {
+  "name": "listOidc",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/oidc",
+  "response": "zListOidcResponse"
+ },
+ {
+  "name": "createOidc",
+  "method": "POST",
+  "path": "/api/v1/admin/sso/oidc",
+  "response": "zCreateOidcResponse",
+  "body": "zCreateOidcBody"
+ },
+ {
+  "name": "deleteOidc",
+  "method": "DELETE",
+  "path": "/api/v1/admin/sso/oidc/{id}"
+ },
+ {
+  "name": "getOidc",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/oidc/{id}",
+  "response": "zGetOidcResponse"
+ },
+ {
+  "name": "updateOidc",
+  "method": "PUT",
+  "path": "/api/v1/admin/sso/oidc/{id}",
+  "response": "zUpdateOidcResponse",
+  "body": "zUpdateOidcBody"
+ },
+ {
+  "name": "toggleOidc",
+  "method": "PATCH",
+  "path": "/api/v1/admin/sso/oidc/{id}/toggle",
+  "body": "zToggleOidcBody"
+ },
+ {
+  "name": "preprovisionOidcGroup",
+  "method": "POST",
+  "path": "/api/v1/admin/sso/oidc/{provider_id}/groups",
+  "response": "zPreprovisionOidcGroupResponse",
+  "body": "zPreprovisionOidcGroupBody"
+ },
+ {
+  "name": "listSsoProvidersAdmin",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/providers",
+  "response": "zListSsoProvidersAdminResponse"
+ },
+ {
+  "name": "listSaml",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/saml",
+  "response": "zListSamlResponse"
+ },
+ {
+  "name": "createSaml",
+  "method": "POST",
+  "path": "/api/v1/admin/sso/saml",
+  "response": "zCreateSamlResponse",
+  "body": "zCreateSamlBody"
+ },
+ {
+  "name": "deleteSaml",
+  "method": "DELETE",
+  "path": "/api/v1/admin/sso/saml/{id}"
+ },
+ {
+  "name": "getSaml",
+  "method": "GET",
+  "path": "/api/v1/admin/sso/saml/{id}",
+  "response": "zGetSamlResponse"
+ },
+ {
+  "name": "updateSaml",
+  "method": "PUT",
+  "path": "/api/v1/admin/sso/saml/{id}",
+  "response": "zUpdateSamlResponse",
+  "body": "zUpdateSamlBody"
+ },
+ {
+  "name": "toggleSaml",
+  "method": "PATCH",
+  "path": "/api/v1/admin/sso/saml/{id}/toggle",
+  "body": "zToggleSamlBody"
+ },
+ {
+  "name": "getSystemStats",
+  "method": "GET",
+  "path": "/api/v1/admin/stats",
+  "response": "zGetSystemStatsResponse"
+ },
+ {
+  "name": "listStorageBackends",
+  "method": "GET",
+  "path": "/api/v1/admin/storage-backends",
+  "response": "zListStorageBackendsResponse"
+ },
+ {
+  "name": "runStorageGc",
+  "method": "POST",
+  "path": "/api/v1/admin/storage-gc",
+  "response": "zRunStorageGcResponse",
+  "body": "zRunStorageGcBody"
+ },
+ {
+  "name": "ociBlobReport",
+  "method": "GET",
+  "path": "/api/v1/admin/storage-gc/oci-blob-report",
+  "response": "zOciBlobReportResponse"
+ },
+ {
+  "name": "runStorageScrub",
+  "method": "POST",
+  "path": "/api/v1/admin/storage-scrub",
+  "response": "zRunStorageScrubResponse",
+  "body": "zRunStorageScrubBody"
+ },
+ {
+  "name": "listStorageScrubFindings",
+  "method": "GET",
+  "path": "/api/v1/admin/storage-scrub/findings",
+  "response": "zListStorageScrubFindingsResponse"
+ },
+ {
+  "name": "backfillStorageLedger",
+  "method": "POST",
+  "path": "/api/v1/admin/storage/ledger/backfill",
+  "response": "zBackfillStorageLedgerResponse"
+ },
+ {
+  "name": "listCrashes",
+  "method": "GET",
+  "path": "/api/v1/admin/telemetry/crashes",
+  "response": "zListCrashesResponse"
+ },
+ {
+  "name": "listPendingCrashes",
+  "method": "GET",
+  "path": "/api/v1/admin/telemetry/crashes/pending",
+  "response": "zListPendingCrashesResponse"
+ },
+ {
+  "name": "submitCrashes",
+  "method": "POST",
+  "path": "/api/v1/admin/telemetry/crashes/submit",
+  "response": "zSubmitCrashesResponse",
+  "body": "zSubmitCrashesBody"
+ },
+ {
+  "name": "deleteCrash",
+  "method": "DELETE",
+  "path": "/api/v1/admin/telemetry/crashes/{id}"
+ },
+ {
+  "name": "getCrash",
+  "method": "GET",
+  "path": "/api/v1/admin/telemetry/crashes/{id}",
+  "response": "zGetCrashResponse"
+ },
+ {
+  "name": "getTelemetrySettings",
+  "method": "GET",
+  "path": "/api/v1/admin/telemetry/settings",
+  "response": "zGetTelemetrySettingsResponse"
+ },
+ {
+  "name": "updateTelemetrySettings",
+  "method": "POST",
+  "path": "/api/v1/admin/telemetry/settings",
+  "response": "zUpdateTelemetrySettingsResponse",
+  "body": "zUpdateTelemetrySettingsBody"
+ },
+ {
+  "name": "listTrash",
+  "method": "GET",
+  "path": "/api/v1/admin/trash",
+  "response": "zListTrashResponse"
+ },
+ {
+  "name": "purgeTrashedArtifact",
+  "method": "DELETE",
+  "path": "/api/v1/admin/trash/{id}",
+  "response": "zPurgeTrashedArtifactResponse"
+ },
+ {
+  "name": "restoreTrashedArtifact",
+  "method": "POST",
+  "path": "/api/v1/admin/trash/{id}/restore",
+  "response": "zRestoreTrashedArtifactResponse"
+ },
+ {
+  "name": "listApprovalHistory",
+  "method": "GET",
+  "path": "/api/v1/approval/history",
+  "response": "zListApprovalHistoryResponse"
+ },
+ {
+  "name": "listPendingApprovals",
+  "method": "GET",
+  "path": "/api/v1/approval/pending",
+  "response": "zListPendingApprovalsResponse"
+ },
+ {
+  "name": "requestApproval",
+  "method": "POST",
+  "path": "/api/v1/approval/request",
+  "response": "zRequestApprovalResponse",
+  "body": "zRequestApprovalBody"
+ },
+ {
+  "name": "getApproval",
+  "method": "GET",
+  "path": "/api/v1/approval/{id}",
+  "response": "zGetApprovalResponse"
+ },
+ {
+  "name": "approvePromotion",
+  "method": "POST",
+  "path": "/api/v1/approval/{id}/approve",
+  "response": "zApprovePromotionResponse",
+  "body": "zApprovePromotionBody"
+ },
+ {
+  "name": "rejectPromotion",
+  "method": "POST",
+  "path": "/api/v1/approval/{id}/reject",
+  "response": "zRejectPromotionResponse",
+  "body": "zRejectPromotionBody"
+ },
+ {
+  "name": "getArtifact",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{id}",
+  "response": "zGetArtifactResponse"
+ },
+ {
+  "name": "listArtifactLabels",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{id}/labels",
+  "response": "zListArtifactLabelsResponse"
+ },
+ {
+  "name": "setArtifactLabels",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{id}/labels",
+  "response": "zSetArtifactLabelsResponse",
+  "body": "zSetArtifactLabelsBody"
+ },
+ {
+  "name": "deleteArtifactLabel",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{id}/labels/{label_key}",
+  "response": "zDeleteArtifactLabelResponse"
+ },
+ {
+  "name": "addArtifactLabel",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{id}/labels/{label_key}",
+  "response": "zAddArtifactLabelResponse",
+  "body": "zAddArtifactLabelBody"
+ },
+ {
+  "name": "getArtifactMetadata",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{id}/metadata",
+  "response": "zGetArtifactMetadataResponse"
+ },
+ {
+  "name": "getPackageAnalysis",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{id}/package-analysis",
+  "response": "zGetPackageAnalysisResponse"
+ },
+ {
+  "name": "getArtifactStats",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{id}/stats",
+  "response": "zGetArtifactStatsResponse"
+ },
+ {
+  "name": "getAttestationPolicy",
+  "method": "GET",
+  "path": "/api/v1/attestations/policy",
+  "response": "zGetAttestationPolicyResponse"
+ },
+ {
+  "name": "exchangeCiToken",
+  "method": "POST",
+  "path": "/api/v1/auth/ci/token",
+  "response": "zExchangeCiTokenResponse",
+  "body": "zExchangeCiTokenBody"
+ },
+ {
+  "name": "approveDevice",
+  "method": "POST",
+  "path": "/api/v1/auth/device/approve",
+  "response": "zApproveDeviceResponse",
+  "body": "zApproveDeviceBody"
+ },
+ {
+  "name": "createDeviceCode",
+  "method": "POST",
+  "path": "/api/v1/auth/device/code",
+  "response": "zCreateDeviceCodeResponse",
+  "body": "zCreateDeviceCodeBody"
+ },
+ {
+  "name": "denyDevice",
+  "method": "POST",
+  "path": "/api/v1/auth/device/deny",
+  "response": "zDenyDeviceResponse",
+  "body": "zDenyDeviceBody"
+ },
+ {
+  "name": "pollDeviceToken",
+  "method": "POST",
+  "path": "/api/v1/auth/device/token",
+  "response": "zPollDeviceTokenResponse",
+  "body": "zPollDeviceTokenBody"
+ },
+ {
+  "name": "verifyUserCode",
+  "method": "POST",
+  "path": "/api/v1/auth/device/verify",
+  "response": "zVerifyUserCodeResponse2",
+  "body": "zVerifyUserCodeBody"
+ },
+ {
+  "name": "login",
+  "method": "POST",
+  "path": "/api/v1/auth/login",
+  "response": "zLoginResponse2",
+  "body": "zLoginBody"
+ },
+ {
+  "name": "logout",
+  "method": "POST",
+  "path": "/api/v1/auth/logout",
+  "response": "zLogoutResponse2",
+  "body": "zLogoutBody"
+ },
+ {
+  "name": "getCurrentUser",
+  "method": "GET",
+  "path": "/api/v1/auth/me",
+  "response": "zGetCurrentUserResponse"
+ },
+ {
+  "name": "refreshToken",
+  "method": "POST",
+  "path": "/api/v1/auth/refresh",
+  "response": "zRefreshTokenResponse",
+  "body": "zRefreshTokenBody"
+ },
+ {
+  "name": "ssoComplete",
+  "method": "GET",
+  "path": "/api/v1/auth/sso/complete"
+ },
+ {
+  "name": "exchangeCode",
+  "method": "POST",
+  "path": "/api/v1/auth/sso/exchange",
+  "response": "zExchangeCodeResponse2",
+  "body": "zExchangeCodeBody"
+ },
+ {
+  "name": "ldapLogin",
+  "method": "POST",
+  "path": "/api/v1/auth/sso/ldap/{id}/login",
+  "body": "zLdapLoginBody"
+ },
+ {
+  "name": "oidcCallback",
+  "method": "GET",
+  "path": "/api/v1/auth/sso/oidc/{id}/callback"
+ },
+ {
+  "name": "oidcLogin",
+  "method": "GET",
+  "path": "/api/v1/auth/sso/oidc/{id}/login"
+ },
+ {
+  "name": "listProviders",
+  "method": "GET",
+  "path": "/api/v1/auth/sso/providers",
+  "response": "zListProvidersResponse"
+ },
+ {
+  "name": "samlAcs",
+  "method": "POST",
+  "path": "/api/v1/auth/sso/saml/{id}/acs",
+  "body": "zSamlAcsBody"
+ },
+ {
+  "name": "samlLogin",
+  "method": "GET",
+  "path": "/api/v1/auth/sso/saml/{id}/login"
+ },
+ {
+  "name": "createDownloadTicket",
+  "method": "POST",
+  "path": "/api/v1/auth/ticket",
+  "response": "zCreateDownloadTicketResponse",
+  "body": "zCreateDownloadTicketBody"
+ },
+ {
+  "name": "createApiToken",
+  "method": "POST",
+  "path": "/api/v1/auth/tokens",
+  "response": "zCreateApiTokenResponse2",
+  "body": "zCreateApiTokenBody"
+ },
+ {
+  "name": "revokeApiToken",
+  "method": "DELETE",
+  "path": "/api/v1/auth/tokens/{token_id}"
+ },
+ {
+  "name": "disableTotp",
+  "method": "POST",
+  "path": "/api/v1/auth/totp/disable",
+  "body": "zDisableTotpBody"
+ },
+ {
+  "name": "enableTotp",
+  "method": "POST",
+  "path": "/api/v1/auth/totp/enable",
+  "response": "zEnableTotpResponse",
+  "body": "zEnableTotpBody"
+ },
+ {
+  "name": "enrollComplete",
+  "method": "POST",
+  "path": "/api/v1/auth/totp/enroll/complete",
+  "response": "zEnrollCompleteResponse",
+  "body": "zEnrollCompleteBody"
+ },
+ {
+  "name": "enrollSetup",
+  "method": "POST",
+  "path": "/api/v1/auth/totp/enroll/setup",
+  "response": "zEnrollSetupResponse",
+  "body": "zEnrollSetupBody"
+ },
+ {
+  "name": "setupTotp",
+  "method": "POST",
+  "path": "/api/v1/auth/totp/setup",
+  "response": "zSetupTotpResponse"
+ },
+ {
+  "name": "verifyTotp",
+  "method": "POST",
+  "path": "/api/v1/auth/totp/verify",
+  "response": "zVerifyTotpResponse",
+  "body": "zVerifyTotpBody"
+ },
+ {
+  "name": "listActiveBanners",
+  "method": "GET",
+  "path": "/api/v1/banners",
+  "response": "zListActiveBannersResponse"
+ },
+ {
+  "name": "listBuilds",
+  "method": "GET",
+  "path": "/api/v1/builds",
+  "response": "zListBuildsResponse"
+ },
+ {
+  "name": "createBuild",
+  "method": "POST",
+  "path": "/api/v1/builds",
+  "response": "zCreateBuildResponse",
+  "body": "zCreateBuildBody"
+ },
+ {
+  "name": "deleteBuilds",
+  "method": "POST",
+  "path": "/api/v1/builds/delete",
+  "response": "zDeleteBuildsResponse2",
+  "body": "zDeleteBuildsBody"
+ },
+ {
+  "name": "getBuildDiff",
+  "method": "GET",
+  "path": "/api/v1/builds/diff",
+  "response": "zGetBuildDiffResponse"
+ },
+ {
+  "name": "deleteBuild",
+  "method": "DELETE",
+  "path": "/api/v1/builds/{id}",
+  "response": "zDeleteBuildResponse"
+ },
+ {
+  "name": "getBuild",
+  "method": "GET",
+  "path": "/api/v1/builds/{id}",
+  "response": "zGetBuildResponse"
+ },
+ {
+  "name": "updateBuild",
+  "method": "PUT",
+  "path": "/api/v1/builds/{id}",
+  "response": "zUpdateBuildResponse",
+  "body": "zUpdateBuildBody"
+ },
+ {
+  "name": "addBuildArtifacts",
+  "method": "POST",
+  "path": "/api/v1/builds/{id}/artifacts",
+  "response": "zAddBuildArtifactsResponse2",
+  "body": "zAddBuildArtifactsBody"
+ },
+ {
+  "name": "createBundleExport",
+  "method": "POST",
+  "path": "/api/v1/bundles/exports",
+  "body": "zCreateBundleExportBody"
+ },
+ {
+  "name": "getBundleFormat",
+  "method": "GET",
+  "path": "/api/v1/bundles/format",
+  "response": "zGetBundleFormatResponse"
+ },
+ {
+  "name": "createBundleImport",
+  "method": "POST",
+  "path": "/api/v1/bundles/imports"
+ },
+ {
+  "name": "listBundleJobs",
+  "method": "GET",
+  "path": "/api/v1/bundles/jobs",
+  "response": "zListBundleJobsResponse"
+ },
+ {
+  "name": "getBundleJob",
+  "method": "GET",
+  "path": "/api/v1/bundles/jobs/{id}",
+  "response": "zGetBundleJobResponse"
+ },
+ {
+  "name": "listBundleJobItems",
+  "method": "GET",
+  "path": "/api/v1/bundles/jobs/{id}/items",
+  "response": "zListBundleJobItemsResponse"
+ },
+ {
+  "name": "validateBundleManifest",
+  "method": "POST",
+  "path": "/api/v1/bundles/manifest/validate",
+  "response": "zValidateBundleManifestResponse",
+  "body": "zValidateBundleManifestBody"
+ },
+ {
+  "name": "listWarms",
+  "method": "GET",
+  "path": "/api/v1/conda/{key}/warm",
+  "response": "zListWarmsResponse"
+ },
+ {
+  "name": "startWarm",
+  "method": "POST",
+  "path": "/api/v1/conda/{key}/warm",
+  "response": "zStartWarmResponse",
+  "body": "zStartWarmBody"
+ },
+ {
+  "name": "cancelWarm",
+  "method": "DELETE",
+  "path": "/api/v1/conda/{key}/warm/{id}",
+  "response": "zCancelWarmResponse"
+ },
+ {
+  "name": "getWarm",
+  "method": "GET",
+  "path": "/api/v1/conda/{key}/warm/{id}",
+  "response": "zGetWarmResponse"
+ },
+ {
+  "name": "listCurationPackages",
+  "method": "GET",
+  "path": "/api/v1/curation/packages",
+  "response": "zListCurationPackagesResponse"
+ },
+ {
+  "name": "bulkApprove",
+  "method": "POST",
+  "path": "/api/v1/curation/packages/bulk-approve",
+  "response": "zBulkApproveResponse",
+  "body": "zBulkApproveBody"
+ },
+ {
+  "name": "bulkBlock",
+  "method": "POST",
+  "path": "/api/v1/curation/packages/bulk-block",
+  "response": "zBulkBlockResponse",
+  "body": "zBulkBlockBody"
+ },
+ {
+  "name": "reEvaluate",
+  "method": "POST",
+  "path": "/api/v1/curation/packages/re-evaluate",
+  "response": "zReEvaluateResponse",
+  "body": "zReEvaluateBody"
+ },
+ {
+  "name": "getCurationPackage",
+  "method": "GET",
+  "path": "/api/v1/curation/packages/{id}",
+  "response": "zGetCurationPackageResponse"
+ },
+ {
+  "name": "approvePackage",
+  "method": "POST",
+  "path": "/api/v1/curation/packages/{id}/approve",
+  "response": "zApprovePackageResponse"
+ },
+ {
+  "name": "blockPackage",
+  "method": "POST",
+  "path": "/api/v1/curation/packages/{id}/block",
+  "response": "zBlockPackageResponse"
+ },
+ {
+  "name": "searchCurationPackages",
+  "method": "GET",
+  "path": "/api/v1/curation/repos/{repo_key}/packages/search",
+  "response": "zSearchCurationPackagesResponse"
+ },
+ {
+  "name": "triggerCurationSync",
+  "method": "POST",
+  "path": "/api/v1/curation/repos/{repo_key}/sync",
+  "response": "zTriggerCurationSyncResponse"
+ },
+ {
+  "name": "createCurationVersion",
+  "method": "POST",
+  "path": "/api/v1/curation/repos/{repo_key}/versions",
+  "response": "zCreateCurationVersionResponse"
+ },
+ {
+  "name": "publishCurationVersion",
+  "method": "POST",
+  "path": "/api/v1/curation/repos/{repo_key}/versions/{n}/publish",
+  "response": "zPublishCurationVersionResponse"
+ },
+ {
+  "name": "listCurationRules",
+  "method": "GET",
+  "path": "/api/v1/curation/rules",
+  "response": "zListCurationRulesResponse"
+ },
+ {
+  "name": "createCurationRule",
+  "method": "POST",
+  "path": "/api/v1/curation/rules",
+  "response": "zCreateCurationRuleResponse",
+  "body": "zCreateCurationRuleBody"
+ },
+ {
+  "name": "deleteCurationRule",
+  "method": "DELETE",
+  "path": "/api/v1/curation/rules/{id}",
+  "response": "zDeleteCurationRuleResponse"
+ },
+ {
+  "name": "getCurationRule",
+  "method": "GET",
+  "path": "/api/v1/curation/rules/{id}",
+  "response": "zGetCurationRuleResponse"
+ },
+ {
+  "name": "updateCurationRule",
+  "method": "PUT",
+  "path": "/api/v1/curation/rules/{id}",
+  "response": "zUpdateCurationRuleResponse",
+  "body": "zUpdateCurationRuleBody"
+ },
+ {
+  "name": "stats",
+  "method": "GET",
+  "path": "/api/v1/curation/stats",
+  "response": "zStatsResponse2"
+ },
+ {
+  "name": "updateAnalysis",
+  "method": "PUT",
+  "path": "/api/v1/dependency-track/analysis",
+  "response": "zUpdateAnalysisResponse",
+  "body": "zUpdateAnalysisBody2"
+ },
+ {
+  "name": "getPortfolioMetrics",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/metrics/portfolio",
+  "response": "zGetPortfolioMetricsResponse"
+ },
+ {
+  "name": "listDependencyTrackPolicies",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/policies",
+  "response": "zListDependencyTrackPoliciesResponse"
+ },
+ {
+  "name": "listProjects",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects",
+  "response": "zListProjectsResponse"
+ },
+ {
+  "name": "getProject",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects/{project_uuid}",
+  "response": "zGetProjectResponse"
+ },
+ {
+  "name": "getProjectComponents",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects/{project_uuid}/components",
+  "response": "zGetProjectComponentsResponse"
+ },
+ {
+  "name": "getProjectFindings",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects/{project_uuid}/findings",
+  "response": "zGetProjectFindingsResponse"
+ },
+ {
+  "name": "getProjectMetrics",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects/{project_uuid}/metrics",
+  "response": "zGetProjectMetricsResponse"
+ },
+ {
+  "name": "getProjectMetricsHistory",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects/{project_uuid}/metrics/history",
+  "response": "zGetProjectMetricsHistoryResponse"
+ },
+ {
+  "name": "getProjectViolations",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/projects/{project_uuid}/violations",
+  "response": "zGetProjectViolationsResponse"
+ },
+ {
+  "name": "dtStatus",
+  "method": "GET",
+  "path": "/api/v1/dependency-track/status",
+  "response": "zDtStatusResponse2"
+ },
+ {
+  "name": "listAdvisoryTransitions",
+  "method": "GET",
+  "path": "/api/v1/environments/advisory-transitions",
+  "response": "zListAdvisoryTransitionsResponse"
+ },
+ {
+  "name": "lookupEnvironments",
+  "method": "GET",
+  "path": "/api/v1/environments/lookup",
+  "response": "zLookupEnvironmentsResponse"
+ },
+ {
+  "name": "listFormatHandlers",
+  "method": "GET",
+  "path": "/api/v1/formats",
+  "response": "zListFormatHandlersResponse"
+ },
+ {
+  "name": "getFormatHandler",
+  "method": "GET",
+  "path": "/api/v1/formats/{format_key}",
+  "response": "zGetFormatHandlerResponse"
+ },
+ {
+  "name": "disableFormatHandler",
+  "method": "POST",
+  "path": "/api/v1/formats/{format_key}/disable",
+  "response": "zDisableFormatHandlerResponse"
+ },
+ {
+  "name": "enableFormatHandler",
+  "method": "POST",
+  "path": "/api/v1/formats/{format_key}/enable",
+  "response": "zEnableFormatHandlerResponse"
+ },
+ {
+  "name": "testFormatHandler",
+  "method": "POST",
+  "path": "/api/v1/formats/{format_key}/test",
+  "response": "zTestFormatHandlerResponse",
+  "body": "zTestFormatHandlerBody"
+ },
+ {
+  "name": "listGroups",
+  "method": "GET",
+  "path": "/api/v1/groups",
+  "response": "zListGroupsResponse"
+ },
+ {
+  "name": "createGroup",
+  "method": "POST",
+  "path": "/api/v1/groups",
+  "response": "zCreateGroupResponse",
+  "body": "zCreateGroupBody"
+ },
+ {
+  "name": "deleteGroup",
+  "method": "DELETE",
+  "path": "/api/v1/groups/{id}"
+ },
+ {
+  "name": "getGroup",
+  "method": "GET",
+  "path": "/api/v1/groups/{id}",
+  "response": "zGetGroupResponse"
+ },
+ {
+  "name": "updateGroup",
+  "method": "PUT",
+  "path": "/api/v1/groups/{id}",
+  "response": "zUpdateGroupResponse",
+  "body": "zUpdateGroupBody"
+ },
+ {
+  "name": "removeMembers",
+  "method": "DELETE",
+  "path": "/api/v1/groups/{id}/members",
+  "body": "zRemoveMembersBody"
+ },
+ {
+  "name": "listGroupMembers",
+  "method": "GET",
+  "path": "/api/v1/groups/{id}/members",
+  "response": "zListGroupMembersResponse"
+ },
+ {
+  "name": "addMembers",
+  "method": "POST",
+  "path": "/api/v1/groups/{id}/members",
+  "body": "zAddMembersBody"
+ },
+ {
+  "name": "listInstances",
+  "method": "GET",
+  "path": "/api/v1/instances",
+  "response": "zListInstancesResponse"
+ },
+ {
+  "name": "createInstance",
+  "method": "POST",
+  "path": "/api/v1/instances",
+  "response": "zCreateInstanceResponse",
+  "body": "zCreateInstanceBody"
+ },
+ {
+  "name": "deleteInstance",
+  "method": "DELETE",
+  "path": "/api/v1/instances/{id}"
+ },
+ {
+  "name": "proxyDelete",
+  "method": "DELETE",
+  "path": "/api/v1/instances/{id}/proxy/{path}"
+ },
+ {
+  "name": "proxyGet",
+  "method": "GET",
+  "path": "/api/v1/instances/{id}/proxy/{path}"
+ },
+ {
+  "name": "proxyPatch",
+  "method": "PATCH",
+  "path": "/api/v1/instances/{id}/proxy/{path}",
+  "body": "zProxyPatchBody"
+ },
+ {
+  "name": "proxyPost",
+  "method": "POST",
+  "path": "/api/v1/instances/{id}/proxy/{path}",
+  "body": "zProxyPostBody"
+ },
+ {
+  "name": "proxyPut",
+  "method": "PUT",
+  "path": "/api/v1/instances/{id}/proxy/{path}",
+  "body": "zProxyPutBody"
+ },
+ {
+  "name": "mcpIntrospectionClaimJob",
+  "method": "POST",
+  "path": "/api/v1/mcp/introspection/jobs/claim",
+  "response": "zMcpIntrospectionClaimJobResponse",
+  "body": "zMcpIntrospectionClaimJobBody"
+ },
+ {
+  "name": "mcpIntrospectionCompleteJob",
+  "method": "POST",
+  "path": "/api/v1/mcp/introspection/jobs/{id}/complete",
+  "response": "zMcpIntrospectionCompleteJobResponse",
+  "body": "zMcpIntrospectionCompleteJobBody"
+ },
+ {
+  "name": "mcpPendingSummary",
+  "method": "GET",
+  "path": "/api/v1/mcp/pending-summary",
+  "response": "zMcpPendingSummaryResponse"
+ },
+ {
+  "name": "listMigrations",
+  "method": "GET",
+  "path": "/api/v1/migrations",
+  "response": "zListMigrationsResponse"
+ },
+ {
+  "name": "createMigration",
+  "method": "POST",
+  "path": "/api/v1/migrations",
+  "response": "zCreateMigrationResponse",
+  "body": "zCreateMigrationBody"
+ },
+ {
+  "name": "listConnections",
+  "method": "GET",
+  "path": "/api/v1/migrations/connections",
+  "response": "zListConnectionsResponse"
+ },
+ {
+  "name": "createConnection",
+  "method": "POST",
+  "path": "/api/v1/migrations/connections",
+  "response": "zCreateConnectionResponse",
+  "body": "zCreateConnectionBody"
+ },
+ {
+  "name": "deleteConnection",
+  "method": "DELETE",
+  "path": "/api/v1/migrations/connections/{id}",
+  "response": "zDeleteConnectionResponse"
+ },
+ {
+  "name": "getConnection",
+  "method": "GET",
+  "path": "/api/v1/migrations/connections/{id}",
+  "response": "zGetConnectionResponse"
+ },
+ {
+  "name": "listSourceRepositories",
+  "method": "GET",
+  "path": "/api/v1/migrations/connections/{id}/repositories",
+  "response": "zListSourceRepositoriesResponse"
+ },
+ {
+  "name": "testConnection",
+  "method": "POST",
+  "path": "/api/v1/migrations/connections/{id}/test",
+  "response": "zTestConnectionResponse"
+ },
+ {
+  "name": "deleteMigration",
+  "method": "DELETE",
+  "path": "/api/v1/migrations/{id}",
+  "response": "zDeleteMigrationResponse"
+ },
+ {
+  "name": "getMigration",
+  "method": "GET",
+  "path": "/api/v1/migrations/{id}",
+  "response": "zGetMigrationResponse"
+ },
+ {
+  "name": "runAssessment",
+  "method": "POST",
+  "path": "/api/v1/migrations/{id}/assess",
+  "response": "zRunAssessmentResponse"
+ },
+ {
+  "name": "getAssessment",
+  "method": "GET",
+  "path": "/api/v1/migrations/{id}/assessment",
+  "response": "zGetAssessmentResponse"
+ },
+ {
+  "name": "cancelMigration",
+  "method": "POST",
+  "path": "/api/v1/migrations/{id}/cancel",
+  "response": "zCancelMigrationResponse"
+ },
+ {
+  "name": "listMigrationItems",
+  "method": "GET",
+  "path": "/api/v1/migrations/{id}/items",
+  "response": "zListMigrationItemsResponse"
+ },
+ {
+  "name": "pauseMigration",
+  "method": "POST",
+  "path": "/api/v1/migrations/{id}/pause",
+  "response": "zPauseMigrationResponse"
+ },
+ {
+  "name": "getMigrationReport",
+  "method": "GET",
+  "path": "/api/v1/migrations/{id}/report",
+  "response": "zGetMigrationReportResponse"
+ },
+ {
+  "name": "resumeMigration",
+  "method": "POST",
+  "path": "/api/v1/migrations/{id}/resume",
+  "response": "zResumeMigrationResponse"
+ },
+ {
+  "name": "startMigration",
+  "method": "POST",
+  "path": "/api/v1/migrations/{id}/start",
+  "response": "zStartMigrationResponse"
+ },
+ {
+  "name": "streamMigrationProgress",
+  "method": "GET",
+  "path": "/api/v1/migrations/{id}/stream"
+ },
+ {
+  "name": "listPackages",
+  "method": "GET",
+  "path": "/api/v1/packages",
+  "response": "zListPackagesResponse"
+ },
+ {
+  "name": "getPackage",
+  "method": "GET",
+  "path": "/api/v1/packages/{id}",
+  "response": "zGetPackageResponse"
+ },
+ {
+  "name": "getPackageVersions",
+  "method": "GET",
+  "path": "/api/v1/packages/{id}/versions",
+  "response": "zGetPackageVersionsResponse"
+ },
+ {
+  "name": "listPeers",
+  "method": "GET",
+  "path": "/api/v1/peers",
+  "response": "zListPeersResponse"
+ },
+ {
+  "name": "registerPeer",
+  "method": "POST",
+  "path": "/api/v1/peers",
+  "response": "zRegisterPeerResponse",
+  "body": "zRegisterPeerBody"
+ },
+ {
+  "name": "announcePeer",
+  "method": "POST",
+  "path": "/api/v1/peers/announce",
+  "response": "zAnnouncePeerResponse",
+  "body": "zAnnouncePeerBody"
+ },
+ {
+  "name": "getIdentity",
+  "method": "GET",
+  "path": "/api/v1/peers/identity",
+  "response": "zGetIdentityResponse"
+ },
+ {
+  "name": "unregisterPeer",
+  "method": "DELETE",
+  "path": "/api/v1/peers/{id}"
+ },
+ {
+  "name": "getPeer",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}",
+  "response": "zGetPeerResponse"
+ },
+ {
+  "name": "getChunkAvailability",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/chunks/{artifact_id}",
+  "response": "zGetChunkAvailabilityResponse"
+ },
+ {
+  "name": "updateChunkAvailability",
+  "method": "PUT",
+  "path": "/api/v1/peers/{id}/chunks/{artifact_id}",
+  "body": "zUpdateChunkAvailabilityBody2"
+ },
+ {
+  "name": "getPeersWithChunks",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/chunks/{artifact_id}/peers",
+  "response": "zGetPeersWithChunksResponse"
+ },
+ {
+  "name": "getScoredPeers",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/chunks/{artifact_id}/scored-peers",
+  "response": "zGetScoredPeersResponse"
+ },
+ {
+  "name": "listPeerConnections",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/connections",
+  "response": "zListPeerConnectionsResponse"
+ },
+ {
+  "name": "discoverPeers",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/connections/discover",
+  "response": "zDiscoverPeersResponse"
+ },
+ {
+  "name": "probePeer",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/connections/probe",
+  "response": "zProbePeerResponse",
+  "body": "zProbePeerBody"
+ },
+ {
+  "name": "markUnreachable",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/connections/{target_id}/unreachable"
+ },
+ {
+  "name": "heartbeat",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/heartbeat",
+  "body": "zHeartbeatBody"
+ },
+ {
+  "name": "listLabels",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/labels",
+  "response": "zListLabelsResponse"
+ },
+ {
+  "name": "setLabels",
+  "method": "PUT",
+  "path": "/api/v1/peers/{id}/labels",
+  "response": "zSetLabelsResponse",
+  "body": "zSetLabelsBody"
+ },
+ {
+  "name": "deleteLabel",
+  "method": "DELETE",
+  "path": "/api/v1/peers/{id}/labels/{label_key}",
+  "response": "zDeleteLabelResponse"
+ },
+ {
+  "name": "addLabel",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/labels/{label_key}",
+  "response": "zAddLabelResponse",
+  "body": "zAddLabelBody"
+ },
+ {
+  "name": "updateNetworkProfile",
+  "method": "PUT",
+  "path": "/api/v1/peers/{id}/network-profile",
+  "body": "zUpdateNetworkProfileBody"
+ },
+ {
+  "name": "getAssignedRepos",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/repositories",
+  "response": "zGetAssignedReposResponse"
+ },
+ {
+  "name": "assignRepo",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/repositories",
+  "body": "zAssignRepoBody"
+ },
+ {
+  "name": "unassignRepo",
+  "method": "DELETE",
+  "path": "/api/v1/peers/{id}/repositories/{repo_id}"
+ },
+ {
+  "name": "getSubscription",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/repositories/{repo_id}",
+  "response": "zGetSubscriptionResponse"
+ },
+ {
+  "name": "runSubscriptionNow",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/repositories/{repo_id}/sync",
+  "response": "zRunSubscriptionNowResponse"
+ },
+ {
+  "name": "triggerSync",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/sync"
+ },
+ {
+  "name": "getSyncTasks",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/sync/tasks",
+  "response": "zGetSyncTasksResponse"
+ },
+ {
+  "name": "initTransfer",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/transfer/init",
+  "response": "zInitTransferResponse",
+  "body": "zInitTransferBody2"
+ },
+ {
+  "name": "getSession",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}",
+  "response": "zGetSessionResponse"
+ },
+ {
+  "name": "completeChunk",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}/chunk/{chunk_index}/complete",
+  "body": "zCompleteChunkBody2"
+ },
+ {
+  "name": "failChunk",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}/chunk/{chunk_index}/fail",
+  "body": "zFailChunkBody"
+ },
+ {
+  "name": "retryChunk",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}/chunk/{chunk_index}/retry"
+ },
+ {
+  "name": "getChunkManifest",
+  "method": "GET",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}/chunks",
+  "response": "zGetChunkManifestResponse"
+ },
+ {
+  "name": "completeSession",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}/complete"
+ },
+ {
+  "name": "failSession",
+  "method": "POST",
+  "path": "/api/v1/peers/{id}/transfer/{session_id}/fail",
+  "body": "zFailSessionBody"
+ },
+ {
+  "name": "listPermissions",
+  "method": "GET",
+  "path": "/api/v1/permissions",
+  "response": "zListPermissionsResponse"
+ },
+ {
+  "name": "createPermission",
+  "method": "POST",
+  "path": "/api/v1/permissions",
+  "response": "zCreatePermissionResponse",
+  "body": "zCreatePermissionBody"
+ },
+ {
+  "name": "deletePermission",
+  "method": "DELETE",
+  "path": "/api/v1/permissions/{id}"
+ },
+ {
+  "name": "getPermission",
+  "method": "GET",
+  "path": "/api/v1/permissions/{id}",
+  "response": "zGetPermissionResponse"
+ },
+ {
+  "name": "updatePermission",
+  "method": "PUT",
+  "path": "/api/v1/permissions/{id}",
+  "response": "zUpdatePermissionResponse",
+  "body": "zUpdatePermissionBody"
+ },
+ {
+  "name": "listPlugins",
+  "method": "GET",
+  "path": "/api/v1/plugins",
+  "response": "zListPluginsResponse"
+ },
+ {
+  "name": "installPlugin",
+  "method": "POST",
+  "path": "/api/v1/plugins",
+  "response": "zInstallPluginResponse",
+  "body": "zInstallPluginBody"
+ },
+ {
+  "name": "installFromGit",
+  "method": "POST",
+  "path": "/api/v1/plugins/install/git",
+  "response": "zInstallFromGitResponse",
+  "body": "zInstallFromGitBody"
+ },
+ {
+  "name": "installFromLocal",
+  "method": "POST",
+  "path": "/api/v1/plugins/install/local",
+  "body": "zInstallFromLocalBody"
+ },
+ {
+  "name": "installFromZip",
+  "method": "POST",
+  "path": "/api/v1/plugins/install/zip",
+  "response": "zInstallFromZipResponse",
+  "body": "zInstallFromZipBody"
+ },
+ {
+  "name": "uninstallPlugin",
+  "method": "DELETE",
+  "path": "/api/v1/plugins/{id}"
+ },
+ {
+  "name": "getPlugin",
+  "method": "GET",
+  "path": "/api/v1/plugins/{id}",
+  "response": "zGetPluginResponse"
+ },
+ {
+  "name": "getPluginConfig",
+  "method": "GET",
+  "path": "/api/v1/plugins/{id}/config",
+  "response": "zGetPluginConfigResponse"
+ },
+ {
+  "name": "updatePluginConfig",
+  "method": "POST",
+  "path": "/api/v1/plugins/{id}/config",
+  "response": "zUpdatePluginConfigResponse",
+  "body": "zUpdatePluginConfigBody"
+ },
+ {
+  "name": "disablePlugin",
+  "method": "POST",
+  "path": "/api/v1/plugins/{id}/disable"
+ },
+ {
+  "name": "enablePlugin",
+  "method": "POST",
+  "path": "/api/v1/plugins/{id}/enable"
+ },
+ {
+  "name": "getPluginEvents",
+  "method": "GET",
+  "path": "/api/v1/plugins/{id}/events",
+  "response": "zGetPluginEventsResponse"
+ },
+ {
+  "name": "reloadPlugin",
+  "method": "POST",
+  "path": "/api/v1/plugins/{id}/reload",
+  "response": "zReloadPluginResponse"
+ },
+ {
+  "name": "projectsList",
+  "method": "GET",
+  "path": "/api/v1/projects",
+  "response": "zProjectsListResponse"
+ },
+ {
+  "name": "projectsCreate",
+  "method": "POST",
+  "path": "/api/v1/projects",
+  "response": "zProjectsCreateResponse",
+  "body": "zProjectsCreateBody"
+ },
+ {
+  "name": "projectsDelete",
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}"
+ },
+ {
+  "name": "projectsGet",
+  "method": "GET",
+  "path": "/api/v1/projects/{id}",
+  "response": "zProjectsGetResponse"
+ },
+ {
+  "name": "projectsUpdate",
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}",
+  "response": "zProjectsUpdateResponse",
+  "body": "zProjectsUpdateBody"
+ },
+ {
+  "name": "projectsRemoveMember",
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/members",
+  "body": "zProjectsRemoveMemberBody"
+ },
+ {
+  "name": "projectsListMembers",
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/members",
+  "response": "zProjectsListMembersResponse"
+ },
+ {
+  "name": "projectsAddMember",
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/members",
+  "response": "zProjectsAddMemberResponse",
+  "body": "zProjectsAddMemberBody"
+ },
+ {
+  "name": "listRules",
+  "method": "GET",
+  "path": "/api/v1/promotion-rules",
+  "response": "zListRulesResponse"
+ },
+ {
+  "name": "createRule",
+  "method": "POST",
+  "path": "/api/v1/promotion-rules",
+  "response": "zCreateRuleResponse",
+  "body": "zCreateRuleBody"
+ },
+ {
+  "name": "deleteRule",
+  "method": "DELETE",
+  "path": "/api/v1/promotion-rules/{id}"
+ },
+ {
+  "name": "getRule",
+  "method": "GET",
+  "path": "/api/v1/promotion-rules/{id}",
+  "response": "zGetRuleResponse"
+ },
+ {
+  "name": "updateRule",
+  "method": "PUT",
+  "path": "/api/v1/promotion-rules/{id}",
+  "response": "zUpdateRuleResponse",
+  "body": "zUpdateRuleBody"
+ },
+ {
+  "name": "evaluateRule",
+  "method": "POST",
+  "path": "/api/v1/promotion-rules/{id}/evaluate",
+  "response": "zEvaluateRuleResponse"
+ },
+ {
+  "name": "promoteArtifact",
+  "method": "POST",
+  "path": "/api/v1/promotion/repositories/{key}/artifacts/{artifact_id}/promote",
+  "response": "zPromoteArtifactResponse",
+  "body": "zPromoteArtifactBody"
+ },
+ {
+  "name": "rejectArtifact",
+  "method": "POST",
+  "path": "/api/v1/promotion/repositories/{key}/artifacts/{artifact_id}/reject",
+  "response": "zRejectArtifactResponse",
+  "body": "zRejectArtifactBody"
+ },
+ {
+  "name": "promoteArtifactsBulk",
+  "method": "POST",
+  "path": "/api/v1/promotion/repositories/{key}/promote",
+  "response": "zPromoteArtifactsBulkResponse",
+  "body": "zPromoteArtifactsBulkBody"
+ },
+ {
+  "name": "promotionHistory",
+  "method": "GET",
+  "path": "/api/v1/promotion/repositories/{key}/promotion-history",
+  "response": "zPromotionHistoryResponse2"
+ },
+ {
+  "name": "getReleaseTarget",
+  "method": "GET",
+  "path": "/api/v1/promotion/repositories/{key}/release-target",
+  "response": "zGetReleaseTargetResponse"
+ },
+ {
+  "name": "setReleaseTarget",
+  "method": "PUT",
+  "path": "/api/v1/promotion/repositories/{key}/release-target",
+  "response": "zSetReleaseTargetResponse",
+  "body": "zSetReleaseTargetBody"
+ },
+ {
+  "name": "listChecks",
+  "method": "GET",
+  "path": "/api/v1/quality/checks",
+  "response": "zListChecksResponse"
+ },
+ {
+  "name": "triggerChecks",
+  "method": "POST",
+  "path": "/api/v1/quality/checks/trigger",
+  "response": "zTriggerChecksResponse2",
+  "body": "zTriggerChecksBody"
+ },
+ {
+  "name": "getCheck",
+  "method": "GET",
+  "path": "/api/v1/quality/checks/{id}",
+  "response": "zGetCheckResponse"
+ },
+ {
+  "name": "listCheckIssues",
+  "method": "GET",
+  "path": "/api/v1/quality/checks/{id}/issues",
+  "response": "zListCheckIssuesResponse"
+ },
+ {
+  "name": "listGates",
+  "method": "GET",
+  "path": "/api/v1/quality/gates",
+  "response": "zListGatesResponse"
+ },
+ {
+  "name": "createGate",
+  "method": "POST",
+  "path": "/api/v1/quality/gates",
+  "response": "zCreateGateResponse",
+  "body": "zCreateGateBody"
+ },
+ {
+  "name": "evaluateGate",
+  "method": "POST",
+  "path": "/api/v1/quality/gates/evaluate/{artifact_id}",
+  "response": "zEvaluateGateResponse"
+ },
+ {
+  "name": "deleteGate",
+  "method": "DELETE",
+  "path": "/api/v1/quality/gates/{id}",
+  "response": "zDeleteGateResponse"
+ },
+ {
+  "name": "getGate",
+  "method": "GET",
+  "path": "/api/v1/quality/gates/{id}",
+  "response": "zGetGateResponse"
+ },
+ {
+  "name": "updateGate",
+  "method": "PUT",
+  "path": "/api/v1/quality/gates/{id}",
+  "response": "zUpdateGateResponse",
+  "body": "zUpdateGateBody"
+ },
+ {
+  "name": "getArtifactHealth",
+  "method": "GET",
+  "path": "/api/v1/quality/health/artifacts/{artifact_id}",
+  "response": "zGetArtifactHealthResponse"
+ },
+ {
+  "name": "getHealthDashboard",
+  "method": "GET",
+  "path": "/api/v1/quality/health/dashboard",
+  "response": "zGetHealthDashboardResponse"
+ },
+ {
+  "name": "getRepoHealth",
+  "method": "GET",
+  "path": "/api/v1/quality/health/repositories/{key}",
+  "response": "zGetRepoHealthResponse"
+ },
+ {
+  "name": "unsuppressIssue",
+  "method": "DELETE",
+  "path": "/api/v1/quality/issues/{id}/suppress",
+  "response": "zUnsuppressIssueResponse"
+ },
+ {
+  "name": "suppressIssue",
+  "method": "POST",
+  "path": "/api/v1/quality/issues/{id}/suppress",
+  "response": "zSuppressIssueResponse",
+  "body": "zSuppressIssueBody"
+ },
+ {
+  "name": "releaseProxyCacheEntry",
+  "method": "POST",
+  "path": "/api/v1/quarantine/proxy-cache/{repo_key}/release",
+  "response": "zReleaseProxyCacheEntryResponse",
+  "body": "zReleaseProxyCacheEntryBody"
+ },
+ {
+  "name": "getQuarantineStatus",
+  "method": "GET",
+  "path": "/api/v1/quarantine/{artifact_id}",
+  "response": "zGetQuarantineStatusResponse"
+ },
+ {
+  "name": "quarantineArtifactNow",
+  "method": "POST",
+  "path": "/api/v1/quarantine/{artifact_id}/quarantine",
+  "response": "zQuarantineArtifactNowResponse",
+  "body": "zQuarantineArtifactNowBody"
+ },
+ {
+  "name": "rejectQuarantinedArtifact",
+  "method": "POST",
+  "path": "/api/v1/quarantine/{artifact_id}/reject",
+  "response": "zRejectQuarantinedArtifactResponse",
+  "body": "zRejectQuarantinedArtifactBody"
+ },
+ {
+  "name": "releaseArtifact",
+  "method": "POST",
+  "path": "/api/v1/quarantine/{artifact_id}/release",
+  "response": "zReleaseArtifactResponse",
+  "body": "zReleaseArtifactBody"
+ },
+ {
+  "name": "listRepositories",
+  "method": "GET",
+  "path": "/api/v1/repositories",
+  "response": "zListRepositoriesResponse"
+ },
+ {
+  "name": "createRepository",
+  "method": "POST",
+  "path": "/api/v1/repositories",
+  "response": "zCreateRepositoryResponse",
+  "body": "zCreateRepositoryBody"
+ },
+ {
+  "name": "repositoryCapabilities",
+  "method": "GET",
+  "path": "/api/v1/repositories/_/capabilities",
+  "response": "zRepositoryCapabilitiesResponse"
+ },
+ {
+  "name": "deleteRepository",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}",
+  "response": "zDeleteRepositoryResponse"
+ },
+ {
+  "name": "getRepository",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}",
+  "response": "zGetRepositoryResponse"
+ },
+ {
+  "name": "updateRepository",
+  "method": "PATCH",
+  "path": "/api/v1/repositories/{key}",
+  "response": "zUpdateRepositoryResponse",
+  "body": "zUpdateRepositoryBody"
+ },
+ {
+  "name": "getRepoAgeGate",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/age-gate",
+  "response": "zGetRepoAgeGateResponse"
+ },
+ {
+  "name": "updateRepoAgeGate",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/age-gate",
+  "response": "zUpdateRepoAgeGateResponse",
+  "body": "zUpdateRepoAgeGateBody"
+ },
+ {
+  "name": "listRepoReviews",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/age-gate/reviews",
+  "response": "zListRepoReviewsResponse"
+ },
+ {
+  "name": "getRepoReview",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/age-gate/reviews/{id}",
+  "response": "zGetRepoReviewResponse"
+ },
+ {
+  "name": "decideRepoReview",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/age-gate/reviews/{id}/{decision}",
+  "response": "zDecideRepoReviewResponse",
+  "body": "zDecideRepoReviewBody"
+ },
+ {
+  "name": "deleteCondaAllowlist",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/allowlist",
+  "response": "zDeleteCondaAllowlistResponse"
+ },
+ {
+  "name": "getCondaAllowlist",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/allowlist",
+  "response": "zGetCondaAllowlistResponse"
+ },
+ {
+  "name": "setCondaAllowlist",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/allowlist",
+  "response": "zSetCondaAllowlistResponse",
+  "body": "zSetCondaAllowlistBody"
+ },
+ {
+  "name": "listArtifacts",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/artifacts",
+  "response": "zListArtifactsResponse"
+ },
+ {
+  "name": "deleteArtifactByChecksum",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/artifacts-by-sha256/{sha256}/{path}",
+  "response": "zDeleteArtifactByChecksumResponse"
+ },
+ {
+  "name": "missingArtifacts",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/artifacts-missing",
+  "response": "zMissingArtifactsResponse2",
+  "body": "zMissingArtifactsBody"
+ },
+ {
+  "name": "deleteArtifact",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/artifacts/{path}"
+ },
+ {
+  "name": "getRepositoryArtifactMetadata",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/artifacts/{path}",
+  "response": "zGetRepositoryArtifactMetadataResponse"
+ },
+ {
+  "name": "uploadArtifact",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/artifacts/{path}",
+  "response": "zUploadArtifactResponse",
+  "body": "zUploadArtifactBody"
+ },
+ {
+  "name": "getCacheTtl",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/cache-ttl",
+  "response": "zGetCacheTtlResponse"
+ },
+ {
+  "name": "setCacheTtl",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/cache-ttl",
+  "response": "zSetCacheTtlResponse",
+  "body": "zSetCacheTtlBody"
+ },
+ {
+  "name": "invalidateCache",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/cache/invalidate",
+  "response": "zInvalidateCacheResponse2"
+ },
+ {
+  "name": "startCacheSeed",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/cache/seed",
+  "response": "zStartCacheSeedResponse",
+  "body": "zStartCacheSeedBody"
+ },
+ {
+  "name": "getCacheSeed",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/cache/seed/{job_id}",
+  "response": "zGetCacheSeedResponse"
+ },
+ {
+  "name": "downloadArtifact",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/download/{path}",
+  "response": "zDownloadArtifactResponse"
+ },
+ {
+  "name": "getEgressProxy",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/egress-proxy",
+  "response": "zGetEgressProxyResponse"
+ },
+ {
+  "name": "setEgressProxy",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/egress-proxy",
+  "response": "zSetEgressProxyResponse",
+  "body": "zSetEgressProxyBody"
+ },
+ {
+  "name": "listSubscriptions",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/email-subscriptions",
+  "response": "zListSubscriptionsResponse"
+ },
+ {
+  "name": "createSubscription",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/email-subscriptions",
+  "response": "zCreateSubscriptionResponse",
+  "body": "zCreateSubscriptionBody"
+ },
+ {
+  "name": "deleteSubscription",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/email-subscriptions/{subscription_id}",
+  "response": "zDeleteSubscriptionResponse"
+ },
+ {
+  "name": "listEnvironments",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/environments",
+  "response": "zListEnvironmentsResponse"
+ },
+ {
+  "name": "ingestEnvironment",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/environments",
+  "response": "zIngestEnvironmentResponse",
+  "body": "zIngestEnvironmentBody"
+ },
+ {
+  "name": "deleteEnvironment",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/environments/{id}",
+  "response": "zDeleteEnvironmentResponse"
+ },
+ {
+  "name": "getEnvironment",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/environments/{id}",
+  "response": "zGetEnvironmentResponse"
+ },
+ {
+  "name": "getEnvironmentAdvisories",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/environments/{id}/advisories",
+  "response": "zGetEnvironmentAdvisoriesResponse"
+ },
+ {
+  "name": "listImageBuilds",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/image-builds",
+  "response": "zListImageBuildsResponse"
+ },
+ {
+  "name": "createImageBuild",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/image-builds",
+  "response": "zCreateImageBuildResponse",
+  "body": "zCreateImageBuildBody"
+ },
+ {
+  "name": "imageBuildBaseInfo",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/image-builds/base-info",
+  "response": "zImageBuildBaseInfoResponse"
+ },
+ {
+  "name": "renderImageBuild",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/image-builds/render",
+  "response": "zRenderImageBuildResponse2",
+  "body": "zRenderImageBuildBody"
+ },
+ {
+  "name": "imageBuildSettings",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/image-builds/settings",
+  "response": "zImageBuildSettingsResponse2"
+ },
+ {
+  "name": "getImageBuild",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/image-builds/{id}",
+  "response": "zGetImageBuildResponse"
+ },
+ {
+  "name": "getImageBuildLog",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/image-builds/{id}/log"
+ },
+ {
+  "name": "inspectImage",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/image-inspect",
+  "response": "zInspectImageResponse"
+ },
+ {
+  "name": "listRepoLabels",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/labels",
+  "response": "zListRepoLabelsResponse"
+ },
+ {
+  "name": "setRepoLabels",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/labels",
+  "response": "zSetRepoLabelsResponse",
+  "body": "zSetRepoLabelsBody"
+ },
+ {
+  "name": "deleteRepoLabel",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/labels/{label_key}",
+  "response": "zDeleteRepoLabelResponse"
+ },
+ {
+  "name": "addRepoLabel",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/labels/{label_key}",
+  "response": "zAddRepoLabelResponse",
+  "body": "zAddRepoLabelBody"
+ },
+ {
+  "name": "mcpRemoteListCatalog",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/mcp/catalog",
+  "response": "zMcpRemoteListCatalogResponse"
+ },
+ {
+  "name": "mcpRemoteBulkApprove",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/bulk-approve",
+  "response": "zMcpRemoteBulkApproveResponse",
+  "body": "zMcpRemoteBulkApproveBody"
+ },
+ {
+  "name": "mcpRemoteBulkBlock",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/bulk-block",
+  "response": "zMcpRemoteBulkBlockResponse",
+  "body": "zMcpRemoteBulkBlockBody"
+ },
+ {
+  "name": "mcpRemoteBulkDecide",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/bulk-decide",
+  "response": "zMcpRemoteBulkDecideResponse",
+  "body": "zMcpRemoteBulkDecideBody"
+ },
+ {
+  "name": "mcpRemoteCreatePin",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/pins",
+  "response": "zMcpRemoteCreatePinResponse",
+  "body": "zMcpRemoteCreatePinBody"
+ },
+ {
+  "name": "mcpRemoteGetServerEncoded",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/servers/{serverName}",
+  "response": "zMcpRemoteGetServerEncodedResponse"
+ },
+ {
+  "name": "mcpRemoteRequestApproval",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/{id}/request-approval",
+  "response": "zMcpRemoteRequestApprovalResponse",
+  "body": "zMcpRemoteRequestApprovalBody"
+ },
+ {
+  "name": "mcpRemoteDecide",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/catalog/{id}/{decision}",
+  "response": "zMcpRemoteDecideResponse",
+  "body": "zMcpRemoteDecideBody"
+ },
+ {
+  "name": "mcpRemoteStartSeed",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/seed",
+  "response": "zMcpRemoteStartSeedResponse",
+  "body": "zMcpRemoteStartSeedBody"
+ },
+ {
+  "name": "mcpRemoteGetSeed",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/mcp/seed/{job_id}",
+  "response": "zMcpRemoteGetSeedResponse"
+ },
+ {
+  "name": "mcpServerHealth",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/mcp/servers/{name}/versions/{version}/health",
+  "response": "zMcpServerHealthResponse"
+ },
+ {
+  "name": "mcpServerHealthSplit",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/mcp/servers/{ns}/{name}/versions/{version}/health",
+  "response": "zMcpServerHealthSplitResponse"
+ },
+ {
+  "name": "mcpRemoteSyncStatus",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/mcp/sync",
+  "response": "zMcpRemoteSyncStatusResponse"
+ },
+ {
+  "name": "mcpRemoteTriggerSync",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/mcp/sync",
+  "response": "zMcpRemoteTriggerSyncResponse"
+ },
+ {
+  "name": "listVirtualMembers",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/members",
+  "response": "zListVirtualMembersResponse"
+ },
+ {
+  "name": "addVirtualMember",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/members",
+  "response": "zAddVirtualMemberResponse",
+  "body": "zAddVirtualMemberBody"
+ },
+ {
+  "name": "updateVirtualMembers",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/members",
+  "response": "zUpdateVirtualMembersResponse",
+  "body": "zUpdateVirtualMembersBody"
+ },
+ {
+  "name": "removeVirtualMember",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/members/{member_key}"
+ },
+ {
+  "name": "getNpmScopePolicy",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/npm-scope-policy",
+  "response": "zGetNpmScopePolicyResponse"
+ },
+ {
+  "name": "setNpmScopePolicy",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/npm-scope-policy",
+  "response": "zSetNpmScopePolicyResponse",
+  "body": "zSetNpmScopePolicyBody"
+ },
+ {
+  "name": "getOnUpstreamNotFound",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/on-upstream-not-found",
+  "response": "zGetOnUpstreamNotFoundResponse"
+ },
+ {
+  "name": "setOnUpstreamNotFound",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/on-upstream-not-found",
+  "response": "zSetOnUpstreamNotFoundResponse",
+  "body": "zSetOnUpstreamNotFoundBody"
+ },
+ {
+  "name": "deleteProxyCacheCap",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/proxy-cache-cap",
+  "response": "zDeleteProxyCacheCapResponse"
+ },
+ {
+  "name": "getProxyCacheCap",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/proxy-cache-cap",
+  "response": "zGetProxyCacheCapResponse"
+ },
+ {
+  "name": "setProxyCacheCap",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/proxy-cache-cap",
+  "response": "zSetProxyCacheCapResponse",
+  "body": "zSetProxyCacheCapBody"
+ },
+ {
+  "name": "listPypiTracks",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/pypi-tracks",
+  "response": "zListPypiTracksResponse"
+ },
+ {
+  "name": "deletePypiTrack",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/pypi-tracks/{project}",
+  "response": "zDeletePypiTrackResponse"
+ },
+ {
+  "name": "putPypiTrack",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/pypi-tracks/{project}",
+  "response": "zPutPypiTrackResponse",
+  "body": "zPutPypiTrackBody"
+ },
+ {
+  "name": "deleteRoutingRules",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/routing-rules"
+ },
+ {
+  "name": "getRoutingRules",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/routing-rules",
+  "response": "zGetRoutingRulesResponse"
+ },
+ {
+  "name": "setRoutingRules",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/routing-rules",
+  "response": "zSetRoutingRulesResponse",
+  "body": "zSetRoutingRulesBody"
+ },
+ {
+  "name": "rebuildRepodata",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/rpm/repodata/rebuild",
+  "response": "zRebuildRepodataResponse2"
+ },
+ {
+  "name": "getRepoSecurity",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/security",
+  "response": "zGetRepoSecurityResponse"
+ },
+ {
+  "name": "updateRepoSecurity",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/security",
+  "response": "zUpdateRepoSecurityResponse",
+  "body": "zUpdateRepoSecurityBody"
+ },
+ {
+  "name": "listRepoCoverageArtifacts",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/security/coverage/artifacts",
+  "response": "zListRepoCoverageArtifactsResponse"
+ },
+ {
+  "name": "getRepoOsRelease",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/security/os-release",
+  "response": "zGetRepoOsReleaseResponse"
+ },
+ {
+  "name": "updateRepoOsRelease",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/security/os-release",
+  "response": "zUpdateRepoOsReleaseResponse",
+  "body": "zUpdateRepoOsReleaseBody"
+ },
+ {
+  "name": "getProxySbom",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/security/proxy-sbom"
+ },
+ {
+  "name": "getRepoProxyScans",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/security/proxy-scans",
+  "response": "zGetRepoProxyScansResponse"
+ },
+ {
+  "name": "rescanProxyCachedPath",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/security/proxy-scans/rescan",
+  "response": "zRescanProxyCachedPathResponse",
+  "body": "zRescanProxyCachedPathBody"
+ },
+ {
+  "name": "listRepoScans",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/security/scans",
+  "response": "zListRepoScansResponse"
+ },
+ {
+  "name": "setUncatalogedPolicy",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/security/uncataloged-policy",
+  "response": "zSetUncatalogedPolicyResponse",
+  "body": "zSetUncatalogedPolicyBody"
+ },
+ {
+  "name": "getStaleIfErrorGrace",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/stale-if-error-grace",
+  "response": "zGetStaleIfErrorGraceResponse"
+ },
+ {
+  "name": "setStaleIfErrorGrace",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/stale-if-error-grace",
+  "response": "zSetStaleIfErrorGraceResponse",
+  "body": "zSetStaleIfErrorGraceBody"
+ },
+ {
+  "name": "getRepositoryStorage",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/storage",
+  "response": "zGetRepositoryStorageResponse"
+ },
+ {
+  "name": "runRepositoryStorageGc",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/storage-gc",
+  "response": "zRunRepositoryStorageGcResponse",
+  "body": "zRunRepositoryStorageGcBody"
+ },
+ {
+  "name": "getRepositoryStorageTree",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/storage/tree",
+  "response": "zGetRepositoryStorageTreeResponse"
+ },
+ {
+  "name": "testUpstream",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/test-upstream"
+ },
+ {
+  "name": "listRepoTokens",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/tokens",
+  "response": "zListRepoTokensResponse"
+ },
+ {
+  "name": "createRepoToken",
+  "method": "POST",
+  "path": "/api/v1/repositories/{key}/tokens",
+  "response": "zCreateRepoTokenResponse2",
+  "body": "zCreateRepoTokenBody"
+ },
+ {
+  "name": "revokeRepoToken",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/tokens/{token_id}",
+  "response": "zRevokeRepoTokenResponse"
+ },
+ {
+  "name": "getRepoToken",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/tokens/{token_id}",
+  "response": "zGetRepoTokenResponse"
+ },
+ {
+  "name": "setUpstreamAuth",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/upstream-auth",
+  "body": "zSetUpstreamAuthBody"
+ },
+ {
+  "name": "deleteUpstreamFilter",
+  "method": "DELETE",
+  "path": "/api/v1/repositories/{key}/upstream-filter",
+  "response": "zDeleteUpstreamFilterResponse"
+ },
+ {
+  "name": "getUpstreamFilter",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/upstream-filter",
+  "response": "zGetUpstreamFilterResponse"
+ },
+ {
+  "name": "setUpstreamFilter",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/upstream-filter",
+  "response": "zSetUpstreamFilterResponse",
+  "body": "zSetUpstreamFilterBody"
+ },
+ {
+  "name": "getUpstreamLimits",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/upstream-limits",
+  "response": "zGetUpstreamLimitsResponse"
+ },
+ {
+  "name": "setUpstreamLimits",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/upstream-limits",
+  "response": "zSetUpstreamLimitsResponse",
+  "body": "zSetUpstreamLimitsBody"
+ },
+ {
+  "name": "getUpstreamMode",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/upstream-mode",
+  "response": "zGetUpstreamModeResponse"
+ },
+ {
+  "name": "setUpstreamMode",
+  "method": "PUT",
+  "path": "/api/v1/repositories/{key}/upstream-mode",
+  "response": "zSetUpstreamModeResponse",
+  "body": "zSetUpstreamModeBody"
+ },
+ {
+  "name": "listArtifactVersions",
+  "method": "GET",
+  "path": "/api/v1/repositories/{key}/versions/{path}",
+  "response": "zListArtifactVersionsResponse"
+ },
+ {
+  "name": "getRepositoryDeletion",
+  "method": "GET",
+  "path": "/api/v1/repository-deletions/{id}",
+  "response": "zGetRepositoryDeletionResponse"
+ },
+ {
+  "name": "listSboms",
+  "method": "GET",
+  "path": "/api/v1/sbom",
+  "response": "zListSbomsResponse"
+ },
+ {
+  "name": "generateSbom",
+  "method": "POST",
+  "path": "/api/v1/sbom",
+  "response": "zGenerateSbomResponse",
+  "body": "zGenerateSbomBody"
+ },
+ {
+  "name": "getSbomByArtifact",
+  "method": "GET",
+  "path": "/api/v1/sbom/by-artifact/{artifact_id}",
+  "response": "zGetSbomByArtifactResponse"
+ },
+ {
+  "name": "checkLicenseCompliance",
+  "method": "POST",
+  "path": "/api/v1/sbom/check-compliance",
+  "response": "zCheckLicenseComplianceResponse",
+  "body": "zCheckLicenseComplianceBody"
+ },
+ {
+  "name": "getCveHistoryByArtifact",
+  "method": "GET",
+  "path": "/api/v1/sbom/cve/history/by-artifact/{artifact_id}",
+  "response": "zGetCveHistoryByArtifactResponse"
+ },
+ {
+  "name": "getCveHistoryByCve",
+  "method": "GET",
+  "path": "/api/v1/sbom/cve/history/by-cve/{cve_id}",
+  "response": "zGetCveHistoryByCveResponse"
+ },
+ {
+  "name": "getCveHistory",
+  "method": "GET",
+  "path": "/api/v1/sbom/cve/history/{id}",
+  "response": "zGetCveHistoryResponse"
+ },
+ {
+  "name": "updateCveStatusByArtifactCve",
+  "method": "POST",
+  "path": "/api/v1/sbom/cve/status/by-artifact/{artifact_id}/by-cve/{cve_id}",
+  "response": "zUpdateCveStatusByArtifactCveResponse",
+  "body": "zUpdateCveStatusByArtifactCveBody"
+ },
+ {
+  "name": "updateCveStatus",
+  "method": "POST",
+  "path": "/api/v1/sbom/cve/status/{id}",
+  "response": "zUpdateCveStatusResponse",
+  "body": "zUpdateCveStatusBody"
+ },
+ {
+  "name": "getCveTrends",
+  "method": "GET",
+  "path": "/api/v1/sbom/cve/trends",
+  "response": "zGetCveTrendsResponse"
+ },
+ {
+  "name": "generateEnvironmentSbom",
+  "method": "POST",
+  "path": "/api/v1/sbom/environment",
+  "response": "zGenerateEnvironmentSbomResponse",
+  "body": "zGenerateEnvironmentSbomBody"
+ },
+ {
+  "name": "listLicensePolicies",
+  "method": "GET",
+  "path": "/api/v1/sbom/license-policies",
+  "response": "zListLicensePoliciesResponse"
+ },
+ {
+  "name": "upsertLicensePolicy",
+  "method": "POST",
+  "path": "/api/v1/sbom/license-policies",
+  "response": "zUpsertLicensePolicyResponse",
+  "body": "zUpsertLicensePolicyBody"
+ },
+ {
+  "name": "deleteLicensePolicy",
+  "method": "DELETE",
+  "path": "/api/v1/sbom/license-policies/{id}",
+  "response": "zDeleteLicensePolicyResponse"
+ },
+ {
+  "name": "getLicensePolicy",
+  "method": "GET",
+  "path": "/api/v1/sbom/license-policies/{id}",
+  "response": "zGetLicensePolicyResponse"
+ },
+ {
+  "name": "deleteSbom",
+  "method": "DELETE",
+  "path": "/api/v1/sbom/{id}",
+  "response": "zDeleteSbomResponse"
+ },
+ {
+  "name": "getSbom",
+  "method": "GET",
+  "path": "/api/v1/sbom/{id}",
+  "response": "zGetSbomResponse"
+ },
+ {
+  "name": "getSbomComponents",
+  "method": "GET",
+  "path": "/api/v1/sbom/{id}/components",
+  "response": "zGetSbomComponentsResponse"
+ },
+ {
+  "name": "convertSbom",
+  "method": "POST",
+  "path": "/api/v1/sbom/{id}/convert",
+  "response": "zConvertSbomResponse",
+  "body": "zConvertSbomBody"
+ },
+ {
+  "name": "advancedSearch",
+  "method": "GET",
+  "path": "/api/v1/search/advanced",
+  "response": "zAdvancedSearchResponse2"
+ },
+ {
+  "name": "checksumSearch",
+  "method": "GET",
+  "path": "/api/v1/search/checksum",
+  "response": "zChecksumSearchResponse2"
+ },
+ {
+  "name": "quickSearch",
+  "method": "GET",
+  "path": "/api/v1/search/quick",
+  "response": "zQuickSearchResponse2"
+ },
+ {
+  "name": "recent",
+  "method": "GET",
+  "path": "/api/v1/search/recent",
+  "response": "zRecentResponse"
+ },
+ {
+  "name": "suggest",
+  "method": "GET",
+  "path": "/api/v1/search/suggest",
+  "response": "zSuggestResponse2"
+ },
+ {
+  "name": "trending",
+  "method": "GET",
+  "path": "/api/v1/search/trending",
+  "response": "zTrendingResponse"
+ },
+ {
+  "name": "listAcknowledgements",
+  "method": "GET",
+  "path": "/api/v1/security/acknowledgements",
+  "response": "zListAcknowledgementsResponse"
+ },
+ {
+  "name": "revokeAcknowledgementById",
+  "method": "DELETE",
+  "path": "/api/v1/security/acknowledgements/{id}",
+  "response": "zRevokeAcknowledgementByIdResponse"
+ },
+ {
+  "name": "listArtifactScans",
+  "method": "GET",
+  "path": "/api/v1/security/artifacts/{artifact_id}/scans",
+  "response": "zListArtifactScansResponse"
+ },
+ {
+  "name": "listScanConfigs",
+  "method": "GET",
+  "path": "/api/v1/security/configs",
+  "response": "zListScanConfigsResponse"
+ },
+ {
+  "name": "getDashboard",
+  "method": "GET",
+  "path": "/api/v1/security/dashboard",
+  "response": "zGetDashboardResponse"
+ },
+ {
+  "name": "ingestExternalFindings",
+  "method": "POST",
+  "path": "/api/v1/security/findings/external",
+  "response": "zIngestExternalFindingsResponse2",
+  "body": "zIngestExternalFindingsBody"
+ },
+ {
+  "name": "revokeAcknowledgment",
+  "method": "DELETE",
+  "path": "/api/v1/security/findings/{id}/acknowledge",
+  "response": "zRevokeAcknowledgmentResponse"
+ },
+ {
+  "name": "acknowledgeFinding",
+  "method": "POST",
+  "path": "/api/v1/security/findings/{id}/acknowledge",
+  "response": "zAcknowledgeFindingResponse",
+  "body": "zAcknowledgeFindingBody"
+ },
+ {
+  "name": "listPolicies",
+  "method": "GET",
+  "path": "/api/v1/security/policies",
+  "response": "zListPoliciesResponse"
+ },
+ {
+  "name": "createPolicy",
+  "method": "POST",
+  "path": "/api/v1/security/policies",
+  "response": "zCreatePolicyResponse",
+  "body": "zCreatePolicyBody"
+ },
+ {
+  "name": "deletePolicy",
+  "method": "DELETE",
+  "path": "/api/v1/security/policies/{id}",
+  "response": "zDeletePolicyResponse"
+ },
+ {
+  "name": "getPolicy",
+  "method": "GET",
+  "path": "/api/v1/security/policies/{id}",
+  "response": "zGetPolicyResponse"
+ },
+ {
+  "name": "updatePolicy",
+  "method": "PUT",
+  "path": "/api/v1/security/policies/{id}",
+  "response": "zUpdatePolicyResponse",
+  "body": "zUpdatePolicyBody"
+ },
+ {
+  "name": "listProxyBlocked",
+  "method": "GET",
+  "path": "/api/v1/security/proxy-blocked",
+  "response": "zListProxyBlockedResponse"
+ },
+ {
+  "name": "triggerScan",
+  "method": "POST",
+  "path": "/api/v1/security/scan",
+  "response": "zTriggerScanResponse2",
+  "body": "zTriggerScanBody"
+ },
+ {
+  "name": "listScans",
+  "method": "GET",
+  "path": "/api/v1/security/scans",
+  "response": "zListScansResponse"
+ },
+ {
+  "name": "getScan",
+  "method": "GET",
+  "path": "/api/v1/security/scans/{id}",
+  "response": "zGetScanResponse"
+ },
+ {
+  "name": "listFindings",
+  "method": "GET",
+  "path": "/api/v1/security/scans/{id}/findings",
+  "response": "zListFindingsResponse"
+ },
+ {
+  "name": "getAllScores",
+  "method": "GET",
+  "path": "/api/v1/security/scores",
+  "response": "zGetAllScoresResponse"
+ },
+ {
+  "name": "listServiceAccounts",
+  "method": "GET",
+  "path": "/api/v1/service-accounts",
+  "response": "zListServiceAccountsResponse"
+ },
+ {
+  "name": "createServiceAccount",
+  "method": "POST",
+  "path": "/api/v1/service-accounts",
+  "response": "zCreateServiceAccountResponse",
+  "body": "zCreateServiceAccountBody"
+ },
+ {
+  "name": "previewRepoSelector",
+  "method": "POST",
+  "path": "/api/v1/service-accounts/repo-selector/preview",
+  "response": "zPreviewRepoSelectorResponse2",
+  "body": "zPreviewRepoSelectorBody"
+ },
+ {
+  "name": "deleteServiceAccount",
+  "method": "DELETE",
+  "path": "/api/v1/service-accounts/{id}",
+  "response": "zDeleteServiceAccountResponse"
+ },
+ {
+  "name": "getServiceAccount",
+  "method": "GET",
+  "path": "/api/v1/service-accounts/{id}",
+  "response": "zGetServiceAccountResponse"
+ },
+ {
+  "name": "updateServiceAccount",
+  "method": "PATCH",
+  "path": "/api/v1/service-accounts/{id}",
+  "response": "zUpdateServiceAccountResponse",
+  "body": "zUpdateServiceAccountBody"
+ },
+ {
+  "name": "listTokens",
+  "method": "GET",
+  "path": "/api/v1/service-accounts/{id}/tokens",
+  "response": "zListTokensResponse"
+ },
+ {
+  "name": "createToken",
+  "method": "POST",
+  "path": "/api/v1/service-accounts/{id}/tokens",
+  "response": "zCreateTokenResponse2",
+  "body": "zCreateTokenBody"
+ },
+ {
+  "name": "revokeToken",
+  "method": "DELETE",
+  "path": "/api/v1/service-accounts/{id}/tokens/{token_id}",
+  "response": "zRevokeTokenResponse"
+ },
+ {
+  "name": "tokenScopeAnalysis",
+  "method": "GET",
+  "path": "/api/v1/service-accounts/{id}/tokens/{token_id}/scope-analysis",
+  "response": "zTokenScopeAnalysisResponse2"
+ },
+ {
+  "name": "setupStatus",
+  "method": "GET",
+  "path": "/api/v1/setup/status",
+  "response": "zSetupStatusResponse2"
+ },
+ {
+  "name": "signArtifact",
+  "method": "POST",
+  "path": "/api/v1/signing/artifacts/{artifact_id}/sign",
+  "response": "zSignArtifactResponse2"
+ },
+ {
+  "name": "listKeys",
+  "method": "GET",
+  "path": "/api/v1/signing/keys",
+  "response": "zListKeysResponse"
+ },
+ {
+  "name": "createKey",
+  "method": "POST",
+  "path": "/api/v1/signing/keys",
+  "response": "zCreateKeyResponse",
+  "body": "zCreateKeyBody"
+ },
+ {
+  "name": "deleteKey",
+  "method": "DELETE",
+  "path": "/api/v1/signing/keys/{key_id}",
+  "response": "zDeleteKeyResponse"
+ },
+ {
+  "name": "getKey",
+  "method": "GET",
+  "path": "/api/v1/signing/keys/{key_id}",
+  "response": "zGetKeyResponse"
+ },
+ {
+  "name": "getPublicKey",
+  "method": "GET",
+  "path": "/api/v1/signing/keys/{key_id}/public",
+  "response": "zGetPublicKeyResponse"
+ },
+ {
+  "name": "revokeKey",
+  "method": "POST",
+  "path": "/api/v1/signing/keys/{key_id}/revoke",
+  "response": "zRevokeKeyResponse"
+ },
+ {
+  "name": "rotateKey",
+  "method": "POST",
+  "path": "/api/v1/signing/keys/{key_id}/rotate",
+  "response": "zRotateKeyResponse"
+ },
+ {
+  "name": "getKeyTrustAttestation",
+  "method": "GET",
+  "path": "/api/v1/signing/keys/{key_id}/trust-attestation",
+  "response": "zGetKeyTrustAttestationResponse"
+ },
+ {
+  "name": "getKeyTrustAttestationChallenge",
+  "method": "GET",
+  "path": "/api/v1/signing/keys/{key_id}/trust-attestation/challenge",
+  "response": "zGetKeyTrustAttestationChallengeResponse"
+ },
+ {
+  "name": "verifyKeyTrustAttestation",
+  "method": "POST",
+  "path": "/api/v1/signing/keys/{key_id}/trust-attestation/verify",
+  "response": "zVerifyKeyTrustAttestationResponse",
+  "body": "zVerifyKeyTrustAttestationBody"
+ },
+ {
+  "name": "getRepoSigningConfig",
+  "method": "GET",
+  "path": "/api/v1/signing/repositories/{repo_id}/config",
+  "response": "zGetRepoSigningConfigResponse"
+ },
+ {
+  "name": "updateRepoSigningConfig",
+  "method": "POST",
+  "path": "/api/v1/signing/repositories/{repo_id}/config",
+  "response": "zUpdateRepoSigningConfigResponse",
+  "body": "zUpdateRepoSigningConfigBody"
+ },
+ {
+  "name": "getRepoPublicKey",
+  "method": "GET",
+  "path": "/api/v1/signing/repositories/{repo_id}/public-key",
+  "response": "zGetRepoPublicKeyResponse"
+ },
+ {
+  "name": "listSyncPolicies",
+  "method": "GET",
+  "path": "/api/v1/sync-policies",
+  "response": "zListSyncPoliciesResponse"
+ },
+ {
+  "name": "createSyncPolicy",
+  "method": "POST",
+  "path": "/api/v1/sync-policies",
+  "response": "zCreateSyncPolicyResponse",
+  "body": "zCreateSyncPolicyBody"
+ },
+ {
+  "name": "evaluatePolicies",
+  "method": "POST",
+  "path": "/api/v1/sync-policies/evaluate",
+  "response": "zEvaluatePoliciesResponse"
+ },
+ {
+  "name": "previewSyncPolicy",
+  "method": "POST",
+  "path": "/api/v1/sync-policies/preview",
+  "response": "zPreviewSyncPolicyResponse",
+  "body": "zPreviewSyncPolicyBody"
+ },
+ {
+  "name": "deleteSyncPolicy",
+  "method": "DELETE",
+  "path": "/api/v1/sync-policies/{id}",
+  "response": "zDeleteSyncPolicyResponse"
+ },
+ {
+  "name": "getSyncPolicy",
+  "method": "GET",
+  "path": "/api/v1/sync-policies/{id}",
+  "response": "zGetSyncPolicyResponse"
+ },
+ {
+  "name": "updateSyncPolicy",
+  "method": "PUT",
+  "path": "/api/v1/sync-policies/{id}",
+  "response": "zUpdateSyncPolicyResponse",
+  "body": "zUpdateSyncPolicyBody"
+ },
+ {
+  "name": "togglePolicy",
+  "method": "POST",
+  "path": "/api/v1/sync-policies/{id}/toggle",
+  "response": "zTogglePolicyResponse",
+  "body": "zTogglePolicyBody"
+ },
+ {
+  "name": "getSystemConfig",
+  "method": "GET",
+  "path": "/api/v1/system/config",
+  "response": "zGetSystemConfigResponse"
+ },
+ {
+  "name": "getSystemQuota",
+  "method": "GET",
+  "path": "/api/v1/system/quota",
+  "response": "zGetSystemQuotaResponse"
+ },
+ {
+  "name": "getTree",
+  "method": "GET",
+  "path": "/api/v1/tree",
+  "response": "zGetTreeResponse"
+ },
+ {
+  "name": "getContent",
+  "method": "GET",
+  "path": "/api/v1/tree/content",
+  "response": "zGetContentResponse"
+ },
+ {
+  "name": "createSession",
+  "method": "POST",
+  "path": "/api/v1/uploads",
+  "response": "zCreateSessionResponse2",
+  "body": "zCreateSessionBody"
+ },
+ {
+  "name": "cancel",
+  "method": "DELETE",
+  "path": "/api/v1/uploads/{session_id}",
+  "response": "zCancelResponse"
+ },
+ {
+  "name": "getSessionStatus",
+  "method": "GET",
+  "path": "/api/v1/uploads/{session_id}",
+  "response": "zGetSessionStatusResponse"
+ },
+ {
+  "name": "uploadChunk",
+  "method": "PATCH",
+  "path": "/api/v1/uploads/{session_id}",
+  "response": "zUploadChunkResponse"
+ },
+ {
+  "name": "complete",
+  "method": "PUT",
+  "path": "/api/v1/uploads/{session_id}/complete",
+  "response": "zCompleteResponse2"
+ },
+ {
+  "name": "listUsers",
+  "method": "GET",
+  "path": "/api/v1/users",
+  "response": "zListUsersResponse"
+ },
+ {
+  "name": "createUser",
+  "method": "POST",
+  "path": "/api/v1/users",
+  "response": "zCreateUserResponse2",
+  "body": "zCreateUserBody"
+ },
+ {
+  "name": "getCurrentUserRecord",
+  "method": "GET",
+  "path": "/api/v1/users/me",
+  "response": "zGetCurrentUserRecordResponse"
+ },
+ {
+  "name": "updateCurrentUserProfile",
+  "method": "PATCH",
+  "path": "/api/v1/users/me",
+  "response": "zUpdateCurrentUserProfileResponse",
+  "body": "zUpdateCurrentUserProfileBody"
+ },
+ {
+  "name": "changeCurrentUserPassword",
+  "method": "POST",
+  "path": "/api/v1/users/me/password",
+  "body": "zChangeCurrentUserPasswordBody"
+ },
+ {
+  "name": "listCurrentUserTokens",
+  "method": "GET",
+  "path": "/api/v1/users/me/tokens",
+  "response": "zListCurrentUserTokensResponse"
+ },
+ {
+  "name": "createCurrentUserApiToken",
+  "method": "POST",
+  "path": "/api/v1/users/me/tokens",
+  "response": "zCreateCurrentUserApiTokenResponse",
+  "body": "zCreateCurrentUserApiTokenBody"
+ },
+ {
+  "name": "revokeCurrentUserApiToken",
+  "method": "DELETE",
+  "path": "/api/v1/users/me/tokens/{token_id}"
+ },
+ {
+  "name": "deleteUser",
+  "method": "DELETE",
+  "path": "/api/v1/users/{id}"
+ },
+ {
+  "name": "getUser",
+  "method": "GET",
+  "path": "/api/v1/users/{id}",
+  "response": "zGetUserResponse"
+ },
+ {
+  "name": "updateUser",
+  "method": "PATCH",
+  "path": "/api/v1/users/{id}",
+  "response": "zUpdateUserResponse",
+  "body": "zUpdateUserBody"
+ },
+ {
+  "name": "forcePasswordChange",
+  "method": "POST",
+  "path": "/api/v1/users/{id}/force-password-change",
+  "response": "zForcePasswordChangeResponse2"
+ },
+ {
+  "name": "changePassword",
+  "method": "POST",
+  "path": "/api/v1/users/{id}/password",
+  "body": "zChangePasswordBody"
+ },
+ {
+  "name": "resetPassword",
+  "method": "POST",
+  "path": "/api/v1/users/{id}/password/reset",
+  "response": "zResetPasswordResponse2"
+ },
+ {
+  "name": "getUserRoles",
+  "method": "GET",
+  "path": "/api/v1/users/{id}/roles",
+  "response": "zGetUserRolesResponse"
+ },
+ {
+  "name": "assignRole",
+  "method": "POST",
+  "path": "/api/v1/users/{id}/roles",
+  "body": "zAssignRoleBody"
+ },
+ {
+  "name": "revokeRole",
+  "method": "DELETE",
+  "path": "/api/v1/users/{id}/roles/{role_id}"
+ },
+ {
+  "name": "listUserTokens",
+  "method": "GET",
+  "path": "/api/v1/users/{id}/tokens",
+  "response": "zListUserTokensResponse"
+ },
+ {
+  "name": "createUserApiToken",
+  "method": "POST",
+  "path": "/api/v1/users/{id}/tokens",
+  "response": "zCreateUserApiTokenResponse",
+  "body": "zCreateUserApiTokenBody"
+ },
+ {
+  "name": "revokeUserApiToken",
+  "method": "DELETE",
+  "path": "/api/v1/users/{id}/tokens/{token_id}"
+ },
+ {
+  "name": "resetUserTotp",
+  "method": "POST",
+  "path": "/api/v1/users/{id}/totp/reset"
+ },
+ {
+  "name": "listWebhooks",
+  "method": "GET",
+  "path": "/api/v1/webhooks",
+  "response": "zListWebhooksResponse"
+ },
+ {
+  "name": "createWebhook",
+  "method": "POST",
+  "path": "/api/v1/webhooks",
+  "response": "zCreateWebhookResponse",
+  "body": "zCreateWebhookBody"
+ },
+ {
+  "name": "getWebhookJwks",
+  "method": "GET",
+  "path": "/api/v1/webhooks/jwks",
+  "response": "zGetWebhookJwksResponse"
+ },
+ {
+  "name": "deleteWebhook",
+  "method": "DELETE",
+  "path": "/api/v1/webhooks/{id}"
+ },
+ {
+  "name": "getWebhook",
+  "method": "GET",
+  "path": "/api/v1/webhooks/{id}",
+  "response": "zGetWebhookResponse"
+ },
+ {
+  "name": "listDeliveries",
+  "method": "GET",
+  "path": "/api/v1/webhooks/{id}/deliveries",
+  "response": "zListDeliveriesResponse"
+ },
+ {
+  "name": "redeliver",
+  "method": "POST",
+  "path": "/api/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver",
+  "response": "zRedeliverResponse"
+ },
+ {
+  "name": "disableWebhook",
+  "method": "POST",
+  "path": "/api/v1/webhooks/{id}/disable"
+ },
+ {
+  "name": "enableWebhook",
+  "method": "POST",
+  "path": "/api/v1/webhooks/{id}/enable"
+ },
+ {
+  "name": "rotateWebhookSecret",
+  "method": "POST",
+  "path": "/api/v1/webhooks/{id}/rotate-secret",
+  "response": "zRotateWebhookSecretResponse2"
+ },
+ {
+  "name": "testWebhook",
+  "method": "POST",
+  "path": "/api/v1/webhooks/{id}/test",
+  "response": "zTestWebhookResponse2"
+ },
+ {
+  "name": "healthCheck",
+  "method": "GET",
+  "path": "/health",
+  "response": "zHealthCheckResponse"
+ },
+ {
+  "name": "livenessCheck",
+  "method": "GET",
+  "path": "/livez",
+  "response": "zLivenessCheckResponse"
+ },
+ {
+  "name": "xmlrpc",
+  "method": "POST",
+  "path": "/pypi/{repo_key}/pypi",
+  "response": "zXmlrpcResponse",
+  "body": "zXmlrpcBody"
+ },
+ {
+  "name": "legacyProjectJson",
+  "method": "GET",
+  "path": "/pypi/{repo_key}/pypi/{project}/json",
+  "response": "zLegacyProjectJsonResponse"
+ },
+ {
+  "name": "legacyReleaseJson",
+  "method": "GET",
+  "path": "/pypi/{repo_key}/pypi/{project}/{version}/json",
+  "response": "zLegacyReleaseJsonResponse"
+ },
+ {
+  "name": "readinessCheck",
+  "method": "GET",
+  "path": "/readyz",
+  "response": "zReadinessCheckResponse"
+ }
+]
