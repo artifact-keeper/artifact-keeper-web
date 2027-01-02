@@ -508,3 +508,22 @@ describe("LifecyclePage run results", () => {
     ));
   });
 });
+
+describe("LifecyclePage exclusions typed but not added (#1394)", () => {
+  it("saves them with the policy and forgets them afterwards", async () => {
+    renderPage();
+    const user = await openCreate();
+    await user.type(screen.getByLabelText("Keep these versions"), "stable[Enter]latest");
+    await user.type(screen.getByLabelText("Keep versions matching"), "^v1");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+      config: { days: 90, exclude: { versions: ["stable", "latest"], version_patterns: ["^v1"] } },
+    })));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openCreate();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+    expect(api.create.mock.calls[1][0].config).toEqual({ days: 90 });
+  });
+});

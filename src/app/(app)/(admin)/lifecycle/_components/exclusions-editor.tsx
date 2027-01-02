@@ -17,6 +17,8 @@ interface StringListFieldProps {
   noun: string;
   items: string[];
   onChange: (next: string[]) => void;
+  /** Told about text that is typed but not added yet. */
+  onDraftChange?: (draft: string) => void;
   /** Extra per-entry validation; return a message to reject the entry. */
   validate?: (value: string) => string | null;
   /** Backend rejection for this list, rendered under the entries. */
@@ -36,10 +38,15 @@ function StringListField({
   noun,
   items,
   onChange,
+  onDraftChange,
   validate,
   error,
 }: StringListFieldProps) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
+  const setDraft = (next: string) => {
+    setDraftState(next);
+    onDraftChange?.(next);
+  };
   const [addError, setAddError] = useState<string | null>(null);
 
   const handleAdd = () => {
@@ -140,6 +147,11 @@ function StringListField({
 export interface ExclusionsEditorProps {
   value: PolicyExclusions;
   onChange: (next: PolicyExclusions) => void;
+  /**
+   * Text that is still in one of the two inputs. Saving has to include it: a
+   * lost exclusion lets the policy delete what it was typed to protect.
+   */
+  onDraftChange?: (list: keyof PolicyExclusions, draft: string) => void;
   /** Backend rejection naming `exclude.versions`, if any. */
   versionsError?: string | null;
   /** Backend rejection naming `exclude.version_patterns`, if any. */
@@ -157,6 +169,7 @@ export interface ExclusionsEditorProps {
 export function ExclusionsEditor({
   value,
   onChange,
+  onDraftChange,
   versionsError,
   patternsError,
 }: ExclusionsEditorProps) {
@@ -178,6 +191,7 @@ export function ExclusionsEditor({
         noun="version"
         items={value.versions}
         onChange={(versions) => onChange({ ...value, versions })}
+        onDraftChange={(draft) => onDraftChange?.("versions", draft)}
         error={versionsError}
       />
       <StringListField
@@ -188,6 +202,7 @@ export function ExclusionsEditor({
         noun="pattern"
         items={value.version_patterns}
         onChange={(version_patterns) => onChange({ ...value, version_patterns })}
+        onDraftChange={(draft) => onDraftChange?.("version_patterns", draft)}
         validate={(pattern) => {
           // The backend compiles these with Rust's regex crate; JavaScript's
           // engine is close enough to catch a typo here and give immediate,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -135,6 +135,8 @@ export default function LifecyclePage() {
     versions: [],
     version_patterns: [],
   });
+  // Typed into an exclusion input but not added with "+" yet.
+  const exclusionDrafts = useRef({ versions: "", version_patterns: "" });
   // Field-level rejection of a `config` key, kept beside the toast so the
   // operator can see which control the backend refused.
   const [configError, setConfigError] = useState<LifecycleConfigError | null>(
@@ -248,6 +250,7 @@ export default function LifecyclePage() {
     setFormType("max_age_days");
     setFormConfig('{ "days": 90 }');
     setFormExclusions({ versions: [], version_patterns: [] });
+    exclusionDrafts.current = { versions: "", version_patterns: "" };
     setConfigError(null);
     setFormAppliesToAll(false);
     setFormCron("");
@@ -273,6 +276,19 @@ export default function LifecyclePage() {
     setEditTarget(policy);
   }
 
+  /** The exclusions to save: the added ones and what is still being typed. */
+  function exclusionsToSave(): PolicyExclusions {
+    const withDraft = (list: keyof PolicyExclusions) => {
+      const draft = exclusionDrafts.current[list].trim();
+      const items = formExclusions[list];
+      return draft && !items.includes(draft) ? [...items, draft] : items;
+    };
+    return {
+      versions: withDraft("versions"),
+      version_patterns: withDraft("version_patterns"),
+    };
+  }
+
   function handleSubmit() {
     if (editTarget) handleUpdate(editTarget);
     else handleCreate();
@@ -296,7 +312,7 @@ export default function LifecyclePage() {
     const req = buildPolicyUpdate(policy, {
       name: formName,
       description: formDescription,
-      config: withExclusions(config, formExclusions),
+      config: withExclusions(config, exclusionsToSave()),
       cronSchedule: formCron,
       appliesToAll: formAppliesToAll,
     });
@@ -326,7 +342,7 @@ export default function LifecyclePage() {
       name: formName,
       description: formDescription || undefined,
       policy_type: formType,
-      config: withExclusions(config, formExclusions),
+      config: withExclusions(config, exclusionsToSave()),
       applies_to_all: formAppliesToAll,
       repository_ids: [],
       ...(formCron.trim() ? { cron_schedule: formCron.trim() } : {}),
@@ -742,6 +758,9 @@ export default function LifecyclePage() {
             <ExclusionsEditor
               value={formExclusions}
               onChange={setFormExclusions}
+              onDraftChange={(list, draft) => {
+                exclusionDrafts.current[list] = draft;
+              }}
               versionsError={
                 configError?.field === "exclude_versions"
                   ? configError.message
