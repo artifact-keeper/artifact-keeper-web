@@ -20,6 +20,8 @@ import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
   X,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -49,6 +51,7 @@ import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
 import { buildMavenSearchQuery } from "@/lib/maven";
 import { formatVersionLabel } from "@/lib/package-display";
 import { QuarantineBadge } from "@/components/common/quarantine-badge";
+import { toUserMessage } from "@/lib/error-utils";
 import { formatBytes as formatBytesUtil, formatDate } from "@/lib/utils";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 
@@ -277,6 +280,9 @@ export function SearchContent() {
     data: searchResults,
     isLoading,
     isFetching,
+    isError,
+    error,
+    refetch,
   } = useQuery({
     queryKey: [
       "advanced-search",
@@ -388,6 +394,9 @@ export function SearchContent() {
   );
 
   const loading = isLoading || isFetching;
+  // Without an answer nothing may be said about the number of results. Missing
+  // data without an error is a request that waits because the browser is offline.
+  const failed = !loading && (isError || searchResults === undefined);
 
   // Use the server's ordering directly. The OpenSearch backend already applies
   // relevance ranking (or the requested sort_by + sort_order) across the full
@@ -406,7 +415,7 @@ export function SearchContent() {
   // re-run the search and silently reorder/replace the list, which a screen
   // reader would otherwise miss. (review fix #463)
   const searchAnnouncement = useMemo(() => {
-    if (!searchTriggered || loading) return "";
+    if (!searchTriggered || loading || failed) return "";
     const sortLabels: Record<SortField, string> = {
       relevance: "relevance",
       created_at: "date",
@@ -426,6 +435,7 @@ export function SearchContent() {
   }, [
     searchTriggered,
     loading,
+    failed,
     totalResults,
     sortField,
     sortOrder,
@@ -785,7 +795,7 @@ export function SearchContent() {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
                 <h2 className="text-lg font-semibold">Results</h2>
-                {!loading && (
+                {!loading && !failed && (
                   <span className="text-sm text-muted-foreground">
                     {totalResults} {totalResults === 1 ? "result" : "results"} found
                   </span>
@@ -865,6 +875,7 @@ export function SearchContent() {
                 value filters the result set; the active value is highlighted
                 and can be cleared. Only shown for the index-backed tabs. */}
             {!loading &&
+              !failed &&
               activeTab !== "checksum" &&
               (facets.formats.length > 0 ||
                 facets.repositories.length > 0 ||
@@ -953,8 +964,31 @@ export function SearchContent() {
               </div>
             )}
 
+            {/* Error state */}
+            {failed && (
+              <div
+                className="flex flex-col items-center justify-center py-16 text-center"
+                role="alert"
+              >
+                <AlertCircle className="size-10 text-destructive opacity-80 mb-3" />
+                <p className="text-sm font-medium">The search failed</p>
+                <p className="mt-1 text-xs text-muted-foreground max-w-sm">
+                  {toUserMessage(error, "The server could not be reached.")}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => refetch()}
+                >
+                  <RefreshCw className="size-4" />
+                  Retry
+                </Button>
+              </div>
+            )}
+
             {/* Empty state */}
-            {!loading && results.length === 0 && (
+            {!loading && !failed && results.length === 0 && (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <SearchIcon className="size-10 text-muted-foreground/40 mb-3" />
                 <p className="text-sm text-muted-foreground">
@@ -964,7 +998,7 @@ export function SearchContent() {
             )}
 
             {/* List view */}
-            {!loading && results.length > 0 && viewMode === "list" && (
+            {!loading && !failed && results.length > 0 && viewMode === "list" && (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -1046,7 +1080,7 @@ export function SearchContent() {
             )}
 
             {/* Grid view */}
-            {!loading && results.length > 0 && viewMode === "grid" && (
+            {!loading && !failed && results.length > 0 && viewMode === "grid" && (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {results.map((result) => (
                   <button
@@ -1119,7 +1153,7 @@ export function SearchContent() {
             )}
 
             {/* Pagination */}
-            {!loading && totalPages > 1 && (
+            {!loading && !failed && totalPages > 1 && (
               <div className="flex items-center justify-between mt-6 pt-4 border-t">
                 <span className="text-sm text-muted-foreground">
                   Page {page} of {totalPages}

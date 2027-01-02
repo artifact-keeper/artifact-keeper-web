@@ -18,6 +18,7 @@ import {
   FileText,
   ArrowRight,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { searchApi, type SearchResult } from "@/lib/api/search";
 
@@ -31,6 +32,8 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Debounced search
@@ -39,6 +42,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
     // previous query must not stay selectable while the next one runs.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setResults([]);
+    setFailed(false);
     if (!query || query.length < 2) {
       setIsLoading(false);
       return;
@@ -56,7 +60,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
         const data = await searchApi.quickSearch({ query, limit: 15 });
         if (!superseded) setResults(data);
       } catch {
-        if (!superseded) setResults([]);
+        if (!superseded) setFailed(true);
       } finally {
         if (!superseded) setIsLoading(false);
       }
@@ -68,7 +72,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
         clearTimeout(debounceRef.current);
       }
     };
-  }, [query]);
+  }, [query, attempt]);
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -138,7 +142,19 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
           </div>
         )}
 
-        {!isLoading && query.length >= 2 && results.length === 0 && (
+        {failed && (
+          <>
+            <div role="alert" className="pt-6 pb-2 text-center text-sm">
+              The search failed.
+            </div>
+            <CommandItem onSelect={() => setAttempt((n) => n + 1)}>
+              <RefreshCw className="size-4 text-muted-foreground" />
+              <span>Try again</span>
+            </CommandItem>
+          </>
+        )}
+
+        {!isLoading && !failed && query.length >= 2 && results.length === 0 && (
           <CommandEmpty>No results found for &ldquo;{query}&rdquo;</CommandEmpty>
         )}
 

@@ -93,4 +93,17 @@ describe("QuickSearch", () => {
       `/repositories/files?path=${encodeURIComponent("com/example/demo/1.0.0/demo-1.0.0.pom")}`
     );
   });
+
+  it("says that the search failed and can try again (#1369)", async () => {
+    quickSearch.mockRejectedValueOnce(new Error("503"));
+    const user = await typeQuery("demo");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The search failed.");
+    expect(screen.queryByText(/No results found/)).not.toBeInTheDocument();
+
+    quickSearch.mockResolvedValueOnce([artifact("a1", "demo.txt", "demo.txt")]);
+    await user.click(screen.getByText("Try again"));
+    expect(await screen.findByText("demo.txt")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

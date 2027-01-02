@@ -84,6 +84,8 @@ vi.mock("lucide-react", () => {
     ArrowDownWideNarrow: stub("ArrowDownWideNarrow"),
     ArrowUpWideNarrow: stub("ArrowUpWideNarrow"),
     X: stub("X"),
+    AlertCircle: stub("AlertCircle"),
+    RefreshCw: stub("RefreshCw"),
   };
 });
 
@@ -1099,5 +1101,36 @@ describe("SearchContent", () => {
     // Both results should still be visible (sorted differently)
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("beta")).toBeInTheDocument();
+  });
+
+  // ---- Error state ----
+
+  it("shows a failed search as an error with a retry, not as 0 results (#1369)", () => {
+    const refetch = vi.fn();
+    useQueryResponses["advanced-search"] = {
+      data: undefined,
+      isLoading: false,
+      isFetching: false,
+      isError: true,
+      error: { error: "search is down" },
+      refetch,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The search failed");
+    expect(screen.queryByText(/results found/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("search-results-announcement")).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByText("Retry"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call a request that waits for the network an empty result (#1369)", () => {
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The server could not be reached.");
+    expect(screen.queryByText(/results found/i)).not.toBeInTheDocument();
   });
 });
