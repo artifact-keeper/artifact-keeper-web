@@ -358,6 +358,19 @@ describe("CurationRulesManager", () => {
     );
   });
 
+  it("shows the scope and repository of an existing rule read-only (#1404)", async () => {
+    const user = userEvent.setup();
+    rulesResponse = { data: [PATTERN_RULE], isLoading: false };
+    reposData = REPOS;
+    render(<CurationRulesManager />);
+    await user.click(screen.getByRole("button", { name: /Edit pattern rule/i }));
+    expect(screen.getByLabelText("Scope")).toBeDisabled();
+    expect(screen.getByLabelText("Scope")).toHaveValue("repository");
+    expect(screen.getByLabelText("Staging repository")).toBeDisabled();
+    expect(screen.getByLabelText("Staging repository")).toHaveValue("staging-npm");
+    expect(screen.getByText(/Scope and repository cannot be changed/)).toBeInTheDocument();
+  });
+
   it("deletes via confirm", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [PATTERN_RULE], isLoading: false };

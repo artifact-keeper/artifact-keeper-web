@@ -684,49 +684,69 @@ export function CurationRulesManager() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="cr-scope">Scope</Label>
-                  <Select
-                    value={form.scope}
-                    onValueChange={(v) =>
-                      setForm((f) => ({
-                        ...f,
-                        scope: v as "repository" | "global",
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="cr-scope" aria-label="Scope">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="repository">Repository</SelectItem>
-                      <SelectItem value="global">Global</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {editing ? (
+                    <Input id="cr-scope" className="capitalize" value={form.scope} disabled />
+                  ) : (
+                    <Select
+                      value={form.scope}
+                      onValueChange={(v) =>
+                        setForm((f) => ({
+                          ...f,
+                          scope: v as "repository" | "global",
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="cr-scope" aria-label="Scope">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="repository">Repository</SelectItem>
+                        <SelectItem value="global">Global</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="cr-repo">Staging repository</Label>
-                  <Select
-                    value={form.staging_repo_id}
-                    onValueChange={(v) =>
-                      setForm((f) => ({ ...f, staging_repo_id: v }))
-                    }
-                  >
-                    <SelectTrigger
+                  {editing ? (
+                    <Input
                       id="cr-repo"
-                      aria-label="Staging repository"
-                      disabled={form.scope === "global"}
+                      value={repoKey(editing.staging_repo_id) ?? ""}
+                      disabled
+                    />
+                  ) : (
+                    <Select
+                      value={form.staging_repo_id}
+                      onValueChange={(v) =>
+                        setForm((f) => ({ ...f, staging_repo_id: v }))
+                      }
                     >
-                      <SelectValue placeholder="Select a repository" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {stagingRepos.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.key}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      <SelectTrigger
+                        id="cr-repo"
+                        aria-label="Staging repository"
+                        disabled={form.scope === "global"}
+                      >
+                        <SelectValue placeholder="Select a repository" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {stagingRepos.map((r) => (
+                          <SelectItem key={r.id} value={r.id}>
+                            {r.key}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
               </div>
+
+              {/* The update request has neither field (backend UpdateRuleRequest). */}
+              {editing && (
+                <p className="text-xs text-muted-foreground">
+                  Scope and repository cannot be changed. Delete the rule and
+                  create a new one instead.
+                </p>
+              )}
 
               {/* Common: pattern / version / arch */}
               <div className="grid grid-cols-3 gap-3">
