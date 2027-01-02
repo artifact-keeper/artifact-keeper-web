@@ -53,7 +53,7 @@ const emptyForm: CreateSyncPolicyRequest = {
   description: "",
   filter: "",
   replication_mode: "push",
-  priority: 100,
+  precedence: 100,
 };
 
 export default function SyncPoliciesPage() {
@@ -86,7 +86,7 @@ export default function SyncPoliciesPage() {
           name: vars.form.name,
           description: vars.form.description,
           replication_mode: vars.form.replication_mode,
-          priority: vars.form.priority,
+          precedence: vars.form.precedence,
           ...(glob !== filter && {
             artifact_filter: filterToArtifactFilter(glob, artifact_filter),
           }),
@@ -142,7 +142,7 @@ export default function SyncPoliciesPage() {
       description: p.description,
       filter: p.filter,
       replication_mode: p.replication_mode,
-      priority: p.priority,
+      precedence: p.precedence,
     });
     setDialogOpen(true);
   }
@@ -218,7 +218,7 @@ export default function SyncPoliciesPage() {
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{p.name}</span>
                     <Badge variant="outline" className="capitalize">{p.replication_mode}</Badge>
-                    <span className="text-xs text-muted-foreground">priority {p.priority}</span>
+                    <span className="text-xs text-muted-foreground">precedence {p.precedence}</span>
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {p.filter ? `filter: ${p.filter}` : p.description || "no filter glob"}
@@ -252,7 +252,8 @@ export default function SyncPoliciesPage() {
             <DialogHeader>
               <DialogTitle>{editing ? "Edit sync policy" : "New sync policy"}</DialogTitle>
               <DialogDescription>
-                A higher priority wins when multiple policies match an artifact.
+                If several policies match an artifact, the one with the lowest
+                precedence wins, then the oldest.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -290,17 +291,17 @@ export default function SyncPoliciesPage() {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="sp-priority">Priority</Label>
+                  <Label htmlFor="sp-precedence">Precedence</Label>
                   <Input
-                    id="sp-priority"
+                    id="sp-precedence"
                     type="number"
                     min={0}
-                    value={form.priority ?? ""}
+                    value={form.precedence ?? ""}
                     onChange={(e) => {
                       // Empty/invalid input -> undefined (omitted, backend default)
                       // rather than 0 (Number("") === 0) or NaN (serializes to null).
                       const n = e.target.valueAsNumber;
-                      setForm((f) => ({ ...f, priority: Number.isNaN(n) ? undefined : n }));
+                      setForm((f) => ({ ...f, precedence: Number.isNaN(n) ? undefined : n }));
                     }}
                   />
                 </div>

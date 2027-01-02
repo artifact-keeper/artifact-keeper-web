@@ -38,7 +38,8 @@ export interface CreateSyncPolicyRequest {
   description?: string;
   filter?: string;
   replication_mode?: string;
-  priority?: number;
+  /** Lowest wins. The server stores `priority` but never reads it (#1428). */
+  precedence?: number;
   enabled?: boolean;
 }
 
@@ -54,7 +55,8 @@ export interface UpdateSyncPolicyRequest {
   description?: string;
   enabled?: boolean;
   replication_mode?: string;
-  priority?: number;
+  /** Lowest wins. The server stores `priority` but never reads it (#1428). */
+  precedence?: number;
   artifact_filter?: Record<string, unknown>;
 }
 
