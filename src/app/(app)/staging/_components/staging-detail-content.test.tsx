@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 beforeAll(() => {
@@ -13,16 +13,13 @@ beforeAll(() => {
 });
 afterEach(() => cleanup());
 
-const { mockListRejected } = vi.hoisted(() => ({ mockListRejected: vi.fn() }));
+const { mockListRejected, mockListArtifacts } = vi.hoisted(() => ({
+  mockListRejected: vi.fn(),
+  mockListArtifacts: vi.fn(),
+}));
 vi.mock("@/lib/api/promotion", () => ({
   promotionApi: {
-    listStagingArtifacts: vi.fn(async () => ({
-      items: [
-        { id: "a1", name: "rejected.bin", checksum_sha256: "aa", size_bytes: 1, created_at: "2026-01-01" },
-        { id: "a2", name: "replaced.bin", checksum_sha256: "new", size_bytes: 1, created_at: "2026-01-01" },
-      ],
-      pagination: { page: 1, per_page: 20, total: 2, total_pages: 1 },
-    })),
+    listStagingArtifacts: mockListArtifacts,
     listRejectedContent: mockListRejected,
   },
 }));
@@ -34,20 +31,45 @@ vi.mock("@/lib/api/repositories", () => ({
 vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => ({ isAuthenticated: true, user: { is_admin: true } }),
 }));
+vi.mock("@/components/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./promotion-dialog", () => ({ PromotionDialog: () => null }));
 vi.mock("./rejection-dialog", () => ({ RejectionDialog: () => null }));
 vi.mock("./promotion-history", () => ({ PromotionHistory: () => null }));
 
 import { StagingDetailContent } from "./staging-detail-content";
+import { StagingDetailPanel } from "./staging-detail-panel";
 
-function renderContent() {
+const ARTIFACTS = [
+  { id: "a1", name: "rejected.bin", checksum_sha256: "aa", size_bytes: 1, created_at: "2026-01-01" },
+  { id: "a2", name: "replaced.bin", checksum_sha256: "new", size_bytes: 1, created_at: "2026-01-01" },
+];
+
+beforeEach(() => {
+  mockListArtifacts.mockReset().mockResolvedValue({
+    items: ARTIFACTS,
+    pagination: { page: 1, per_page: 20, total: 2, total_pages: 1 },
+  });
+  mockListRejected.mockReset().mockResolvedValue(new Set());
+});
+
+/** Two pages with one artifact each. */
+function mockTwoPages() {
+  mockListArtifacts.mockImplementation(async (_key: string, { page }: { page: number }) => ({
+    items: [ARTIFACTS[page - 1]],
+    pagination: { page, per_page: 20, total: 21, total_pages: 2 },
+  }));
+}
+
+function renderContent(ui = <StagingDetailContent repoKey="stg" standalone />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <StagingDetailContent repoKey="stg" standalone />
-    </QueryClientProvider>,
-  );
+  return render(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
 }
 
 describe("StagingDetailContent (artifact-keeper#7654)", () => {
@@ -63,5 +85,21 @@ describe("StagingDetailContent (artifact-keeper#7654)", () => {
     mockListRejected.mockRejectedValue(new Error("404"));
     renderContent();
     expect((await screen.findByText("rejected.bin")).closest("tr")).toHaveTextContent("Pending");
+  });
+});
+
+describe("StagingDetailPanel (#1429)", () => {
+  it("starts on page 1 with an empty search when another repository is chosen", async () => {
+    mockTwoPages();
+    const { rerender } = renderContent(<StagingDetailPanel repoKey="big" />);
+    fireEvent.change(await screen.findByPlaceholderText("Search artifacts..."), { target: { value: "bin" } });
+    await screen.findByText("rejected.bin");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("replaced.bin");
+
+    rerender(<StagingDetailPanel repoKey="small" />);
+    await waitFor(() => expect(mockListArtifacts.mock.calls.some(([key]) => key === "small")).toBe(true));
+    expect(mockListArtifacts.mock.calls.find(([key]) => key === "small")?.[1].page).toBe(1);
+    expect(await screen.findByPlaceholderText("Search artifacts...")).toHaveValue("");
   });
 });
