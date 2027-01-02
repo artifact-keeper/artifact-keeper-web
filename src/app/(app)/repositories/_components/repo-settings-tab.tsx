@@ -106,26 +106,26 @@ import {
 
 type QuotaUnit = "MB" | "GB";
 
-type AgeUnit = "hours" | "days";
+type AgeUnit = "minutes" | "hours" | "days";
 
-const MINUTES_PER_HOUR = 60;
-const MINUTES_PER_DAY = 1440;
+const MINUTES_PER: Record<AgeUnit, number> = { minutes: 1, hours: 60, days: 1440 };
 
 /** Convert an age value and unit to whole minutes. Clamps negatives to 0. */
 export function ageToMinutes(value: string, unit: AgeUnit): number {
   const num = Number(value);
   if (!num || num <= 0 || !Number.isFinite(num)) return 0;
-  const factor = unit === "days" ? MINUTES_PER_DAY : MINUTES_PER_HOUR;
-  return Math.round(num * factor);
+  return Math.round(num * MINUTES_PER[unit]);
 }
 
-/** Convert minutes back to a display value and unit. Prefers days when evenly divisible. */
+/**
+ * Convert minutes back to a display value and unit: days or hours when evenly
+ * divisible, otherwise the exact minutes, so a save never changes a stored
+ * duration (#1497). 3 days is suggested only when none is stored.
+ */
 export function minutesToAge(minutes: number | undefined | null): { value: string; unit: AgeUnit } {
-  if (!minutes || minutes <= 0) return { value: "3", unit: "days" };
-  if (minutes % MINUTES_PER_DAY === 0) {
-    return { value: String(minutes / MINUTES_PER_DAY), unit: "days" };
-  }
-  return { value: String(Math.round(minutes / MINUTES_PER_HOUR)), unit: "hours" };
+  if (minutes == null || minutes < 0) return { value: "3", unit: "days" };
+  const unit = (["days", "hours"] as const).find((u) => minutes % MINUTES_PER[u] === 0) ?? "minutes";
+  return { value: String(minutes / MINUTES_PER[unit]), unit };
 }
 
 // Backend constraints from `validate_cache_ttl` in repositories.rs: 1s..=30d.
@@ -622,6 +622,14 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
 
   const ageMinutes = ageToMinutes(ageValue, ageUnit);
   const ageInvalid = ageEnabled && ageMinutes <= 0;
+  // Switching the policy off keeps the stored duration, unless a valid new one
+  // was typed. With none stored the field is left out, so nothing is invented.
+  const ageDurationEdited =
+    ageValue !== ageDefaults.value || ageUnit !== ageDefaults.unit;
+  const ageDurationToSave =
+    ageEnabled || (ageDurationEdited && ageMinutes > 0)
+      ? ageMinutes
+      : repository.quarantine_duration_minutes;
 
   // Backend 1.10.0 (artifact-keeper#3647) answers 400 to
   // `quarantine_enabled: true` on the proxying types, because proxied content
@@ -884,7 +892,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
       onClick={() =>
         ageMutation.mutate({
           enabled: false,
-          duration_minutes: ageMinutes,
+          duration_minutes: repository.quarantine_duration_minutes,
         })
       }
       disabled={ageMutation.isPending}
@@ -1386,6 +1394,10 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    {/* Listed only for a stored duration that needs it. */}
+                    {ageDefaults.unit === "minutes" && (
+                      <SelectItem value="minutes">Minutes</SelectItem>
+                    )}
                     <SelectItem value="hours">Hours</SelectItem>
                     <SelectItem value="days">Days</SelectItem>
                   </SelectContent>
@@ -1395,7 +1407,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                   stays associated with the input via aria-describedby. */}
               <p id="settings-age-error" role="alert" className="text-sm text-destructive empty:hidden">
                 {ageInvalid
-                  ? `Enter a cooldown period of at least one ${ageUnit === "days" ? "day" : "hour"}.`
+                  ? `Enter a cooldown period of at least one ${ageUnit.slice(0, -1)}.`
                   : ""}
               </p>
               {!ageInvalid && (
@@ -1411,7 +1423,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                 onClick={() =>
                   ageMutation.mutate({
                     enabled: ageEnabled,
-                    duration_minutes: ageMinutes,
+                    duration_minutes: ageDurationToSave,
                   })
                 }
                 disabled={

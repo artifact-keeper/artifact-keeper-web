@@ -1188,14 +1188,19 @@ describe("minutesToAge helper", () => {
   });
 
   it("prefers hours when not evenly divisible by days", () => {
-    expect(minutesToAge(90)).toEqual({ value: "2", unit: "hours" });
+    expect(minutesToAge(120)).toEqual({ value: "2", unit: "hours" });
     expect(minutesToAge(1500)).toEqual({ value: "25", unit: "hours" });
   });
 
-  it("returns the default value for null, undefined, or zero", () => {
+  it("shows exact minutes when the value is not in whole hours (#1497)", () => {
+    expect(minutesToAge(90)).toEqual({ value: "90", unit: "minutes" });
+    expect(minutesToAge(20)).toEqual({ value: "20", unit: "minutes" });
+    expect(minutesToAge(0)).toEqual({ value: "0", unit: "days" });
+  });
+
+  it("returns the default value for null or undefined", () => {
     expect(minutesToAge(null)).toEqual({ value: "3", unit: "days" });
     expect(minutesToAge(undefined)).toEqual({ value: "3", unit: "days" });
-    expect(minutesToAge(0)).toEqual({ value: "3", unit: "days" });
   });
 
   it("clamps negative values to the default", () => {
@@ -1287,7 +1292,7 @@ describe("RepoSettingsTab - Package Age Policy (#265)", () => {
     expect(duration.disabled).toBe(false);
   });
 
-  it("seeds the form with hours when minutes are not evenly divisible by a day", () => {
+  it("seeds the form with minutes when they are not evenly divisible by an hour", () => {
     const repoWithAgePolicy: Repository = {
       ...baseRepo,
       quarantine_enabled: true,
@@ -1299,7 +1304,7 @@ describe("RepoSettingsTab - Package Age Policy (#265)", () => {
     });
 
     const duration = screen.getByLabelText("Cooldown period") as HTMLInputElement;
-    expect(duration.value).toBe("3"); // 150/60 = 2.5, rounded to 3
+    expect(duration.value).toBe("150");
   });
 
   it("stays pristine (save disabled) when form matches persisted state", () => {

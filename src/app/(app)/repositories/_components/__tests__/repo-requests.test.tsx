@@ -166,6 +166,65 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   fireEvent.change(select!, { target: { value: option } });
 };
 
+describe("package age policy (#1497)", () => {
+  async function saveWithSwitchToggled() {
+    const before = sent.length;
+    fireEvent.click(screen.getByLabelText("Enable age policy"));
+    click("Save Age Policy");
+    await waitFor(() => expect(sent).toHaveLength(before + 1));
+    // The form is settled again on the refetched repository.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save Age Policy" })).toHaveProperty("disabled", true),
+    );
+    return sent[before];
+  }
+
+  it.each([90, 20, 1441])("keeps a stored duration of %i minutes when switched off and on", async (minutes) => {
+    stored.quarantine_enabled = true;
+    stored.quarantine_duration_minutes = minutes;
+    await openSettings();
+    expect(screen.getByLabelText("Cooldown period")).toHaveProperty("value", String(minutes));
+
+    const path = "/api/v1/repositories/demo";
+    expect(await saveWithSwitchToggled()).toEqual({
+      method: "PATCH",
+      path,
+      body: { quarantine_enabled: false, quarantine_duration_minutes: minutes },
+    });
+    expect(await saveWithSwitchToggled()).toEqual({
+      method: "PATCH",
+      path,
+      body: { quarantine_enabled: true, quarantine_duration_minutes: minutes },
+    });
+  });
+
+  it("does not store an emptied duration, and none where none was stored", async () => {
+    stored.quarantine_enabled = true;
+    stored.quarantine_duration_minutes = 90;
+    await openSettings();
+    type("Cooldown period", "");
+    expect((await saveWithSwitchToggled()).body).toEqual({
+      quarantine_enabled: false,
+      quarantine_duration_minutes: 90,
+    });
+
+    cleanup();
+    stored.quarantine_enabled = true;
+    delete stored.quarantine_duration_minutes;
+    await openSettings();
+    expect((await saveWithSwitchToggled()).body).toEqual({ quarantine_enabled: false });
+  });
+
+  it("asks for a duration instead of turning a stored 0 into 3 days", async () => {
+    stored.quarantine_enabled = false;
+    stored.quarantine_duration_minutes = 0;
+    await openSettings();
+    fireEvent.click(screen.getByLabelText("Enable age policy"));
+    expect(screen.getByText("Enter a cooldown period of at least one day.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save Age Policy" })).toHaveProperty("disabled", true);
+  });
+});
+
 describe("storage quota", () => {
   const GB = 1024 ** 3;
 
