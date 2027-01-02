@@ -66,7 +66,8 @@ export interface Package {
   format: string;
   description?: string;
   size_bytes: number;
-  download_count: number;
+  /** Null when the backend cannot attribute downloads to this package, which is not zero. */
+  download_count: number | null;
   created_at: string;
   updated_at: string;
   metadata?: Record<string, unknown>;
@@ -75,7 +76,8 @@ export interface Package {
 export interface PackageVersion {
   version: string;
   size_bytes: number;
-  download_count: number;
+  /** Null when the backend cannot attribute downloads to this package, which is not zero. */
+  download_count: number | null;
   created_at: string;
   checksum_sha256: string;
 }

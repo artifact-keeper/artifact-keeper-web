@@ -280,6 +280,24 @@ jobs:
             exit 1
           fi
 
+  api-contract:
+    name: API Contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Compares the web with the OpenAPI document of the installed SDK: no new
+      # apiFetch to an operation the SDK has, and no mocked answer or request
+      # body that breaks the document. See contract/README.md.
+      - run: npm run test:contract
+
   build:
     name: Build
     needs: [lint, test]

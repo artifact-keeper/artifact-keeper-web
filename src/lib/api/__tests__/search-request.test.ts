@@ -19,6 +19,7 @@ describe("search requests on the wire", () => {
         JSON.stringify({
           items: [],
           pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 },
+          facets: { formats: [], repositories: [], content_types: [] },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );

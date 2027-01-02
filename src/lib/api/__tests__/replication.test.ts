@@ -49,6 +49,8 @@ const SDK_PEER: SdkPeerInstanceResponse = {
   cache_usage_percent: 50,
   cache_used_bytes: 500_000,
   is_local: false,
+  consecutive_failures: 0,
+  transfer_failures_total: 0,
   last_heartbeat_at: "2026-05-01T00:00:00Z",
   last_sync_at: "2026-05-01T00:00:00Z",
   created_at: "2026-04-01T00:00:00Z",

@@ -1,3 +1,6 @@
 
 # Use bd merge for beads JSONL files
 .beads/issues.jsonl merge=beads
+
+# Generated from the backend's OpenAPI document; see scripts/api-contract/generate.mjs
+contract/generated/** linguist-generated=true

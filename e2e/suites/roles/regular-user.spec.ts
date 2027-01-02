@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test-fixtures';
+import { expectAdminRoutesDenied } from '../../fixtures/role-access';
 import { expectMcpCurationDenied } from '../../fixtures/mcp-curation-mocks';
 
 test.describe('Developer role access', () => {
@@ -21,28 +22,19 @@ test.describe('Developer role access', () => {
     await expect(page).not.toHaveURL(/\/login|\/error/);
   });
 
-  test('admin pages redirect or show 403', async ({ page }) => {
-    const adminRoutes = ['/users', '/groups', '/settings', '/backups'];
-    for (const route of adminRoutes) {
-      await page.goto(route);
-      await page.waitForLoadState('domcontentloaded');
-      // Should be redirected to 403 or show forbidden message
-      const url = page.url();
-      const content = await page.textContent('body');
-      const isBlocked = url.includes('/error/403') || url.includes('/login') ||
-        (content?.includes('forbidden') || content?.includes('Forbidden') || content?.includes('denied') || false);
-      expect(isBlocked).toBe(true);
-    }
+  test('admin pages are denied', async ({ page }) => {
+    await expectAdminRoutesDenied(page);
   });
 
-  test('sidebar hides admin section', async ({ page }) => {
+  test('sidebar hides admin sections', async ({ page }) => {
     await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
-    const sidebar = page.locator('[data-testid="app-sidebar"]').or(page.getByRole('navigation'));
-
-    // Should NOT see admin-only items
-    await expect(sidebar.getByText(/^Users$/)).not.toBeVisible();
-    await expect(sidebar.getByText(/^Settings$/)).not.toBeVisible();
+    const sidebar = page.locator('[data-slot="sidebar"]').first();
+    // Wait for the sidebar first: nothing is visible before it renders.
+    await expect(sidebar.getByText('Overview')).toBeVisible();
+    await expect(sidebar.getByText('Artifacts')).toBeVisible();
+    await expect(sidebar.getByText('Security')).not.toBeVisible();
+    await expect(sidebar.getByText('Operations')).not.toBeVisible();
+    await expect(sidebar.getByText('Administration')).not.toBeVisible();
   });
 
   test('cannot reach the MCP approval queue on /curation', async ({ page }) => {

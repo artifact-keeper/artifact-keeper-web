@@ -1,3 +1,4 @@
+import { offContract } from "../../../../contract/off-contract";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/sdk-client", () => ({}));
@@ -30,6 +31,7 @@ describe("settingsApi", () => {
   // -------------------------------------------------------------------------
 
   it("getPasswordPolicy returns null when the server reports no policy (#1379)", async () => {
+    offContract("older backend");
     mockGetSettings.mockResolvedValue({
       data: { storage_backend: "fs", storage_path: "/data" },
       error: undefined,

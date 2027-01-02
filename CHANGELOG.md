@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.13.5] - 2027-01-01
 
-42 bugs in search, the package pages, the Setup Guide, analytics, and how the pages show failed requests. Seven of them were fixed by contributors. No new features.
+43 bugs in search, the package pages, the Setup Guide, analytics, and how the pages show failed requests. Seven of them were fixed by contributors. No new features.
 
 ### Sponsors
 
@@ -27,7 +27,7 @@ Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
 
 ### Thank You
 
-- **[@matthiasmast](https://github.com/matthiasmast)** for finding and reporting 39 of the 42 bugs fixed in this release.
+- **[@matthiasmast](https://github.com/matthiasmast)** for finding and reporting 39 of the 43 bugs fixed in this release.
 - **[@prosenstrom](https://github.com/prosenstrom)** (Petri Rosenström) for the package links, PyPI requirements and SBOM filenames, the license refusal texts, and the migration connection and assessment fixes.
 - **[@Yheo-Nr1](https://github.com/Yheo-Nr1)** for paging the Age Gate queue.
 - **[@ayush-titan](https://github.com/ayush-titan)** for reporting and fixing the 404 on the Vulnerabilities page.
@@ -87,6 +87,11 @@ Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
 - **Header buttons covered the page title on a phone** (#1491) - on a narrow screen the buttons of a page header lay on top of its title, and the labels of the counters were cut to a few letters, so several could not be told apart. The header could not wrap and the labels were kept on one line. The buttons now move below the title when there is no room, and the labels wrap, below the icon in a narrow counter.
 - **Lists that failed to load looked empty** (#1384) - when the request for a list failed, many pages said "nothing here yet" or showed zeros, and a failed refresh could remove rows that were already loaded. Most pages never looked at the error. The shared table and empty state now show the error with a Retry button, counters show "-" while their number is not known, and rows stay with a note when only a refresh failed. This covers the admin, integration, security, staging, package, build, analytics, setup and repository pages, including the routing rules. A repository page says "not found" only when the server does.
 - **Lifecycle exclusions refused patterns that the backend accepts** (#1499) - a "Keep versions matching" pattern was checked with the browser's regular expressions, as routing rules were before 1.13.4. The backend runs these patterns in PostgreSQL, which also knows `(?i)`. The check is gone. The backend decides when the policy is saved, and its message is shown at the pattern field when it refuses one.
+- **Sorting packages by downloads treated an unknown count as zero** (#1536) - since backend 1.12.0 the count is null when downloads cannot be attributed to a package. Such packages now sort after those with a known count.
+
+### Notes
+
+- **The web is checked against the backend's OpenAPI document** (#1536) - the web moves from `@artifact-keeper/sdk` 1.7.0 to 1.13.11, and a new CI job fails on a new call that bypasses the SDK for an operation it has, and on a unit test whose mocked API data breaks the document. Existing calls and tests that do so are listed and can be fixed one at a time. The checks run in CI only: the web still accepts answers from older backends.
 
 ## [1.13.4] - 2027-01-01
 

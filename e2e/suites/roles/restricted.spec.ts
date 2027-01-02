@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test-fixtures';
+import { expectAdminRoutesDenied } from '../../fixtures/role-access';
 
 test.describe('Restricted role access', () => {
   test('can access dashboard', async ({ page }) => {
@@ -14,16 +15,7 @@ test.describe('Restricted role access', () => {
   });
 
   test('admin pages are denied', async ({ page }) => {
-    const restrictedRoutes = ['/users', '/settings', '/analytics'];
-    for (const route of restrictedRoutes) {
-      await page.goto(route);
-      await page.waitForLoadState('domcontentloaded');
-      const url = page.url();
-      const content = await page.textContent('body');
-      const isBlocked = url.includes('/error/403') || url.includes('/login') ||
-        (content?.includes('forbidden') || content?.includes('denied') || false);
-      expect(isBlocked).toBe(true);
-    }
+    await expectAdminRoutesDenied(page);
   });
 
   test('sidebar hides admin sections', async ({ page }) => {

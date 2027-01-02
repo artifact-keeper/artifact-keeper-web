@@ -64,3 +64,8 @@ export function formatPackageDownloads(
   }
   return formatNumber(count);
 }
+
+/** Most downloaded first; a package without an observed count sorts last. */
+export function comparePackageDownloads(a: number | null, b: number | null): number {
+  return (b ?? -1) - (a ?? -1);
+}
