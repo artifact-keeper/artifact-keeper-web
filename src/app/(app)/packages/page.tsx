@@ -56,6 +56,7 @@ import type {
 } from "@/types/packages";
 import type { Repository } from "@/types";
 import { SafeText } from "@/components/common/safe-text";
+import { ListError } from "@/components/common/list-error";
 
 // ---- Helpers ----
 
@@ -419,7 +420,7 @@ function PackagesContent() {
   const repositories: Repository[] = reposData?.items ?? [];
 
   // Fetch packages
-  const { data: packagesData, isLoading: packagesLoading } = useQuery({
+  const { data: packagesData, isLoading: packagesLoading, error: packagesError, refetch: refetchPackages } = useQuery({
     queryKey: ["packages", search, format, repository, page, pageSize],
     queryFn: () =>
       packagesApi.list({
@@ -629,7 +630,16 @@ function PackagesContent() {
               </div>
             )}
 
-            {!packagesLoading && sortedPackages.length === 0 && (
+            {!packagesLoading && packagesError && !packagesData && (
+              <ListError
+                title="Couldn't load the packages"
+                error={packagesError}
+                onRetry={refetchPackages}
+                onPreviousPage={page > 1 ? () => goToPage(page - 1) : undefined}
+              />
+            )}
+
+            {!packagesLoading && !(packagesError && !packagesData) && sortedPackages.length === 0 && (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <PackageIcon className="size-10 text-muted-foreground/40 mb-3" />
                 <p className="text-sm text-muted-foreground">

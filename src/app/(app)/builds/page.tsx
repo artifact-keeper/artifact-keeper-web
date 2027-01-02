@@ -70,6 +70,7 @@ import { BuildMetadata, BuildUrl } from "./_components/build-links";
 import { deleteSummary } from "./_components/delete-summary";
 import { BuildArtifactName } from "./_components/build-artifact-name";
 import { PAGE_SIZES } from "./_components/build-filters";
+import { ListError } from "@/components/common/list-error";
 
 // ---- Helpers ----
 
@@ -564,7 +565,7 @@ export default function BuildsPage() {
   }, []);
 
   // Fetch builds
-  const { data: buildsData, isLoading } = useQuery({
+  const { data: buildsData, isLoading, error, refetch } = useQuery({
     queryKey: ["builds", search, statusFilter, sortBy, page, pageSize],
     queryFn: () =>
       buildsApi.list({
@@ -747,7 +748,7 @@ export default function BuildsPage() {
       </Card>
 
       {/* Results summary */}
-      {!isLoading && (
+      {buildsData && (
         <div className="text-sm text-muted-foreground">
           {totalBuilds} {totalBuilds === 1 ? "build" : "builds"} found
         </div>
@@ -760,6 +761,13 @@ export default function BuildsPage() {
             <div className="flex items-center justify-center py-16">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
             </div>
+          ) : error && !buildsData ? (
+            <ListError
+              title="Couldn't load the builds"
+              error={error}
+              onRetry={refetch}
+              onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+            />
           ) : builds.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Hammer className="size-10 text-muted-foreground/40 mb-3" />

@@ -455,7 +455,6 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });

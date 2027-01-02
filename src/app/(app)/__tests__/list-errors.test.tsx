@@ -114,6 +114,10 @@ const PAGES: [string, Loader, RegExp][] = [
   ["Access tokens", () => import("../(protected)/access-tokens/page"), /no access tokens/i],
   ["MCP servers", () => import("../mcp-servers/page"), /no mcp registries/i],
   ["Staging", () => import("../staging/page"), /no staging repositories/i],
+  ["Packages", () => import("../packages/page"), /no packages found/i],
+  ["Builds", () => import("../builds/page"), /no builds found|0 builds/i],
+  ["Analytics", () => import("../(admin)/analytics/page"), /no data yet/i],
+  ["Setup Guide", () => import("../setup/page"), /no repositories available/i],
 ];
 
 describe("a page whose list request failed (#1384)", () => {
