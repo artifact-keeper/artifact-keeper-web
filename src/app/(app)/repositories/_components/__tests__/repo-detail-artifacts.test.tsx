@@ -355,3 +355,46 @@ describe("a virtual repository (#1440)", () => {
     expect(within(detail).queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
   });
 });
+
+describe("the size of a multi-arch tag (#1441)", () => {
+  const index = {
+    ...ROW,
+    path: "v2/library/hello/manifests/latest",
+    name: "hello",
+    size_bytes: 0,
+    content_type: "application/vnd.oci.image.index.v1+json",
+  };
+
+  it("is the one of the tag list when the tag is opened from there", async () => {
+    h.artifacts.get.mockResolvedValue(index);
+    h.artifacts.listGrouped.mockResolvedValue(
+      page([], 1, {
+        docker_tags: [
+          {
+            id: "a1",
+            repository_key: "demo",
+            image: "library/hello",
+            tag: "latest",
+            manifest_digest: `sha256:${"a".repeat(64)}`,
+            total_size_bytes: 2048,
+            layer_count: 0,
+            is_index: true,
+            last_pushed_at: "2026-07-01T00:00:00Z",
+          },
+        ],
+      }),
+    );
+    renderRepo({ format: "docker", repo_type: "remote" });
+    await userEvent.click(await screen.findByRole("button", { name: /library\/hello:latest manifest/ }));
+    expect(within(await screen.findByRole("dialog")).getByText("2 KiB (2,048 bytes)")).toBeInTheDocument();
+  });
+
+  it("is not given as 0 B in the flat view, which does not know the total", async () => {
+    h.artifacts.listGrouped.mockResolvedValue(page([index]));
+    renderRepo({ format: "docker" }, "view=flat");
+    await userEvent.click(await screen.findByRole("button", { name: "hello" }));
+    expect(
+      within(await screen.findByRole("dialog")).getByText("Multi-arch index, no size of its own"),
+    ).toBeInTheDocument();
+  });
+});

@@ -895,10 +895,14 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     [repoKey, repoType],
   );
   const showDetailByPath = useCallback(
-    async (filePath: string, filename: string) => {
+    async (filePath: string, filename: string, totalSize?: number) => {
       try {
         const artifact = await loadArtifact(filePath);
-        setSelectedArtifact(artifact);
+        // An image index is stored with size 0; the tag list knows the total of
+        // its platform images (#1441).
+        setSelectedArtifact(
+          totalSize && !artifact.size_bytes ? { ...artifact, size_bytes: totalSize } : artifact,
+        );
         setArtifactTab("details");
         setDetailOpen(true);
       } catch {
@@ -1694,6 +1698,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 showDetailByPath(
                   `v2/${t.image}/manifests/${t.tag}`,
                   `${t.image}:${t.tag}`,
+                  t.total_size_bytes,
                 )
               }
               onScan={
@@ -2107,7 +2112,12 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                   )}
                   <DetailRow
                     label="Size"
-                    value={`${formatBytes(selectedArtifact.size_bytes)} (${selectedArtifact.size_bytes.toLocaleString()} bytes)`}
+                    value={
+                      !selectedArtifact.size_bytes &&
+                      /\.image\.index\.|\.manifest\.list\./.test(selectedArtifact.content_type)
+                        ? "Multi-arch index, no size of its own"
+                        : `${formatBytes(selectedArtifact.size_bytes)} (${selectedArtifact.size_bytes.toLocaleString()} bytes)`
+                    }
                   />
                   <DetailRow
                     label="Content Type"
