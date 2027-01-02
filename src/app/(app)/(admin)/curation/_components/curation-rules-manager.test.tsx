@@ -384,6 +384,17 @@ describe("CurationRulesManager", () => {
     expect(screen.getByText(/Scope and repository cannot be changed/)).toBeInTheDocument();
   });
 
+  it("lets the priority be emptied and typed again (#1478)", async () => {
+    const user = userEvent.setup();
+    render(<CurationRulesManager />);
+    await user.click(screen.getByRole("button", { name: /New Rule/i }));
+    const priority = screen.getByLabelText("Priority");
+    await user.type(priority, "{Backspace}{Backspace}{Backspace}");
+    expect(priority).toHaveValue(null);
+    await user.type(priority, "20");
+    expect(priority).toHaveValue(20);
+  });
+
   it("deletes via confirm", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [PATTERN_RULE], isLoading: false };
@@ -753,6 +764,11 @@ describe("toRequest config building", () => {
     download_name_checks: false,
     ascii_lookalikes: "flag" as const,
   };
+
+  it("sends the default priority for an empty field (#1478)", () => {
+    expect(toRequest({ ...base, priority: undefined }).priority).toBe(100);
+    expect(toRequest({ ...base, priority: 0 }).priority).toBe(0);
+  });
 
   it("trims patterns, defaults blanks to *, trims reason, empty config for pattern", () => {
     const req = toRequest(base);

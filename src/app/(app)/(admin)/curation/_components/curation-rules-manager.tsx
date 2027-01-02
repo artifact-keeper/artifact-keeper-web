@@ -128,7 +128,7 @@ interface RuleFormState {
   version_constraint: string;
   architecture: string;
   action: string;
-  priority: number;
+  priority: number | undefined; // undefined while the field is empty
   reason: string;
   enabled: boolean;
   // publisher_trust
@@ -319,7 +319,7 @@ export function toRequest(f: RuleFormState): CreateRuleRequest {
     version_constraint: f.version_constraint.trim() || "*",
     architecture: f.architecture.trim() || "*",
     action: topLevelAction(f),
-    priority: f.priority,
+    priority: f.priority ?? 100,
     reason: f.reason.trim(),
     enabled: f.enabled,
     config: buildConfig(f),
@@ -832,11 +832,11 @@ export function CurationRulesManager() {
                     id="cr-priority"
                     type="number"
                     min={0}
-                    value={form.priority}
+                    value={form.priority ?? ""}
                     onChange={(e) =>
                       setForm((f) => ({
                         ...f,
-                        priority: numField(e.target.value) ?? 100,
+                        priority: numField(e.target.value),
                       }))
                     }
                   />
