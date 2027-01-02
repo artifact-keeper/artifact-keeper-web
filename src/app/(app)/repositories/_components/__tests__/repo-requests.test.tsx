@@ -60,6 +60,7 @@ import { client } from "@artifact-keeper/sdk/client";
 import "@/lib/sdk-client";
 import { repositoriesApi } from "@/lib/api/repositories";
 import type { Repository } from "@/types";
+import { NotificationsTabContent } from "../notifications-tab-content";
 import { RepoSettingsTab } from "../repo-settings-tab";
 import { RepositoriesContent } from "../repositories-content";
 import RepositoryDetailPage from "../../[key]/page";
@@ -129,6 +130,10 @@ async function server(input: Request | string | URL, init?: RequestInit): Promis
   }
   if (url.pathname === `${own}/cache-ttl`) {
     return json({ repository_key: stored.key, cache_ttl_seconds: 86400, ...body });
+  }
+  if (url.pathname === "/api/v1/webhooks") {
+    if (method === "POST") return json({ ...body, id: "w1", is_enabled: true }, 201);
+    return json({ items: [], total: 0 });
   }
   return json({ code: "NOT_FOUND", message: "Not found" }, 404);
 }
@@ -205,6 +210,36 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   );
   fireEvent.change(select!, { target: { value: option } });
 };
+
+describe("the Add Webhook dialog (#1496)", () => {
+  it.each([
+    ["Escape", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+    ["the X", () => click("Close")],
+  ])("forgets a typed secret when closed with %s", async (_name, close) => {
+    renderWithClient(<NotificationsTabContent repositoryId="r1" />);
+    await screen.findByText("No webhooks configured for this repository.");
+    click("Add Webhook");
+    type("Name", "first");
+    type("Payload URL", "https://one.example.com");
+    type(/^Secret/, PASSWORD);
+    fireEvent.click(screen.getByLabelText("User Created"));
+    close();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    click("Add Webhook");
+    type("Name", "second");
+    type("Payload URL", "https://two.example.com");
+    fireEvent.click(screen.getByLabelText("Artifact Uploaded"));
+    click("Create Webhook");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({
+      name: "second",
+      url: "https://two.example.com",
+      events: ["artifact_uploaded"],
+      repository_id: "r1",
+    });
+  });
+});
 
 describe("saving upstream credentials in the Edit dialog (#1443)", () => {
   it("shows them as configured and does not send them again", async () => {

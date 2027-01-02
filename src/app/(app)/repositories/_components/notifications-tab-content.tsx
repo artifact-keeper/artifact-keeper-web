@@ -347,7 +347,15 @@ export function NotificationsTabContent({ repositoryId }: NotificationsTabConten
       )}
 
       {/* Create Webhook Dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          // Escape, the X and a click outside drop the input like Cancel
+          // does, or a secret would end up in the next webhook (#1496).
+          if (!open) resetForm();
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add Webhook</DialogTitle>
