@@ -224,6 +224,7 @@ vi.mock("lucide-react", () => {
   return {
     ShieldCheck: icon("shield-check"),
     RefreshCw: icon("refresh"),
+    RotateCcw: icon("retry"),
     AlertCircle: icon("alert-circle"),
     Loader2: icon("loader"),
     ServerOff: icon("server-off"),

@@ -16,6 +16,8 @@ vi.mock("lucide-react", () => {
     ArrowDown: stub("ArrowDown"),
     ChevronLeft: stub("ChevronLeft"),
     ChevronRight: stub("ChevronRight"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
   };
 });
 
@@ -514,5 +516,35 @@ describe("DataTable", () => {
     fireEvent.change(pageSizeSelect, { target: { value: "50" } });
 
     expect(handlePageSizeChange).toHaveBeenCalledWith(50);
+  });
+});
+
+describe("DataTable with a failed request (#1384)", () => {
+  afterEach(cleanup);
+  const columns = [{ id: "name", header: "Name", accessor: (r: { name: string }) => r.name }];
+  const error = { code: "INTERNAL_ERROR", message: "the backend broke" };
+
+  it("says so instead of the empty message, and retries", () => {
+    const onRetry = vi.fn();
+    render(
+      <DataTable columns={columns} data={[]} emptyMessage="Nothing yet." error={error} onRetry={onRetry} />
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("the backend broke");
+    expect(screen.queryByText("Nothing yet.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledWith();
+  });
+
+  it("keeps the rows of an earlier load and adds a note", () => {
+    render(<DataTable columns={columns} data={[{ name: "old row" }]} error={error} onRetry={vi.fn()} />);
+    expect(screen.getByText("old row")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't refresh");
+  });
+
+  it("offers the way back from a later page that failed", () => {
+    const onPageChange = vi.fn();
+    render(<DataTable columns={columns} data={[]} error={error} page={3} onPageChange={onPageChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
   });
 });

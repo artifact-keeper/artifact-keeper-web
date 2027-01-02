@@ -19,15 +19,13 @@ interface StringListFieldProps {
   onChange: (next: string[]) => void;
   /** Told about text that is typed but not added yet. */
   onDraftChange?: (draft: string) => void;
-  /** Extra per-entry validation; return a message to reject the entry. */
-  validate?: (value: string) => string | null;
   /** Backend rejection for this list, rendered under the entries. */
   error?: string | null;
 }
 
 /**
  * One add-and-remove list of strings. Both exclusion lists are the same
- * control with different copy and validation, so they share this one
+ * control with different copy, so they share this one
  * implementation rather than being written out twice.
  */
 function StringListField({
@@ -39,7 +37,6 @@ function StringListField({
   items,
   onChange,
   onDraftChange,
-  validate,
   error,
 }: StringListFieldProps) {
   const [draft, setDraftState] = useState("");
@@ -59,11 +56,6 @@ function StringListField({
     }
     if (items.includes(value)) {
       setAddError(`"${value}" is already in the list.`);
-      return;
-    }
-    const invalid = validate?.(value);
-    if (invalid) {
-      setAddError(invalid);
       return;
     }
     setAddError(null);
@@ -194,6 +186,9 @@ export function ExclusionsEditor({
         onDraftChange={(draft) => onDraftChange?.("versions", draft)}
         error={versionsError}
       />
+      {/* Not checked here: the backend runs these in PostgreSQL, whose syntax is
+          not the browser's (`(?i)`, `\y`), and names the field when it refuses
+          one on save (#1499). */}
       <StringListField
         id="lifecycle-exclude-version-patterns"
         label="Keep versions matching"
@@ -203,17 +198,6 @@ export function ExclusionsEditor({
         items={value.version_patterns}
         onChange={(version_patterns) => onChange({ ...value, version_patterns })}
         onDraftChange={(draft) => onDraftChange?.("version_patterns", draft)}
-        validate={(pattern) => {
-          // The backend compiles these with Rust's regex crate; JavaScript's
-          // engine is close enough to catch a typo here and give immediate,
-          // associated feedback instead of a rejected save.
-          try {
-            new RegExp(pattern);
-            return null;
-          } catch {
-            return "Not a valid regular expression.";
-          }
-        }}
         error={patternsError}
       />
     </div>

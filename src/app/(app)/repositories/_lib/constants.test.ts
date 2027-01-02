@@ -46,6 +46,10 @@ describe('FORMAT_OPTIONS', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
+  it('offers Pacman in the Linux group (#1515)', () => {
+    expect(FORMAT_OPTIONS.filter((o) => o.group === 'Linux').map((o) => o.value)).toContain('pacman');
+  });
+
   // JupyterLab Extensions is a PyPI alias (artifact-keeper#3784) filed with the
   // other IDE extension formats (#833). The group drives the list-page filter;
   // the create dialog itself sorts formats alphabetically.

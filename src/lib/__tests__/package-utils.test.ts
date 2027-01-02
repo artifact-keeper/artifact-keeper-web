@@ -54,7 +54,7 @@ const FORMAT_EXPECTATIONS: [string, string, "exact" | "contains"][] = [
   // Linux packages
   ["alpine", "apk add my-package=1.2.3", "exact"],
   ["debian", "apt-get install my-package=1.2.3", "exact"],
-  ["rpm", "rpm -i my-package-1.2.3.rpm", "exact"],
+  ["rpm", "sudo dnf install my-package-1.2.3", "exact"],
   // Dart
   ["pub", "dart pub add my-package:1.2.3", "exact"],
   // Automation
@@ -67,7 +67,6 @@ const FORMAT_EXPECTATIONS: [string, string, "exact" | "contains"][] = [
   // R
   ["cran", 'install.packages("my-package")', "exact"],
   // IDE extensions
-  ["vscode", "code --install-extension my-package@1.2.3", "exact"],
   // AI agent plugins (artifact-keeper#5251)
   ["agentplugins", "ak agent plugins install my-package --repo <repo> --harness claude --version 1.2.3", "exact"],
   // Windows
@@ -99,7 +98,7 @@ describe("getInstallCommand", () => {
     }
   );
 
-  it.each(["generic", "github", "mise", "aqua", "jetbrains", "mlmodel", "p2", "protobuf", "unknown-format"])(
+  it.each(["generic", "github", "mise", "aqua", "jetbrains", "mlmodel", "p2", "protobuf", "pacman", "unknown-format"])(
     "%s needs real artifact paths instead of a copyable placeholder",
     (format) => expect(getInstallCommand(pkg, ver, format)).toBeNull(),
   );
@@ -111,6 +110,33 @@ describe("getInstallCommand", () => {
     expect(getInstallCommand(pkg, undefined, "docker")).toBe(
       "docker pull my-package:latest"
     );
+  });
+
+  it("keeps the v of a Go version instead of adding a second one (#1519)", () => {
+    expect(getInstallCommand("example.com/demo", "v1.1.0", "go")).toBe("go get example.com/demo@v1.1.0");
+    expect(getInstallCommand("example.com/demo", "v2.0.0+incompatible", "go")).toBe(
+      "go get example.com/demo@v2.0.0+incompatible",
+    );
+    expect(getInstallCommand("example.com/demo", undefined, "go")).toBe("go get example.com/demo@latest");
+  });
+
+  it("names an RPM package for dnf without a file name (#1520)", () => {
+    expect(getInstallCommand("demo", "1.10-1", "rpm")).toBe("sudo dnf install demo-1.10-1");
+    expect(getInstallCommand("gtk2+", "1.0~rc1-1.el9", "rpm")).toBe("sudo dnf install gtk2+-1.0~rc1-1.el9");
+    expect(getInstallCommand("demo", undefined, "rpm")).toBe("sudo dnf install demo");
+  });
+
+  it.each([
+    ["rpm", "demo;id", "1.0-1"],
+    ["rpm", "-x", "1.0-1"],
+    ["rpm", "demo", "1.0-1 & id"],
+    ["go", "example.com/demo;id", "v1.0.0"],
+    ["go", "example.com/$(id)", "v1.0.0"],
+    ["go", "-toolexec=id", "v1.0.0"],
+    ["go", "example.com/demo", "v1.0.0`id`"],
+    ["go", "example.com/demo\nid", "v1.0.0"],
+  ])("offers no %s command for the name %s with version %s", (format, name, version) => {
+    expect(getInstallCommand(name, version, format)).toBeNull();
   });
 
   describe("with a registry location", () => {
@@ -190,6 +216,47 @@ describe("getInstallCommand", () => {
       expect(getInstallCommand(pkg, ver, "npm", location)).toBe(
         "npm install my-package@1.2.3"
       );
+    });
+  });
+
+  describe("vscode (#1371)", () => {
+    const location = { host: "registry.example.com", repoKey: "my-vscode" };
+
+    it("downloads the extension from this repository and installs the file", () => {
+      expect(getInstallCommand("example.demo", "1.0.0", "vscode", location)).toBe(
+        'curl -fL -H "Authorization: Bearer $AK_TOKEN" -o example.demo-1.0.0.vsix ' +
+          "https://registry.example.com/vscode/my-vscode/extensions/example/demo/1.0.0/download &&\n" +
+          "code --install-extension example.demo-1.0.0.vsix",
+      );
+    });
+
+    it("keeps the scheme of the registry and dots in the extension name", () => {
+      const command = getInstallCommand("example.demo.tools", "1.0.0+b1", "vscode", {
+        ...location,
+        host: "localhost:3000",
+        protocol: "http:",
+      });
+      expect(command).toContain(
+        "http://localhost:3000/vscode/my-vscode/extensions/example/demo.tools/1.0.0%2Bb1/download",
+      );
+      expect(command).toContain("code --install-extension example.demo.tools-1.0.0+b1.vsix");
+    });
+
+    it("uses placeholders when the location is unknown, never the default gallery", () => {
+      const command = getInstallCommand("example.demo", "1.0.0", "vscode");
+      expect(command).toContain("https://<registry>/vscode/<repo>/extensions/example/demo/1.0.0/download");
+      expect(command).not.toContain("example.demo@");
+    });
+
+    it.each([
+      ["example.demo$(id)", "1.0.0"],
+      ["example.demo", "1.0.0;id"],
+      ["example.demo", "../1.0.0"],
+      ["example.a/../../demo", "1.0.0"],
+      ["no-publisher", "1.0.0"],
+      ["example.demo", undefined],
+    ])("offers no command for %s %s", (name, version) => {
+      expect(getInstallCommand(name, version, "vscode", location)).toBeNull();
     });
   });
 

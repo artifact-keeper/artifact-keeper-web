@@ -60,6 +60,7 @@ const PACKAGE_ORIENTED_FORMATS = new Set<RepositoryFormat>([
   "debian",
   "alpine",
   "opkg",
+  "pacman",
   // Config-management modules
   "puppet",
   "chef",

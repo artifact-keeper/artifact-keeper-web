@@ -24,35 +24,50 @@ export interface MavenGavcQuery {
 }
 
 /**
- * Build a full-text query string from GAV/classifier/extension fields.
- *
- * The backend advanced-search endpoint matches a single `query` string against
- * a text vector built from each artifact's name, path, and version. Maven
- * coordinates are encoded in the path, where the tokenizer splits on `/` —
- * so a dotted groupId is stored as *separate* lexemes (`org`, `junit`,
- * `jupiter`), and pushing the dotted form as one term never matches (#475).
- * The groupId is therefore split on `.` into separate AND-ed terms; the
- * remaining fields go in as-is. Empty fields are skipped, and a leading dot
- * on the extension is stripped so `.jar` and `jar` behave the same.
+ * Whether the classifier and the extension can be searched for. They are part
+ * of the filename only, so they need the whole path up to it. The files of a
+ * snapshot carry a timestamp there, not the version.
  */
-export function buildMavenSearchQuery(q: MavenGavcQuery): string {
-  const terms: string[] = [];
-  const push = (raw: string | undefined) => {
-    const value = raw?.trim();
-    if (value) terms.push(value);
-  };
+export function canSearchMavenFile(q: MavenGavcQuery): boolean {
+  const version = q.version?.trim();
+  return Boolean(
+    groupIdToPath(q.groupId?.trim() ?? "") && q.artifactId?.trim() && version && !version.endsWith("-SNAPSHOT"),
+  );
+}
 
-  for (const segment of q.groupId?.trim().split(".") ?? []) {
-    push(segment);
+/**
+ * Turn GAV/classifier/extension fields into parameters of the advanced search.
+ *
+ * The full-text index keeps a path as one word and matches only its beginning,
+ * so single parts of a path cannot be found with `query`. The fields therefore
+ * go into `path`, a literal prefix of the artifact path, as far as they follow
+ * each other from the groupId on. An artifactId or version without the fields
+ * before it goes into `query`, which finds them in the name and version. The
+ * classifier and extension are left out unless `canSearchMavenFile`.
+ */
+export function buildMavenSearchParams(q: MavenGavcQuery): { path?: string; query?: string } {
+  const group = groupIdToPath(q.groupId?.trim() ?? "");
+  const artifact = q.artifactId?.trim() ?? "";
+  const version = q.version?.trim() ?? "";
+
+  let inPath = [group, artifact, version];
+  const gap = inPath.indexOf("");
+  if (gap !== -1) inPath = inPath.slice(0, gap);
+  const inQuery = [artifact, version].slice(Math.max(inPath.length - 1, 0)).filter(Boolean);
+
+  if (canSearchMavenFile(q)) {
+    const classifier = q.classifier?.trim();
+    const extension = q.extension?.trim().replace(/^\.+/, "");
+    if (classifier || extension) {
+      inPath.push(
+        `${artifact}-${version}${classifier ? `-${classifier}` : ""}.${extension ?? ""}`,
+      );
+    }
   }
-  push(q.artifactId);
-  push(q.version);
-  push(q.classifier);
-
-  const ext = q.extension?.trim().replace(/^\.+/, "");
-  if (ext) terms.push(ext);
-
-  return terms.join(" ");
+  return {
+    path: inPath.join("/") || undefined,
+    query: inQuery.join(" ") || undefined,
+  };
 }
 
 /**

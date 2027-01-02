@@ -271,7 +271,7 @@ export default function ProfilePage() {
               <CardTitle>Change Password</CardTitle>
               {!isExternalAccount && (
                 <CardDescription>
-                  Update your password. Must be at least 8 characters.
+                  Update your password.
                 </CardDescription>
               )}
             </CardHeader>
@@ -287,10 +287,6 @@ export default function ProfilePage() {
                   e.preventDefault();
                   if (newPassword !== confirmPassword) {
                     toast.error("Passwords do not match");
-                    return;
-                  }
-                  if (newPassword.length < 8) {
-                    toast.error("Password must be at least 8 characters");
                     return;
                   }
                   passwordMutation.mutate();
@@ -319,7 +315,6 @@ export default function ProfilePage() {
                     }}
                     placeholder="Enter new password"
                     required
-                    minLength={8}
                     aria-invalid={!!passwordError}
                     aria-describedby={passwordError ? "new-password-error" : undefined}
                   />

@@ -112,7 +112,7 @@ const POLICY = {
   peer_selector: { all: true, match_labels: {}, match_region: null, match_peers: [] },
   replication_mode: "mirror",
   priority: 100,
-  precedence: 0,
+  precedence: 7,
   created_at: "x",
   updated_at: "y",
 };
@@ -155,12 +155,12 @@ describe("SyncPoliciesPage", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 
-  it("lists policies with mode + priority", () => {
+  it("lists policies with mode + precedence (#1428)", () => {
     queryResponse = { data: [POLICY], isLoading: false };
     render(<SyncPoliciesPage />);
     expect(screen.getByText("mirror-releases")).toBeInTheDocument();
     expect(screen.getByText("mirror")).toBeInTheDocument();
-    expect(screen.getByText(/priority 100/i)).toBeInTheDocument();
+    expect(screen.getByText(/precedence 7/i)).toBeInTheDocument();
   });
 
   it("creates a policy", async () => {
@@ -198,15 +198,15 @@ describe("SyncPoliciesPage", () => {
     expect(options).toEqual(["push", "mirror"]);
   });
 
-  it("clearing Priority yields undefined (not 0/NaN)", async () => {
+  it("clearing Precedence yields undefined (not 0/NaN)", async () => {
     const user = userEvent.setup();
     render(<SyncPoliciesPage />);
     await user.click(screen.getByRole("button", { name: /new policy/i }));
     await user.type(screen.getByLabelText("Name"), "p");
-    await user.clear(screen.getByLabelText("Priority"));
+    await user.clear(screen.getByLabelText("Precedence"));
     await user.click(screen.getByRole("button", { name: /^Create$/i }));
-    const arg = saveMutate().mock.calls[0][0] as { form: { priority?: number } };
-    expect(arg.form.priority).toBeUndefined();
+    const arg = saveMutate().mock.calls[0][0] as { form: { precedence?: number } };
+    expect(arg.form.precedence).toBeUndefined();
   });
 
   it("toggles enabled via the switch", async () => {
@@ -233,12 +233,12 @@ describe("SyncPoliciesPage", () => {
     save.mutationFn({ policy: null, form: { name: "x", filter: "*.tgz" } });
     expect(api.create).toHaveBeenCalledWith({ name: "x", filter: "*.tgz" });
     // update must translate the glob filter into artifact_filter (UpdateSyncPolicyPayload has no `filter`)
-    save.mutationFn({ policy: POLICY, form: { name: "y", filter: "*.whl", replication_mode: "mirror", priority: 5 } });
+    save.mutationFn({ policy: POLICY, form: { name: "y", filter: "*.whl", replication_mode: "mirror", precedence: 5 } });
     expect(api.update).toHaveBeenCalledWith("sp1", {
       name: "y",
       description: undefined,
       replication_mode: "mirror",
-      priority: 5,
+      precedence: 5,
       artifact_filter: { include_paths: ["*.whl"] },
     });
     toggle.mutationFn({ id: "sp1", enabled: false });

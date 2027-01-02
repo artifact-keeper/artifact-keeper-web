@@ -24,7 +24,7 @@ import { acknowledgementsApi } from "@/lib/api/acknowledgements";
 import { blastRadiusHref } from "@/lib/api/blast-radius";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
 import { useRepositories } from "@/hooks/use-repositories";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { invalidateGroup } from "@/lib/query-keys";
 import {
   isScanIncomplete,
@@ -68,6 +68,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { ScanTypeBadge } from "@/components/common/scan-type-badge";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
 import { asVulnDbReport, useVulnDbStatus } from "@/components/security/vuln-db-panel";
+import { ListError } from "@/components/common/list-error";
 import {
   dbAgeAtScan,
   formatDbAge,
@@ -216,8 +217,8 @@ function ScanDetailContent() {
   const {
     data: findingsData,
     isLoading: findingsLoading,
-    isError: findingsError,
-    error: findingsErrorValue,
+    error: findingsError,
+    refetch: refetchFindings,
   } = useQuery({
     queryKey: [
       "security",
@@ -293,7 +294,7 @@ function ScanDetailContent() {
     onError: mutationErrorToast("Failed to revoke acknowledgment"),
   });
 
-  const findings = findingsError ? [] : (findingsData?.items ?? []);
+  const findings = findingsData?.items ?? [];
   const hasFilters =
     severityFilter !== "__all__" || sourceFilter !== "" || cveFilter !== "";
 
@@ -808,44 +809,45 @@ function ScanDetailContent() {
       {/* A rejected filter value comes back as a 400 naming the accepted set —
           show the backend's own text rather than an empty findings table. */}
       {findingsError && (
-        <Alert variant="destructive" data-testid="findings-error">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Could not load findings</AlertTitle>
-          <AlertDescription>
-            {toUserMessage(
-              findingsErrorValue,
-              "The findings could not be loaded.",
-            )}
-          </AlertDescription>
-        </Alert>
+        <ListError
+          className="rounded-md border"
+          data-testid="findings-error"
+          title="Could not load findings"
+          error={findingsError}
+          onRetry={refetchFindings}
+          stale={!!findingsData}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
       {/* Findings table */}
-      <DataTable
-        columns={columns}
-        data={findings}
-        total={findingsError ? 0 : findingsData?.total}
-        page={page}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(s) => {
-          setPageSize(s);
-          setPage(1);
-        }}
-        loading={findingsLoading}
-        emptyMessage={
-          scan?.status === SCAN_STATUS_NOT_APPLICABLE
-            ? "This scanner does not apply to this artifact, so it checked nothing."
-            : scan && isScanIncomplete(scan.status)
-              ? scan.status === "failed" || scan.status === "error"
-                ? "No findings available. The scan did not complete successfully."
-                : "Scan is still in progress."
-              : hasFilters
-                ? "No findings match these filters."
-                : "No findings for this scan."
-        }
-        rowKey={(r) => r.id}
-      />
+      {(findingsData || !findingsError) && (
+        <DataTable
+          columns={columns}
+          data={findings}
+          total={findingsData?.total}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+          loading={findingsLoading}
+          emptyMessage={
+            scan?.status === SCAN_STATUS_NOT_APPLICABLE
+              ? "This scanner does not apply to this artifact, so it checked nothing."
+              : scan && isScanIncomplete(scan.status)
+                ? scan.status === "failed" || scan.status === "error"
+                  ? "No findings available. The scan did not complete successfully."
+                  : "Scan is still in progress."
+                : hasFilters
+                  ? "No findings match these filters."
+                  : "No findings for this scan."
+          }
+          rowKey={(r) => r.id}
+        />
+      )}
 
       {/* Acknowledge Finding Dialog */}
       <Dialog

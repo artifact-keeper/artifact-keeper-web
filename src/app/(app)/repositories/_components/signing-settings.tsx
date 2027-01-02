@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import signingApi from "@/lib/api/signing";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { ListError } from "@/components/common/list-error";
 import {
   filterSelectableKeys,
   keyTypeMatchesFormat,
@@ -52,7 +53,7 @@ export function SigningSettings({ repository }: SigningSettingsProps) {
   const requiredType = requiredKeyType(repository.format);
   const metaLabel = metadataLabel(repository.format);
 
-  const { data: config, isLoading: configLoading } = useQuery({
+  const { data: config, isLoading: configLoading, error: configError, refetch: refetchConfig } = useQuery({
     queryKey: ["signing-config", repository.id],
     queryFn: () => signingApi.getRepoConfig(repository.id),
     enabled: signable,
@@ -182,6 +183,14 @@ export function SigningSettings({ repository }: SigningSettingsProps) {
           <Skeleton className="h-9 w-full" />
           <Skeleton className="h-9 w-full" />
         </div>
+      ) : configError && !config ? (
+        // Without the stored settings, a save would overwrite them with "no key".
+        <ListError
+          className="rounded-md border"
+          title="Couldn't load the signing settings"
+          error={configError}
+          onRetry={refetchConfig}
+        />
       ) : (
         <div className="space-y-4">
           <div className="space-y-2">

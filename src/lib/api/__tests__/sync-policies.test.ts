@@ -66,14 +66,14 @@ describe("syncPoliciesApi", () => {
 
   it("create posts the body", async () => {
     m.createSyncPolicy.mockResolvedValue({ data: SDK, error: undefined });
-    await syncPoliciesApi.create({ name: "x", replication_mode: "push", priority: 5 });
-    expect(m.createSyncPolicy).toHaveBeenCalledWith({ body: { name: "x", replication_mode: "push", priority: 5 } });
+    await syncPoliciesApi.create({ name: "x", replication_mode: "push", precedence: 5 });
+    expect(m.createSyncPolicy).toHaveBeenCalledWith({ body: { name: "x", replication_mode: "push", precedence: 5 } });
   });
 
   it("update sends id path + body", async () => {
     m.updateSyncPolicy.mockResolvedValue({ data: SDK, error: undefined });
-    await syncPoliciesApi.update("sp1", { priority: 9 });
-    expect(m.updateSyncPolicy).toHaveBeenCalledWith({ path: { id: "sp1" }, body: { priority: 9 } });
+    await syncPoliciesApi.update("sp1", { precedence: 9 });
+    expect(m.updateSyncPolicy).toHaveBeenCalledWith({ path: { id: "sp1" }, body: { precedence: 9 } });
   });
 
   it("remove resolves void and passes id", async () => {

@@ -66,6 +66,7 @@ import { OPEN_SEVERITY_COUNTS_HINT } from "@/lib/severity-counts";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import { VulnDbPanel, VulnDbStaleNotice } from "@/components/security/vuln-db-panel";
+import { ListError } from "@/components/common/list-error";
 
 // -- grade badge --
 
@@ -153,12 +154,12 @@ export default function SecurityDashboardPage() {
   );
 
   // -- queries --
-  const { data: dashboard, isLoading: dashLoading } = useQuery({
+  const { data: dashboard, isLoading: dashLoading, error: dashError, refetch: refetchDash } = useQuery({
     queryKey: ["security", "dashboard"],
     queryFn: securityApi.getDashboard,
   });
 
-  const { data: scores, isLoading: scoresLoading } = useQuery({
+  const { data: scores, isLoading: scoresLoading, error: scoresError, refetch: refetchScores } = useQuery({
     queryKey: ["security", "scores"],
     queryFn: securityApi.getAllScores,
   });
@@ -429,6 +430,14 @@ export default function SecurityDashboardPage() {
       <VulnDbStaleNotice />
 
       {/* Summary stat cards */}
+      {dashError && !dashboard && !dashLoading && (
+        <ListError
+          className="rounded-md border"
+          title="Couldn't load the security summary"
+          error={dashError}
+          onRetry={refetchDash}
+        />
+      )}
       {dashboard && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           <StatCard
@@ -808,6 +817,8 @@ export default function SecurityDashboardPage() {
           columns={columns}
           data={scores ?? []}
           loading={scoresLoading}
+          error={scoresError}
+          onRetry={refetchScores}
           emptyMessage="No security scores yet. Enable scanning on a repository to get started."
           rowKey={(r) => r.id}
         />

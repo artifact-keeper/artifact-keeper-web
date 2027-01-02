@@ -337,7 +337,11 @@ describe("ProfilePage", () => {
     expect(mockChangePassword).not.toHaveBeenCalled();
   });
 
-  it("shows length toast when password is too short", () => {
+  it("leaves the length of the new password to the server (#1379)", async () => {
+    mockChangePassword.mockRejectedValue({
+      code: "VALIDATION_ERROR",
+      message: "Password must be at least 6 characters",
+    });
     render(<ProfilePage />);
 
     const currentPwInput = screen.getByPlaceholderText("Enter current password");
@@ -354,10 +358,10 @@ describe("ProfilePage", () => {
     );
     fireEvent.click(submitBtn!);
 
-    expect(mockToastError).toHaveBeenCalledWith(
-      "Password must be at least 8 characters"
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith("Password must be at least 6 characters")
     );
-    expect(mockChangePassword).not.toHaveBeenCalled();
+    expect(mockChangePassword).toHaveBeenCalled();
   });
 
   it("shows password reuse message for body.message error shape", async () => {

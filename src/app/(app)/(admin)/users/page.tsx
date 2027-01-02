@@ -149,7 +149,7 @@ export default function UsersPage() {
   // has to be server-side: this listing is paginated (#564), so dropping rows
   // from a page in the browser would leave `total` counting rows the page no
   // longer shows.
-  const { data: usersData, isLoading } = useQuery({
+  const { data: usersData, isLoading, error, refetch } = useQuery({
     queryKey: ["admin-users", page, pageSize],
     queryFn: () =>
       adminApi.listUsersPage({ page, perPage: pageSize, isServiceAccount: false }),
@@ -275,6 +275,8 @@ export default function UsersPage() {
   const {
     data: userTokens,
     isLoading: tokensLoading,
+    error: tokensError,
+    refetch: refetchTokens,
   } = useQuery({
     queryKey: ["admin-user-tokens", selectedUser?.id],
     queryFn: () => adminApi.listUserTokens(selectedUser!.id),
@@ -557,7 +559,7 @@ export default function UsersPage() {
         }
       />
 
-      {!isLoading && totalUsers === 0 ? (
+      {!isLoading && !error && totalUsers === 0 ? (
         <EmptyState
           icon={Users}
           title="No users yet"
@@ -583,6 +585,8 @@ export default function UsersPage() {
           }}
           pageSizeOptions={[20, 50, 100]}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           emptyMessage="No users found."
           rowKey={(u) => u.id}
         />
@@ -945,6 +949,8 @@ export default function UsersPage() {
                 icon={Key}
                 title="No tokens"
                 description="This user has no API tokens."
+                error={tokensError}
+                onRetry={refetchTokens}
               />
             ) : (
               <div className="divide-y">

@@ -56,6 +56,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ListError } from "@/components/common/list-error";
 
 export const RATE_LIMITS_QUERY_KEY = ["rate-limits"] as const;
 export const RATE_LIMIT_EXEMPTIONS_QUERY_KEY = ["rate-limit-exemptions"] as const;
@@ -136,7 +137,7 @@ function ConfigCard({
 
 // -- Add exemption dialog --
 
-function AddExemptionDialog() {
+function AddExemptionDialog({ disabled }: { disabled: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<ExemptionType>("username");
@@ -175,7 +176,7 @@ function AddExemptionDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button disabled={disabled}>
           <Plus className="size-4 mr-1.5" />
           Add Exemption
         </Button>
@@ -260,11 +261,13 @@ function AddExemptionDialog() {
 function ExemptionsTable({
   exemptions,
   isLoading,
-  isError,
+  error,
+  onRetry,
 }: {
   exemptions: RateLimitExemption[] | undefined;
   isLoading: boolean;
-  isError: boolean;
+  error: unknown;
+  onRetry: () => unknown;
 }) {
   const queryClient = useQueryClient();
   const [pendingDelete, setPendingDelete] = useState<RateLimitExemption | null>(null);
@@ -287,15 +290,14 @@ function ExemptionsTable({
     );
   }
 
-  if (isError) {
+  if (error && !exemptions) {
     return (
-      <Alert variant="destructive">
-        <AlertTitle>Exemptions unavailable</AlertTitle>
-        <AlertDescription>
-          Unable to load rate-limit exemptions. This server may not support
-          managing exemptions through the UI yet.
-        </AlertDescription>
-      </Alert>
+      <ListError
+        title="Exemptions unavailable"
+        message="Unable to load rate-limit exemptions. This server may not support managing exemptions through the UI yet."
+        error={error}
+        onRetry={onRetry}
+      />
     );
   }
 
@@ -450,7 +452,6 @@ export default function RateLimitsPage() {
         <AlertDescription>
           Exempt principals bypass rate limiting entirely. Entries marked
           Environment come from server configuration and are read-only here.
-          Manual entries can be added and removed below.
         </AlertDescription>
       </Alert>
 
@@ -468,13 +469,15 @@ export default function RateLimitsPage() {
               Users, service accounts, and CIDR ranges that bypass rate limiting.
             </CardDescription>
           </div>
-          <AddExemptionDialog />
+          {/* No released server has the exemption endpoints (#1470). */}
+          <AddExemptionDialog disabled={!exemptionsQuery.isSuccess} />
         </CardHeader>
         <CardContent>
           <ExemptionsTable
             exemptions={exemptionsQuery.data}
             isLoading={exemptionsQuery.isLoading}
-            isError={exemptionsQuery.isError}
+            error={exemptionsQuery.error}
+            onRetry={exemptionsQuery.refetch}
           />
         </CardContent>
       </Card>

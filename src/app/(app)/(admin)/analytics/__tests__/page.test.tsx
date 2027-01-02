@@ -273,4 +273,52 @@ describe("AnalyticsPage local/remote accounting", () => {
 
     expect(screen.getByText("Access Denied")).toBeDefined();
   });
+
+  it("names the 30 days that the server returns by default (#1437)", async () => {
+    await renderPage();
+    expect(screen.getByText(/Daily snapshots of total storage usage in the last 30 days\./)).toBeTruthy();
+    expect(screen.getByText("Daily download counts in the last 30 days.")).toBeTruthy();
+    expect(screen.queryByText(/selected period/)).toBeNull();
+  });
+
+  describe("stale artifacts", () => {
+    function withStale(count: number) {
+      const stale = Array.from({ length: count }, (_, i) => ({
+        artifact_id: `a${i}`,
+        repository_key: "libs",
+        name: `old-${i}.jar`,
+        path: `old-${i}.jar`,
+        size_bytes: 1,
+        created_at: "2025-01-01",
+        last_downloaded_at: null,
+        days_since_download: 400,
+        download_count: 0,
+      }));
+      mockUseQuery.mockImplementation(({ queryKey }: any) => ({
+        data: queryKey[0] === "analytics-stale" ? stale : queryData(queryKey[0]),
+        isLoading: false,
+      }));
+    }
+
+    it("does not claim that every artifact was downloaded when the list is empty (#1435)", async () => {
+      withStale(0);
+      await renderPage();
+      expect(screen.getByText(/No artifact has gone 90 days without a download\./)).toBeTruthy();
+      expect(screen.queryByText(/have been downloaded/)).toBeNull();
+    });
+
+    it("does not present the row limit as the number of stale artifacts (#1362)", async () => {
+      withStale(50);
+      await renderPage();
+      expect(screen.getByText("50+")).toBeTruthy();
+      expect(screen.getByText(/The list shows the 50 largest\./)).toBeTruthy();
+    });
+
+    it("shows the exact number below the limit (#1362)", async () => {
+      withStale(49);
+      await renderPage();
+      expect(screen.getByText("49")).toBeTruthy();
+      expect(screen.queryByText(/50 largest/)).toBeNull();
+    });
+  });
 });

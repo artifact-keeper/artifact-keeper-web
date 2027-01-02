@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { ListError } from "@/components/common/list-error";
 
 interface EmptyStateProps {
   icon: LucideIcon;
@@ -8,6 +9,9 @@ interface EmptyStateProps {
   description?: string;
   action?: ReactNode;
   className?: string;
+  /** The request failed, so nothing is known to be empty: shown instead of the rest */
+  error?: unknown;
+  onRetry?: () => unknown;
 }
 
 export function EmptyState({
@@ -16,7 +20,11 @@ export function EmptyState({
   description,
   action,
   className,
+  error,
+  onRetry,
 }: EmptyStateProps) {
+  if (error) return <ListError error={error} onRetry={onRetry} className={className} />;
+
   return (
     <div
       className={cn(

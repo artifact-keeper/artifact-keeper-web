@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCw, Zap } from "lucide-react";
+import { RefreshCw, Zap } from "lucide-react";
 
 import { securityApi } from "@/lib/api/security";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { artifactsApi } from "@/lib/api/artifacts";
 import { useRepositories } from "@/hooks/use-repositories";
 import { scanDetailHref } from "@/lib/acknowledgements";
@@ -24,7 +24,6 @@ import type { ScanResult } from "@/types/security";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import {
   Select,
   SelectTrigger,
@@ -49,6 +48,7 @@ import {
   SCAN_TYPES,
   scanTypeLabel,
 } from "@/components/common/scan-type-badge";
+import { ListError } from "@/components/common/list-error";
 
 // -- status & severity color maps --
 
@@ -130,7 +130,7 @@ export default function SecurityScansPage() {
   const status = statusFilter === "__all__" ? undefined : statusFilter;
   const scanType = scanTypeFilter === "__all__" ? undefined : scanTypeFilter;
 
-  const { data, isLoading, isFetching, isError, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["security", "scans", page, pageSize, status, scanType],
     queryFn: () =>
       securityApi.listScans({
@@ -154,7 +154,7 @@ export default function SecurityScansPage() {
   // for. Hidden unless that status is picked explicitly. The backend has no
   // "exclude this status" parameter, so the page filters what it was sent and
   // says how many rows that removed.
-  const rows = isError ? [] : (data?.items ?? []);
+  const rows = data?.items ?? [];
   const visibleScans = rows.filter((r) => isScanRowVisible(r.status, statusFilter));
   const hiddenCount = rows.length - visibleScans.length;
 
@@ -406,38 +406,42 @@ export default function SecurityScansPage() {
 
       {/* A rejected filter value comes back as a 400 naming the accepted set —
           show the backend's own text rather than an empty table. */}
-      {isError && (
-        <Alert variant="destructive" data-testid="scans-error">
-          <AlertTriangle className="size-4" />
-          <AlertTitle>Could not load scans</AlertTitle>
-          <AlertDescription>
-            {toUserMessage(error, "The scan list could not be loaded.")}
-          </AlertDescription>
-        </Alert>
+      {error && (
+        <ListError
+          className="rounded-md border"
+          data-testid="scans-error"
+          title="Could not load scans"
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
       {/* Data table */}
-      <DataTable
-        columns={columns}
-        data={visibleScans}
-        total={data?.total}
-        page={page}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(s) => {
-          setPageSize(s);
-          setPage(1);
-        }}
-        loading={isLoading}
-        emptyMessage={
-          hiddenCount > 0
-            ? "Every scan on this page is not applicable, so none is listed. Try the next page, or pick the \"Not applicable\" status."
-            : "No scan results found."
-        }
-        // A reused scan reports the id of its source, so the id alone repeats (#1389).
-        rowKey={(r) => `${r.id}:${r.artifact_id}`}
-        onRowClick={(r) => router.push(scanDetailHref(r))}
-      />
+      {(data || !error) && (
+        <DataTable
+          columns={columns}
+          data={visibleScans}
+          total={data?.total}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+          loading={isLoading}
+          emptyMessage={
+            hiddenCount > 0
+              ? "Every scan on this page is not applicable, so none is listed. Try the next page, or pick the \"Not applicable\" status."
+              : "No scan results found."
+          }
+          // A reused scan reports the id of its source, so the id alone repeats (#1389).
+          rowKey={(r) => `${r.id}:${r.artifact_id}`}
+          onRowClick={(r) => router.push(scanDetailHref(r))}
+        />
+      )}
 
       {hiddenCount > 0 && (
         <p role="status" className="text-sm text-muted-foreground">

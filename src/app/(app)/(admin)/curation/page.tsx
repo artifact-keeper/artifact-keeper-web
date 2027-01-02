@@ -10,14 +10,13 @@ import {
   Check,
   Ban,
   RefreshCw,
-  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { curationApi, type CurationPackage } from "@/lib/api/curation";
 import { useRepositories } from "@/hooks/use-repositories";
 import { isRemoteMcpRepo } from "@/lib/mcp/format";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 
 import { Button } from "@/components/ui/button";
@@ -42,6 +41,7 @@ import { McpCurationQueue } from "./_components/mcp-curation-queue";
 import { ReasonDialog } from "./_components/reason-dialog";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import { DataTablePagination } from "@/components/common/data-table-pagination";
+import { ListError } from "@/components/common/list-error";
 
 // "pending" was not evaluated yet; "review" was, and needs a person to decide.
 const STATUSES = ["pending", "review", "approved", "blocked"] as const;
@@ -86,7 +86,7 @@ function CurationPageContent() {
 
   const queueEnabled = !!user?.is_admin && repoId !== "" && !mcpRepo;
   const offset = (page - 1) * pageSize;
-  const { data: packages, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: packages, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["curation", repoId, status, page, pageSize],
     queryFn: () => curationApi.listPackages(repoId, { status, limit: pageSize, offset }),
     enabled: queueEnabled,
@@ -284,15 +284,13 @@ function CurationPageContent() {
       )}
 
       {!isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load the curation queue</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load the curation queue"
+          error={error}
+          onRetry={refetch}
+          stale={rows.length > 0}
+          onPreviousPage={page > 1 ? () => goToPage(page - 1) : undefined}
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (
@@ -301,7 +299,7 @@ function CurationPageContent() {
         </div>
       )}
 
-      {!isLoading && !isError && rows.length > 0 && (
+      {!isLoading && rows.length > 0 && (
         <div className="overflow-hidden rounded-md border">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left">
@@ -358,7 +356,7 @@ function CurationPageContent() {
         </div>
       )}
 
-      {!isLoading && !isError && rows.length > 0 && (
+      {!isLoading && rows.length > 0 && (
         <DataTablePagination
           // Without the count, a full page may have another one after it.
           total={counts?.[status] ?? offset + rows.length + (rows.length === pageSize ? 1 : 0)}

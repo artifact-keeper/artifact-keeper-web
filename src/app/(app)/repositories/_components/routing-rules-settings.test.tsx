@@ -76,6 +76,17 @@ function renderWith() {
 describe("RoutingRulesSettings", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("shows an error with a retry when the rules could not be loaded (#1384)", async () => {
+    mockGetRoutingRules.mockRejectedValueOnce(new Error("the backend broke"));
+    renderWith();
+    expect(await screen.findByText("the backend broke")).toBeInTheDocument();
+    expect(screen.queryByText(/No routing rules configured/i)).not.toBeInTheDocument();
+
+    mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/No routing rules configured/i)).toBeInTheDocument();
+  });
+
   it("shows skeletons while rules are loading", () => {
     mockGetRoutingRules.mockReturnValue(new Promise(() => {}));
     const { container } = renderWith();

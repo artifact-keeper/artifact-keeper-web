@@ -18,6 +18,7 @@ import {
   FileText,
   ArrowRight,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { searchApi, type SearchResult } from "@/lib/api/search";
 
@@ -31,19 +32,24 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Debounced search
   useEffect(() => {
+    // Deliberate: the dialog lists what the server found, so hits of the
+    // previous query must not stay selectable while the next one runs.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResults([]);
+    setFailed(false);
     if (!query || query.length < 2) {
-      // Deliberate: clears stale results when the query drops below the search threshold.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setResults([]);
       setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
+    let superseded = false;
 
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
@@ -52,20 +58,21 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
     debounceRef.current = setTimeout(async () => {
       try {
         const data = await searchApi.quickSearch({ query, limit: 15 });
-        setResults(data);
+        if (!superseded) setResults(data);
       } catch {
-        setResults([]);
+        if (!superseded) setFailed(true);
       } finally {
-        setIsLoading(false);
+        if (!superseded) setIsLoading(false);
       }
     }, 300);
 
     return () => {
+      superseded = true;
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
       }
     };
-  }, [query]);
+  }, [query, attempt]);
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -121,6 +128,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
       onOpenChange={onOpenChange}
       title="Quick Search"
       description="Search for repositories, packages, and artifacts"
+      shouldFilter={false}
     >
       <CommandInput
         placeholder="Search repositories, packages, artifacts..."
@@ -134,7 +142,19 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
           </div>
         )}
 
-        {!isLoading && query.length >= 2 && results.length === 0 && (
+        {failed && (
+          <>
+            <div role="alert" className="pt-6 pb-2 text-center text-sm">
+              The search failed.
+            </div>
+            <CommandItem onSelect={() => setAttempt((n) => n + 1)}>
+              <RefreshCw className="size-4 text-muted-foreground" />
+              <span>Try again</span>
+            </CommandItem>
+          </>
+        )}
+
+        {!isLoading && !failed && query.length >= 2 && results.length === 0 && (
           <CommandEmpty>No results found for &ldquo;{query}&rdquo;</CommandEmpty>
         )}
 
@@ -147,7 +167,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
             {repositories.map((result) => (
               <CommandItem
                 key={`repo-${result.id}`}
-                value={`repo-${result.name}`}
+                value={`repo-${result.id}`}
                 onSelect={() => handleSelect(result)}
               >
                 {typeIcon(result.type)}
@@ -169,7 +189,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
               {packages.map((result) => (
                 <CommandItem
                   key={`pkg-${result.id}`}
-                  value={`pkg-${result.name}`}
+                  value={`pkg-${result.id}`}
                   onSelect={() => handleSelect(result)}
                 >
                   {typeIcon(result.type)}
@@ -201,7 +221,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
               {artifacts.map((result) => (
                 <CommandItem
                   key={`art-${result.id}`}
-                  value={`art-${result.name}`}
+                  value={`art-${result.id}`}
                   onSelect={() => handleSelect(result)}
                 >
                   {typeIcon(result.type)}

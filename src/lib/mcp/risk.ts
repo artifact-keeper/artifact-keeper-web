@@ -2,7 +2,6 @@ import type {
   McpCapabilities,
   McpHealth,
   McpPackagePin,
-  McpPackagePolicy,
   McpServerJson,
   McpServerStatus,
 } from "@/types/mcp";
@@ -24,7 +23,6 @@ export type McpRiskTone = "neutral" | "amber" | "red";
 
 export type McpRiskSignalId =
   | "runs_locally"
-  | "open_policy"
   | "not_mirrored"
   | "cve_critical"
   | "cve_high"
@@ -50,7 +48,6 @@ export interface McpRiskSignal {
 
 export const MCP_RISK_WEIGHTS: Record<McpRiskSignalId, { weight: number; tone: McpRiskTone }> = {
   runs_locally: { weight: 1, tone: "neutral" },
-  open_policy: { weight: 2, tone: "amber" },
   not_mirrored: { weight: 2, tone: "amber" },
   cve_critical: { weight: 4, tone: "red" },
   cve_high: { weight: 3, tone: "red" },
@@ -73,7 +70,6 @@ export interface McpRiskInput {
   server: McpServerJson;
   status?: McpServerStatus;
   source?: McpSourceKind;
-  policy?: McpPackagePolicy;
   /** Stored pins (`artifact_metadata.packages`), when loaded. */
   pins?: McpPackagePin[];
   /** Health roll-up, when loaded. */
@@ -107,15 +103,7 @@ export function riskSignals(input: McpRiskInput): McpRiskSignal[] {
   if (packages.some((p) => (p.transport?.type ?? "stdio") === "stdio")) {
     out.push(signal("runs_locally", "runs locally", "A package runs on the user's machine with the user's permissions."));
   }
-  if (input.policy === "open" && packages.length > 0) {
-    out.push(
-      signal(
-        "open_policy",
-        "packages not gated",
-        "This repository is an open catalog: package references are served as published and are not resolved, scanned or held by Artifact Keeper.",
-      ),
-    );
-  } else if (input.pins && packages.length > input.pins.length) {
+  if (input.pins && packages.length > input.pins.length) {
     out.push(
       signal(
         "not_mirrored",

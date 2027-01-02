@@ -16,8 +16,9 @@ import type {
  *
  * Only server-side state names a backing repository: the stored pin, the
  * OCI `_meta["com.artifactkeeper/resolved"]`, or a `registryBaseUrl` the
- * backend rewrote under `own-repos`. Under the `open` policy the URL is the
- * publisher's own and is never read as an AK repository.
+ * backend rewrote. The `open` policy pins packages just the same. Only a
+ * version that an old backend stored under `open` has no pin; its URL is the
+ * publisher's own and is not read as an AK repository.
  */
 export interface McpPackageLink {
   index: number;
@@ -62,11 +63,11 @@ export function packageLinks(
   pins: McpPackagePin[] | undefined,
   policy: McpPackagePolicy | undefined,
 ): McpPackageLink[] {
-  const open = policy === "open";
   return (server.packages ?? []).map((pkg, index) => {
-    const pin = open ? undefined : pins?.find((p) => p.index === index);
-    const resolved = open ? undefined : resolvedMeta(pkg);
-    const repository = open
+    const pin = pins?.find((p) => p.index === index);
+    const unpinned = policy === "open" && !!pins && !pin;
+    const resolved = unpinned ? undefined : resolvedMeta(pkg);
+    const repository = unpinned
       ? null
       : (pin?.resolved.repository ?? resolved?.backingRepository ?? backingRepoFromBaseUrl(pkg.registryBaseUrl));
     return {

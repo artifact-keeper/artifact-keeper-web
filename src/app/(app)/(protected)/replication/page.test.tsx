@@ -108,13 +108,32 @@ describe("ReplicationPage subscriptions", () => {
   });
 
   it("does not save when the stored settings cannot be read (#1433)", async () => {
-    api.getRepositories.mockRejectedValue(new Error("unavailable"));
+    api.getRepositories.mockResolvedValueOnce([SUB]).mockRejectedValue(new Error("unavailable"));
     const { user, row } = await openSubscriptions();
     await user.selectOptions(within(row).getByRole("combobox"), "mirror");
     await user.click(within(row).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("unavailable"));
     expect(api.assignRepository).not.toHaveBeenCalled();
   });
+
+  it("does not show repositories as unassigned when the subscriptions did not load (#1384)", async () => {
+    api.getRepositories.mockRejectedValueOnce(new Error("unavailable"));
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ReplicationPage />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Subscriptions" }));
+    await screen.findByRole("option", { name: /peer-a/ });
+    await user.selectOptions(screen.getByRole("combobox"), "p1");
+
+    expect(await screen.findByText("unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("libs")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("libs")).toBeInTheDocument();
+  });
+
   it("drops the Save button and shows the server value after a save (#1512)", async () => {
     const { user, row } = await openSubscriptions();
     api.assignRepository.mockImplementation(async () => {

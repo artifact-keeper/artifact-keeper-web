@@ -69,6 +69,8 @@ vi.mock("lucide-react", () => {
     XCircle: stub("XCircle"),
     AlertTriangle: stub("AlertTriangle"),
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
     Package: stub("Package"),
     ArrowRight: stub("ArrowRight"),
     Shield: stub("Shield"),
@@ -318,6 +320,9 @@ describe("DashboardContent", () => {
     expect(screen.getByText("Maven Libs")).toBeInTheDocument();
     expect(screen.getByText("maven")).toBeInTheDocument();
     expect(screen.getByText("NPM Proxy")).toBeInTheDocument();
+    // The list is sorted by name, not by date (#1438).
+    expect(screen.getByRole("heading", { name: "Repositories" })).toBeInTheDocument();
+    expect(screen.queryByText(/recent/i)).toBeNull();
   });
 
   it("renders repo key when name is empty", () => {

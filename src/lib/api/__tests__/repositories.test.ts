@@ -507,7 +507,7 @@ describe("repositoriesApi.narrowFormat (via get)", () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
-  it.each(["github", "mise", "aqua"] as const)("preserves the %s mirror format", async (format) => {
+  it.each(["github", "mise", "aqua", "pacman"] as const)("preserves the %s format", async (format) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockGetRepository.mockResolvedValue({
       data: {
@@ -518,6 +518,19 @@ describe("repositoriesApi.narrowFormat (via get)", () => {
         format,
         repo_type: "local",
         is_public: true,
+        visibility: "public",
+        allow_anonymous_access: false,
+        allow_public_with_upstream_credentials: false,
+        public_with_upstream_credentials: false,
+        upstream_url_has_credentials: false,
+        curation_enabled: false,
+        curation_default_action: "allow",
+        has_trusted_gpg_key: false,
+        promotion_only: false,
+        repodata_depth: 0,
+        repodata_depth_editable: false,
+        storage_backend: "filesystem",
+        versioning_enabled: false,
         storage_used_bytes: 0,
         quota_bytes: null,
         upstream_url: null,

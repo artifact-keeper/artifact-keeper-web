@@ -19,6 +19,8 @@ vi.mock("lucide-react", () => {
   };
   return {
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
   };
 });
 
@@ -45,7 +47,10 @@ vi.mock("@/components/common/data-table", () => ({
     onPageChange,
     onPageSizeChange,
     pageSize,
+    error,
+    onRetry,
   }: any) => {
+    if (error && !data.length) return <ListError error={error} onRetry={onRetry} />;
     if (loading) return <div data-testid="dt-loading" />;
     if (!data.length) return <div data-testid="dt-empty">{emptyMessage}</div>;
     return (
@@ -154,6 +159,7 @@ vi.mock("@/components/common/filter-select", () => ({
   ),
 }));
 
+import { ListError } from "@/components/common/list-error";
 import { ApiError } from "@/lib/api/fetch";
 import ScanQueuePage from "../page";
 

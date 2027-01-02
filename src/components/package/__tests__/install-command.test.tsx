@@ -72,6 +72,17 @@ describe("PackageInstallCommand (#1263)", () => {
     expect(mocks.list).not.toHaveBeenCalled();
   });
 
+  it("explains the token in a native command that needs one (#1371)", () => {
+    const { container } = renderCommands(
+      <PackageInstallCommand packageName="example.demo" version="1.0.0" format="vscode" repositoryKey="my-vscode" />,
+    );
+    expect(container.querySelector("pre")).toHaveTextContent(
+      `${window.location.origin}/vscode/my-vscode/extensions/example/demo/1.0.0/download`,
+    );
+    expect(screen.getByText(/Set AK_TOKEN to an API token/)).toBeInTheDocument();
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+
   it("drops a removed file when its repository's artifacts are invalidated", async () => {
     mocks.list.mockResolvedValueOnce({
       items: [{ path: "my-dataset/2026-08-28/data.tar.gz" }],

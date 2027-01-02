@@ -266,7 +266,7 @@ export function McpLineageGraph({
   pins?: McpPackagePin[];
   health?: McpHealth | null;
   repoKey: string;
-  /** Package policy of the version; `open` marks every package as not gated. */
+  /** Package policy of the version; `open` marks a package without a pin as not gated. */
   policy?: McpPackagePolicy;
 }) {
   const rows = useMemo(() => buildRows(server, pins, health, policy), [server, pins, health, policy]);

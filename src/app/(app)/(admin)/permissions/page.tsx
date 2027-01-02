@@ -204,6 +204,8 @@ export default function PermissionsPage() {
     data: permissionsData,
     isLoading: permissionsLoading,
     isPlaceholderData: permissionsPageLoading,
+    error: permissionsError,
+    refetch: refetchPermissions,
   } = useQuery({
     queryKey: ["admin-permissions", page, pageSize, filters.principalType, filters.targetType, scopedAccountId],
     queryFn: () =>
@@ -835,7 +837,7 @@ export default function PermissionsPage() {
         />
       )}
 
-      {!permissionsLoading && permissionsTotal === 0 && !filtersActive && !scopedAccountId ? (
+      {!permissionsLoading && !permissionsError && permissionsTotal === 0 && !filtersActive && !scopedAccountId ? (
         <EmptyState
           icon={Shield}
           title="No permissions configured"
@@ -874,6 +876,8 @@ export default function PermissionsPage() {
             }}
             pageSizeOptions={[20, 50, PERMISSIONS_MAX_PER_PAGE]}
             loading={permissionsLoading}
+            error={permissionsError}
+            onRetry={refetchPermissions}
             // the previous page stays up as placeholder data until the next arrives (#1188)
             fetching={permissionsPageLoading}
             emptyMessage={

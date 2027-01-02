@@ -127,12 +127,13 @@ describe("McpSecurityTab", () => {
     expect(screen.queryByRole("heading", { name: "Lint" })).toBeNull();
   });
 
-  it("warns about the open policy", async () => {
+  it("explains the open policy and still shows the pinned packages (#1434)", async () => {
     api.health.mockResolvedValue(null);
     renderTab({ policy: "open" });
-    expect(await screen.findByText("Open catalog")).toBeInTheDocument();
-    expect(screen.getByText(/No package of this version is pinned/)).toBeInTheDocument();
-    expect(document.querySelector('[data-signal="open_policy"]')).toBeInTheDocument();
+    expect(await screen.findByText("Open package policy")).toBeInTheDocument();
+    expect(screen.getByText(/serves it from there and holds it like any other/)).toBeInTheDocument();
+    expect(screen.queryByText(/not resolved, scanned or held/)).toBeNull();
+    expect(await screen.findByRole("link", { name: "See npm-local security" })).toBeInTheDocument();
   });
 
   it("says when no signal applies", async () => {

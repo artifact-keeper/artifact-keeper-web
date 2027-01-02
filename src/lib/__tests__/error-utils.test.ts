@@ -3,6 +3,7 @@ import {
   toUserMessage,
   apiErrorHint,
   isForbiddenError,
+  isNotFoundError,
   isPasswordReuseError,
   mutationErrorToast,
   PASSWORD_REUSE_MESSAGE,
@@ -578,5 +579,15 @@ describe("toUserMessage: busy or unavailable server (#1281)", () => {
     );
     const quota = { code: "TRANSFER_QUOTA_EXCEEDED", message: "transfer used up", status: 429 };
     expect(toUserMessage(quota, FALLBACK)).toBe("transfer used up");
+  });
+});
+
+describe("isNotFoundError", () => {
+  it("is true for a 404 only, with or without a status (#1384)", () => {
+    expect(isNotFoundError({ status: 404 })).toBe(true);
+    expect(isNotFoundError({ code: "NOT_FOUND", message: "Repository not found" })).toBe(true);
+    expect(isNotFoundError({ code: "INTERNAL_ERROR", message: "not found in cache" })).toBe(false);
+    expect(isNotFoundError(new Error("network down"))).toBe(false);
+    expect(isNotFoundError(null)).toBe(false);
   });
 });

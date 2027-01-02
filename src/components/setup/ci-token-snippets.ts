@@ -12,7 +12,7 @@ import {
  * guide content (`getRepoSetupContent`, the same generator the Setup tab and
  * the central Setup page render) and fills in the real credentials, so the
  * two can never drift apart. Only the few steps that log in without a
- * credential (docker login, helm repo add, pip's index URL) are rewritten to
+ * credential (docker login, helm registry login, helm repo add, pip's index URL) are rewritten to
  * carry one, because a CI job cannot answer an interactive prompt.
  */
 
@@ -56,9 +56,9 @@ function addCredentials(code: string): string {
       if (helm) {
         return `helm repo add ${helm[1]} ${helm[2]} --username ${USERNAME_PLACEHOLDER} --password ${TOKEN_PLACEHOLDER}`;
       }
-      const helmPush = /^helm push \S+ oci:\/\/([^/\s]+)\//.exec(line);
-      if (helmPush) {
-        return `echo ${TOKEN_PLACEHOLDER} | helm registry login ${helmPush[1]} --username ${USERNAME_PLACEHOLDER} --password-stdin\n${line}`;
+      const helmLogin = /^helm registry login (\S+)$/.exec(line);
+      if (helmLogin) {
+        return `echo ${TOKEN_PLACEHOLDER} | helm registry login ${helmLogin[1]} --username ${USERNAME_PLACEHOLDER} --password-stdin`;
       }
       const pipIndex = /^index-url = (https?):\/\/(.+)$/.exec(line);
       if (pipIndex) {

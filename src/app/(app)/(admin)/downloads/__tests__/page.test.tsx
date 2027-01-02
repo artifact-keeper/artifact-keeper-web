@@ -17,6 +17,8 @@ vi.mock("lucide-react", () => {
   };
   return {
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
     Network: stub("Network"),
   };
 });
@@ -227,7 +229,7 @@ function page(downloads: any[], total = downloads.length) {
   return { downloads, total, page: 1, per_page: 20 };
 }
 
-const IDLE = { isLoading: false, isError: false, isFetching: false };
+const IDLE = { isLoading: false, isFetching: false };
 
 /** Route the two useQuery calls (events / grouped sample) by query key. */
 function queryState({
@@ -406,7 +408,7 @@ describe("DownloadsPage", () => {
   });
 
   it("shows an error alert when the query fails", () => {
-    queryState({ events: { data: undefined, ...IDLE, isError: true } });
+    queryState({ events: { data: undefined, ...IDLE, error: new Error("down"), refetch: vi.fn() } });
 
     render(<DownloadsPage />);
 
@@ -649,7 +651,7 @@ describe("DownloadsPage", () => {
   });
 
   it("shows the grouped-view error alert when the sample query fails", () => {
-    queryState({ sample: { data: undefined, ...IDLE, isError: true } });
+    queryState({ sample: { data: undefined, ...IDLE, error: new Error("down"), refetch: vi.fn() } });
 
     render(<DownloadsPage />);
     fireEvent.click(screen.getByRole("button", { name: /by ip \/ subnet/i }));

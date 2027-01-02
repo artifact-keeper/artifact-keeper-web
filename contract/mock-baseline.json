@@ -404,9 +404,6 @@
     "repositoriesApi.list > adapts the list and forwards query params",
     "repositoriesApi.list > coerces null optional fields to undefined during adaptation",
     "repositoriesApi.narrowFormat (via get) > keeps the 'jupyter' alias format instead of coercing it to 'generic'",
-    "repositoriesApi.narrowFormat (via get) > preserves the aqua mirror format",
-    "repositoriesApi.narrowFormat (via get) > preserves the github mirror format",
-    "repositoriesApi.narrowFormat (via get) > preserves the mise mirror format",
     "repositoriesApi.narrowFormat (via get) > warns and defaults to 'generic' when SDK reports an unknown format",
     "repositoriesApi.setReleaseTarget > PATCHes the release_repository_key and adapts the returned repo",
     "repositoriesApi.setReleaseTarget > sends an empty string to unlink the release target",
@@ -450,7 +447,6 @@
   ],
   "src/lib/api/__tests__/search.test.ts": [
     "searchApi > advancedSearch > calls SDK with search params",
-    "searchApi > checksumSearch > calls SDK with checksum and algorithm",
     "searchApi > quickSearch > calls SDK with query and limit"
   ],
   "src/lib/api/__tests__/security.test.ts": [
@@ -477,7 +473,6 @@
     "settingsApi > getPasswordPolicy extracts nested password_policy object",
     "settingsApi > getPasswordPolicy reads flat password_history_count field",
     "settingsApi > getPasswordPolicy reads flat password_min_length field",
-    "settingsApi > getPasswordPolicy returns defaults when server has no policy fields",
     "settingsApi > getPasswordPolicy throws on type-mismatched nested field (#347)",
     "settingsApi > getPasswordPolicy throws when response is not an object (#347)",
     "settingsApi > getSmtpConfig extracts nested smtp object (alternative key)",

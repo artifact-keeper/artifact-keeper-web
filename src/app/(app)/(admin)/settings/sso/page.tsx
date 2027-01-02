@@ -85,6 +85,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ListError } from "@/components/common/list-error";
 
 // ---------------------------------------------------------------------------
 // OIDC Tab
@@ -112,7 +113,7 @@ function OidcTab() {
   const [idpLogout, setIdpLogout] = useState(DEFAULT_OIDC_LOGOUT);
   const idpLogoutSupported = useOidcLogoutSupported(editTarget?.attribute_mapping);
 
-  const { data: configs, isLoading } = useQuery({
+  const { data: configs, isLoading, error, refetch } = useQuery({
     queryKey: ["sso", "oidc"],
     queryFn: ssoApi.listOidc,
   });
@@ -334,7 +335,9 @@ function OidcTab() {
           </Button>
         </CardHeader>
         <CardContent>
-          {configs && configs.length > 0 ? (
+          {error && !configs?.length ? (
+            <ListError error={error} onRetry={refetch} />
+          ) : configs && configs.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -667,7 +670,7 @@ function LdapTab() {
   const [adminGroupDn, setAdminGroupDn] = useState("");
   const [priority, setPriority] = useState("0");
 
-  const { data: configs, isLoading } = useQuery({
+  const { data: configs, isLoading, error, refetch } = useQuery({
     queryKey: ["sso", "ldap"],
     queryFn: ssoApi.listLdap,
   });
@@ -855,7 +858,9 @@ function LdapTab() {
           </Button>
         </CardHeader>
         <CardContent>
-          {configs && configs.length > 0 ? (
+          {error && !configs?.length ? (
+            <ListError error={error} onRetry={refetch} />
+          ) : configs && configs.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -1226,7 +1231,7 @@ function SamlTab() {
   const [groupsClaim, setGroupsClaim] = useState("groups");
   const [adminGroup, setAdminGroup] = useState("");
 
-  const { data: configs, isLoading } = useQuery({
+  const { data: configs, isLoading, error, refetch } = useQuery({
     queryKey: ["sso", "saml"],
     queryFn: ssoApi.listSaml,
   });
@@ -1443,7 +1448,9 @@ function SamlTab() {
           </Button>
         </CardHeader>
         <CardContent>
-          {configs && configs.length > 0 ? (
+          {error && !configs?.length ? (
+            <ListError error={error} onRetry={refetch} />
+          ) : configs && configs.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -1910,6 +1917,7 @@ export default function SsoSettingsPage() {
   const ldapCount = ldapConfigs?.length ?? 0;
   const samlCount = samlConfigs?.length ?? 0;
   const totalCount = oidcCount + ldapCount + samlCount;
+  const allLoaded = !!oidcConfigs && !!ldapConfigs && !!samlConfigs;
 
   const enabledCount =
     (oidcConfigs?.filter((c) => c.is_enabled).length ?? 0) +
@@ -1936,30 +1944,35 @@ export default function SsoSettingsPage() {
           icon={Shield}
           label="Total Providers"
           value={totalCount}
+          unavailable={!allLoaded}
           color="blue"
         />
         <StatCard
           icon={CheckCircle}
           label="Enabled"
           value={enabledCount}
+          unavailable={!allLoaded}
           color="green"
         />
         <StatCard
           icon={Globe}
           label="OIDC"
           value={oidcCount}
+          unavailable={!oidcConfigs}
           color="purple"
         />
         <StatCard
           icon={Server}
           label="LDAP"
           value={ldapCount}
+          unavailable={!ldapConfigs}
           color="yellow"
         />
         <StatCard
           icon={FileKey}
           label="SAML"
           value={samlCount}
+          unavailable={!samlConfigs}
           color="red"
         />
       </div>

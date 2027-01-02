@@ -129,7 +129,7 @@ function PeersContent() {
   }
 
   // -- queries --
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["peers", statusFilter === "__all__" ? undefined : statusFilter],
     queryFn: () =>
       peersApi.list({
@@ -372,7 +372,7 @@ function PeersContent() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total Peers</p>
-              <p className="text-2xl font-semibold">{allPeers.length}</p>
+              <p className="text-2xl font-semibold">{allData ? allPeers.length : "-"}</p>
             </div>
             <Server className="size-8 text-muted-foreground/30" />
           </CardContent>
@@ -382,7 +382,7 @@ function PeersContent() {
             <div>
               <p className="text-sm text-muted-foreground">Online</p>
               <p className="text-2xl font-semibold text-emerald-600">
-                {onlineCount}
+                {allData ? onlineCount : "-"}
               </p>
             </div>
             <Wifi className="size-8 text-emerald-200" />
@@ -393,7 +393,7 @@ function PeersContent() {
             <div>
               <p className="text-sm text-muted-foreground">Syncing</p>
               <p className="text-2xl font-semibold text-blue-600">
-                {syncingCount}
+                {allData ? syncingCount : "-"}
               </p>
             </div>
             <Loader2 className="size-8 text-blue-200" />
@@ -427,7 +427,7 @@ function PeersContent() {
       </div>
 
       {/* Table */}
-      {peers.length === 0 && !isLoading && statusFilter === "__all__" ? (
+      {peers.length === 0 && !isLoading && !error && statusFilter === "__all__" ? (
         <EmptyState
           icon={Server}
           title="No peers"
@@ -444,6 +444,8 @@ function PeersContent() {
           columns={columns}
           data={peers}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(p) => p.id}
           emptyMessage="No peers with this status."
         />

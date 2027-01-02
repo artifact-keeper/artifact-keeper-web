@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { ListError } from "@/components/common/list-error";
 import { MCP_PRINCIPAL_LABELS, McpNamespaceGrantDialog } from "./mcp-namespace-grant-dialog";
 
 /**
@@ -59,8 +60,12 @@ export function McpNamespaceGrants({ repositories }: { repositories: Repository[
         <div className="space-y-2" role="status" aria-busy="true">
           <Skeleton className="h-10 w-full" />
         </div>
-      ) : grants.isError ? (
-        <p role="alert" className="text-sm text-destructive">Couldn&apos;t load the namespace grants.</p>
+      ) : grants.isError && !grants.data ? (
+        <ListError
+          title="Couldn't load the namespace grants."
+          error={grants.error}
+          onRetry={grants.refetch}
+        />
       ) : (
         <GrantsTable repoKey={repo.key} grants={grants.data ?? []} />
       )}

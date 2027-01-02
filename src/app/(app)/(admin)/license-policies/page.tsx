@@ -104,7 +104,7 @@ export default function LicensePoliciesPage() {
   const [form, setForm] = useState<PolicyForm>(EMPTY_FORM);
 
   // -- queries --
-  const { data: policies, isLoading } = useQuery({
+  const { data: policies, isLoading, error, refetch } = useQuery({
     queryKey: ["license-policies"],
     queryFn: () => sbomApi.listPolicies(),
     enabled: !!user?.is_admin,
@@ -381,7 +381,7 @@ export default function LicensePoliciesPage() {
         }
       />
 
-      {!isLoading && (policies?.length ?? 0) === 0 ? (
+      {!isLoading && !error && (policies?.length ?? 0) === 0 ? (
         <EmptyState
           icon={Scale}
           title="No license policies"
@@ -398,6 +398,8 @@ export default function LicensePoliciesPage() {
           columns={columns}
           data={policies ?? []}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           emptyMessage="No policies found."
           rowKey={(p) => p.id}
           onRowClick={handleEdit}
@@ -485,12 +487,12 @@ export default function LicensePoliciesPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Action on Violation</Label>
+              <Label htmlFor="policy-action">Action on Violation</Label>
               <Select
                 value={form.action}
                 onValueChange={(v) => setForm((f) => ({ ...f, action: v as PolicyAction }))}
               >
-                <SelectTrigger>
+                <SelectTrigger id="policy-action" aria-describedby="policy-action-scope">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -509,11 +511,16 @@ export default function LicensePoliciesPage() {
                   <SelectItem value="block">
                     <div className="flex items-center gap-2">
                       <ShieldAlert className="size-4 text-red-500" />
-                      Block (prevent download)
+                      Block (refuse promotion)
                     </div>
                   </SelectItem>
                 </SelectContent>
               </Select>
+              <p id="policy-action-scope" className="text-xs text-muted-foreground">
+                Hosted downloads are unaffected. Remote downloads can be blocked
+                only when the backend supports license enforcement and “Scan on
+                proxy download” is enabled.
+              </p>
             </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="policy-unknown">Allow Unknown Licenses</Label>

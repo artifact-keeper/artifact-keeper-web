@@ -23,6 +23,8 @@ vi.mock("lucide-react", () => {
   };
   return {
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
     ScrollText: stub("ScrollText"),
     Download: stub("Download"),
     Loader2: stub("Loader2"),
@@ -181,7 +183,9 @@ const EVENT = {
 
 /** Answer the audit list query. */
 function queryState({
-  audit = { data: undefined as unknown, isLoading: false, isError: false, isFetching: false },
+  audit = { data: undefined, isLoading: false, isFetching: false },
+}: {
+  audit?: { data: unknown; isLoading: boolean; isFetching: boolean; error?: Error; refetch?: () => void };
 } = {}) {
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey?.[0] === "admin-audit-log") return audit;
@@ -216,7 +220,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [{ ...EVENT, actor_username: "alice-admin" }], total: 1, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -245,7 +248,6 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -262,7 +264,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -277,7 +278,8 @@ describe("AuditLogPage", () => {
       audit: {
         data: undefined,
         isLoading: false,
-        isError: true,
+        error: new Error("down"),
+        refetch: vi.fn(),
         isFetching: false,
       },
     });
@@ -292,7 +294,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -319,7 +320,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -357,7 +357,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [EVENT], total: 300, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -381,7 +380,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -434,7 +432,6 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -445,6 +442,25 @@ describe("AuditLogPage", () => {
     // The long payload preview is truncated to 80 chars with an ellipsis.
     const expectedPreview = `${JSON.stringify(longDetails).slice(0, 80)}…`;
     expect(screen.getByText(expectedPreview)).toBeInTheDocument();
+  });
+
+  it("shows a license refusal and keeps the original event on hover", () => {
+    const details = { path: "pkg.tgz", license_reason: "a package declares a prohibited license" };
+    queryState({
+      audit: {
+        data: {
+          items: [{ ...EVENT, action: "PROXY_SCAN_BLOCKED", details }],
+          total: 1,
+          page: 1,
+          per_page: 50,
+        },
+        isLoading: false,
+        isFetching: false,
+      },
+    });
+    render(<AuditLogPage />);
+    expect(screen.getByText("pkg.tgz blocked by license policy because a package declares a prohibited license"))
+      .toHaveAttribute("title", JSON.stringify(details, null, 2));
   });
 
   it("renders an allowlist change with the previous and current entry counts", () => {
@@ -471,7 +487,6 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -491,7 +506,6 @@ describe("AuditLogPage export", () => {
       audit: {
         data: { items: [EVENT], total, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });

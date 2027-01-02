@@ -4,7 +4,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { GitPullRequestArrow, Plus, Trash2, Pencil, FlaskConical, AlertCircle, RotateCcw, Loader2, ArrowRight } from "lucide-react";
+import { GitPullRequestArrow, Plus, Trash2, Pencil, FlaskConical, Loader2, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -13,7 +13,7 @@ import {
   type CreatePromotionRuleRequest,
 } from "@/lib/api/promotion-rules";
 import { useRepositories } from "@/hooks/use-repositories";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { ListError } from "@/components/common/list-error";
 
 const QUERY_KEY = ["promotion-rules"];
 const SEVERITIES = ["any", "low", "medium", "high", "critical"] as const;
@@ -102,7 +103,7 @@ export default function PromotionRulesPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [deleteTarget, setDeleteTarget] = useState<PromotionRule | null>(null);
 
-  const { data: rules, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: rules, isLoading, isError, error, refetch } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => promotionRulesApi.list(),
     enabled: !!user?.is_admin,
@@ -267,15 +268,12 @@ export default function PromotionRulesPage() {
       )}
 
       {!isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load promotion rules</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RotateCcw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load promotion rules"
+          error={error}
+          onRetry={refetch}
+          stale={rows.length > 0}
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (
@@ -286,7 +284,7 @@ export default function PromotionRulesPage() {
         </div>
       )}
 
-      {!isLoading && !isError && rows.length > 0 && (
+      {!isLoading && rows.length > 0 && (
         <ul className="divide-y rounded-md border">
           {rows.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-4 px-4 py-3">

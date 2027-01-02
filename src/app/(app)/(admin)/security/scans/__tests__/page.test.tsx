@@ -182,13 +182,13 @@ function scan(over: Record<string, unknown> = {}) {
 
 let lastStatusSent: string | undefined;
 
-function setup(items: unknown[], total = items.length, isError = false) {
+function setup(items: unknown[] | undefined, total = items?.length ?? 0, isError = false) {
   lastStatusSent = undefined;
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey[1] === "scans") {
       lastStatusSent = opts.queryKey[4];
       return {
-        data: { items, total },
+        data: items && { items, total },
         isLoading: false,
         isFetching: false,
         isError,
@@ -286,10 +286,18 @@ describe("SecurityScansPage not_applicable rows", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no notice and no rows when the listing failed", () => {
-    setup([scan({ id: "na", status: "not_applicable" })], 1, true);
+  it("shows the error and neither a notice nor an empty table when the listing failed", () => {
+    setup(undefined, 0, true);
     render(<SecurityScansPage />);
-    expect(screen.getByTestId("empty")).toBeInTheDocument();
+    expect(screen.getByTestId("scans-error")).toHaveTextContent("bad status");
+    expect(screen.queryByTestId("scans-table")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps the rows when only a refresh failed (#1384)", () => {
+    setup([scan({ id: "old" })], 1, true);
+    render(<SecurityScansPage />);
+    expect(screen.getByTestId("scans-error")).toHaveTextContent("Couldn't refresh");
+    expect(screen.getByTestId("row-old")).toBeInTheDocument();
   });
 });

@@ -3,14 +3,14 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Info } from "lucide-react";
+import { Info } from "lucide-react";
 
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { proxyBlockedApi } from "@/lib/api/proxy-blocked";
-import { isForbiddenError, toUserMessage } from "@/lib/error-utils";
+import { isForbiddenError } from "@/lib/error-utils";
 import type { ProxyBlockedItem, ProxyWouldBlockSummary } from "@/types/proxy-blocked";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { VulnIdLink } from "@/components/common/vuln-id-link";
+import { ListError } from "@/components/common/list-error";
 
 const ANY_SEVERITY = "__all__";
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
@@ -166,7 +167,7 @@ function ProxyBlockedContent() {
   // Costly on a large catalog: the preview grades every repository's verdicts and
   // counts its catalog (artifact-keeper#5232). So it runs only on request, and
   // never on an interval.
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [
       "security",
       "proxy-blocked",
@@ -344,15 +345,20 @@ function ProxyBlockedContent() {
       )}
 
       {isError && (
-        <Alert variant="destructive" data-testid="proxy-blocked-error">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Could not load proxy-blocked files</AlertTitle>
-          <AlertDescription>
-            {isForbiddenError(error)
+        <ListError
+          className="rounded-md border"
+          data-testid="proxy-blocked-error"
+          title="Could not load proxy-blocked files"
+          message={
+            isForbiddenError(error)
               ? "This list covers every repository, so it needs an instance administrator signed in with an unrestricted credential."
-              : toUserMessage(error, "The list could not be loaded.")}
-          </AlertDescription>
-        </Alert>
+              : undefined
+          }
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
       )}
 
       {wouldBlock && data?.would_block_summary && (
@@ -362,7 +368,7 @@ function ProxyBlockedContent() {
         />
       )}
 
-      {!isError && (
+      {(data || !isError) && (
         <DataTable
           columns={columns}
           data={data?.items ?? []}

@@ -266,7 +266,7 @@ export default function SecurityPoliciesPage() {
   });
 
   // -- queries --
-  const { data: policies, isLoading } = useQuery({
+  const { data: policies, isLoading, error, refetch } = useQuery({
     queryKey: ["security", "policies"],
     queryFn: securityApi.listPolicies,
   });
@@ -504,6 +504,8 @@ export default function SecurityPoliciesPage() {
         columns={columns}
         data={policies ?? []}
         loading={isLoading}
+        error={error}
+        onRetry={refetch}
         emptyMessage="No security policies defined yet."
         rowKey={(r) => r.id}
       />

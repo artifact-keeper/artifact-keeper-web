@@ -42,7 +42,7 @@ import { repositoriesApi } from "@/lib/api/repositories";
 import { artifactsApi } from "@/lib/api/artifacts";
 import { securityApi } from "@/lib/api/security";
 import { quarantineApi } from "@/lib/api/quarantine";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { mutationErrorToast, isNotFoundError } from "@/lib/error-utils";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { isPluginBackedRepo, repoFormatLabel } from "@/lib/repo-format";
 import {
@@ -216,6 +216,7 @@ import { effectiveMaxUpload, QuotaRefusalError } from "@/lib/quota";
 import { quotaKeys } from "@/lib/api/quota";
 import { RepoSetupGuide } from "@/components/setup/repo-setup-guide";
 import { CiTokenCard } from "@/components/setup/ci-token-dialog";
+import { ListError } from "@/components/common/list-error";
 import { repodataRootExample, validateRepodataUploadPath } from "@/lib/rpm-repodata";
 
 interface RepoDetailContentProps {
@@ -292,7 +293,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   const [secEdits, setSecEdits] = useState<Partial<UpsertScanConfigRequest>>({});
 
   // --- queries ---
-  const { data: repository, isLoading: repoLoading } = useQuery({
+  const { data: repository, isLoading: repoLoading, error: repoError, refetch: refetchRepo } = useQuery({
     queryKey: ["repository", repoKey],
     queryFn: () => repositoriesApi.get(repoKey),
     enabled: !!repoKey,
@@ -402,7 +403,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     [router, searchParams],
   );
 
-  const { data: artifactsData, isLoading: artifactsLoading } = useQuery({
+  const { data: artifactsData, isLoading: artifactsLoading, error: artifactsError, refetch: refetchArtifacts } = useQuery({
     queryKey: [
       "artifacts",
       repoKey,
@@ -558,7 +559,8 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     queryKey: ["health"],
     queryFn: () => adminApi.getHealth(),
     staleTime: 5 * 60 * 1000,
-    enabled: !!user?.is_admin,
+    // The Docker tag view reads the version for its multi-arch badge
+    enabled: !!user?.is_admin || isDockerGrouped,
   });
   const secFirstSaveLocks =
     !!user?.is_admin &&
@@ -1291,6 +1293,16 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     );
   }
 
+  if (!repository && repoError && !isNotFoundError(repoError)) {
+    return (
+      <ListError
+        title="Couldn't load this repository"
+        error={repoError}
+        onRetry={refetchRepo}
+      />
+    );
+  }
+
   if (!repository) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-muted-foreground">
@@ -1656,6 +1668,8 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
               }
               components={artifactsData?.components ?? []}
               loading={artifactsLoading}
+              error={artifactsError}
+              onRetry={refetchArtifacts}
               total={artifactsData?.pagination?.total}
               page={page}
               pageSize={pageSize}
@@ -1684,6 +1698,8 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                   setPage(1);
                 }}
                 loading={artifactsLoading}
+                error={artifactsError}
+                onRetry={refetchArtifacts}
                 emptyMessage={emptyNotice ?? "No artifacts match your search."}
                 rowKey={(a) => a.id}
                 onRowClick={showDetail}
@@ -1700,6 +1716,9 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
             <DockerTagList
               tags={artifactsData?.docker_tags ?? []}
               loading={artifactsLoading}
+              backendVersion={health?.version}
+              error={artifactsError}
+              onRetry={refetchArtifacts}
               total={artifactsData?.pagination?.total}
               page={page}
               pageSize={pageSize}
@@ -1740,6 +1759,8 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 setPage(1);
               }}
               loading={artifactsLoading}
+              error={artifactsError}
+              onRetry={refetchArtifacts}
               emptyMessage={emptyNotice ?? "No artifacts in this repository."}
               rowKey={(a) => a.id}
               onRowClick={showDetail}
