@@ -256,7 +256,10 @@ export default function GroupsPage() {
       header: "Description",
       accessor: (g) => g.description ?? "",
       cell: (g) => (
-        <span className="text-sm text-muted-foreground line-clamp-1">
+        <span
+          className="block max-w-xs truncate text-sm text-muted-foreground"
+          title={g.description || undefined}
+        >
           {g.description || "\u2014"}
         </span>
       ),
