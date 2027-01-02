@@ -798,7 +798,8 @@ export default function ServiceAccountsPage() {
               if (editAccount) {
                 updateMutation.mutate({
                   id: editAccount.id,
-                  display_name: editDisplayName || undefined,
+                  // Empty clears it; a missing field means "unchanged" (#1468).
+                  display_name: editDisplayName,
                 });
               }
             }}

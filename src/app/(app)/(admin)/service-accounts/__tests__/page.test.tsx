@@ -606,3 +606,17 @@ describe("ServiceAccountsPage — service account token defaults (artifact-keepe
     expect(screen.getByText(/this token will be refused everywhere/)).toBeInTheDocument();
   });
 });
+
+describe("ServiceAccountsPage — edit the description", () => {
+  it("sends an emptied description, so that it is cleared (#1468)", () => {
+    render(<ServiceAccountsPage />);
+    fireEvent.click(screen.getAllByTestId("icon-Pencil")[0].closest("button")!);
+    const field = screen.getByLabelText("Description");
+    expect(field).toHaveValue("CI");
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const sent = mutationResults.flatMap((r) => r.mutate.mock.calls.map(([arg]) => arg));
+    expect(sent).toEqual([{ id: "sa-1", display_name: "" }]);
+  });
+});
