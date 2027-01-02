@@ -39,6 +39,7 @@ vi.mock("@/providers/auth-provider", () => ({
 const mockUseQuery = vi.fn();
 const mockUseMutation = vi.fn();
 const mockInvalidateQueries = vi.fn();
+vi.mock("@/components/common/repository-picker");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: any) => mockUseQuery(opts),
   useMutation: (opts: any) => mockUseMutation(opts),

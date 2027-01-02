@@ -1,4 +1,10 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useMemo } from "react";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import {
   repositoriesApi,
   type ListRepositoriesParams,
@@ -70,3 +76,75 @@ export function useAllRepositories(
     enabled: options?.enabled,
   });
 }
+
+export type RepositoryScope = Pick<ListRepositoriesParams, "format" | "repo_type">;
+
+const EVERY_REPOSITORY: readonly RepositoryScope[] = [{}];
+
+/**
+ * Repositories whose key or name contains `q`, searched on the server and read
+ * page by page. The listing takes one format and one type, so a choice of
+ * several ("local or staging") is one scope each, read side by side.
+ */
+export function useRepositorySearch(
+  q: string,
+  scopes: readonly RepositoryScope[] = EVERY_REPOSITORY,
+  options?: UseRepositoriesOptions,
+) {
+  const query = useInfiniteQuery({
+    queryKey: [...QUERY_KEYS.REPOSITORIES, "search", scopes, q],
+    queryFn: async ({ pageParam: page }) => {
+      const results = await Promise.all(
+        scopes.map((scope) =>
+          repositoriesApi.list({ ...scope, q: q || undefined, page, per_page: MAX_PAGE_SIZE }),
+        ),
+      );
+      return {
+        items: results.flatMap((r) => r.items),
+        next: results.some((r) => page < (r.pagination?.total_pages ?? 1)) ? page + 1 : undefined,
+      };
+    },
+    initialPageParam: 1,
+    getNextPageParam: (last) => last.next,
+    // Keep the list on screen while the next search loads, but never offer
+    // repositories of another scope.
+    placeholderData: (previous, previousQuery) =>
+      JSON.stringify(previousQuery?.queryKey[2]) === JSON.stringify(scopes) ? previous : undefined,
+    enabled: options?.enabled,
+  });
+  const repositories = useMemo(() => {
+    const byId = new Map<string, Repository>();
+    for (const r of query.data?.pages.flatMap((p) => p.items) ?? []) byId.set(r.id, r);
+    return [...byId.values()];
+  }, [query.data]);
+  return { ...query, repositories };
+}
+
+/**
+ * The repositories with these ids (or keys), for rows that carry nothing else.
+ * The backend has no lookup by id, so this reads the listing page by page and
+ * stops as soon as all of them are found.
+ */
+export function useRepositoryLookup(
+  values: readonly (string | null | undefined)[],
+  by: "id" | "key" = "id",
+): ReadonlyMap<string, Repository> {
+  const wanted = [...new Set(values.filter((v): v is string => !!v))].sort();
+  const { data } = useQuery({
+    queryKey: [...QUERY_KEYS.REPOSITORIES, "lookup", by, wanted],
+    queryFn: async () => {
+      const found = new Map<string, Repository>();
+      for (let page = 1; ; page++) {
+        const res = await repositoriesApi.list({ page, per_page: MAX_PAGE_SIZE });
+        for (const r of res.items) if (wanted.includes(r[by])) found.set(r[by], r);
+        const last = page >= (res.pagination?.total_pages ?? 1) || res.items.length === 0;
+        if (last || found.size === wanted.length) return found;
+      }
+    },
+    enabled: wanted.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  return data ?? NO_REPOSITORIES;
+}
+
+const NO_REPOSITORIES: ReadonlyMap<string, Repository> = new Map();

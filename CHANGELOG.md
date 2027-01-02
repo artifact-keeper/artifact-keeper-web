@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every repository can be picked** (#1331) - many forms and filters loaded at most 100 repositories and offered nothing to find the others, so a repository further down the alphabet could not be chosen, and some tables showed its id instead of its name. They now share one picker that searches by key or name on the server, loads more on request, keeps the chosen repository visible, and shows a failed request with a retry. Tables that only hold repository ids look up the names of all of them.
+
 ## [1.13.5] - 2027-01-01
 
 42 bugs in search, the package pages, the Setup Guide, analytics, and how the pages show failed requests. Seven of them were fixed by contributors. No new features.
