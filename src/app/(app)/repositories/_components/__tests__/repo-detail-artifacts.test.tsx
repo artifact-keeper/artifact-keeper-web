@@ -551,3 +551,35 @@ describe("the Upload tab", () => {
     expect(!!screen.queryByText("Drop a file here, or click to browse")).toBe(offered);
   });
 });
+
+describe("cached package views (#1480)", () => {
+  const keys = [
+    ["packages", "", 1],
+    ["repo-packages", "demo", ""],
+    ["package-detail", "p1", "demo"],
+    ["package-versions", "p1"],
+  ];
+  const stale = () => keys.map((k) => client.getQueryState(k)?.isInvalidated);
+  const seed = () => keys.forEach((k) => client.setQueryData(k, {}));
+
+  it("are out of date after a deletion", async () => {
+    renderRepo();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete config.yaml" }));
+    seed();
+    expect(stale()).toEqual([false, false, false, false]);
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+    );
+    await waitFor(() => expect(stale()).toEqual([true, true, true, true]));
+  });
+
+  it("are out of date after an upload", async () => {
+    h.artifacts.upload.mockResolvedValue(ROW);
+    renderRepo({}, "tab=upload");
+    await screen.findByText("Drop a file here, or click to browse");
+    seed();
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["x"], "a.txt"));
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(stale()).toEqual([true, true, true, true]));
+  });
+});

@@ -102,7 +102,7 @@ import { CacheOnlyBadge } from "./upstream-mode-badge";
 import { useUpstreamMode } from "@/hooks/use-upstream-mode";
 import { ScanOnProxyNote } from "./scan-on-proxy-note";
 import { ArtifactOriginSection } from "./artifact-origin-section";
-import { artifactDetailKey, artifactScansKey } from "@/lib/query-keys";
+import { artifactDetailKey, artifactScansKey, invalidateGroup } from "@/lib/query-keys";
 import { PackagesTabContent } from "./packages-tab-content";
 import {
   isMcpFormat,
@@ -624,15 +624,22 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   const showScanOnProxyNote = proxiesUpstream && !formatHandlersPending;
 
   // --- mutations ---
+  // After a file was added or deleted here. The packages are built from the
+  // files, so the Packages tab and the package pages change too (#1480).
+  const invalidateContents = useCallback(() => {
+    for (const key of ["artifacts", "artifact-tree", "repository"]) {
+      queryClient.invalidateQueries({ queryKey: [key, repoKey] });
+    }
+    invalidateGroup(queryClient, "artifacts");
+  }, [repoKey, queryClient]);
+
   const deleteMutation = useMutation({
     mutationFn: (path: string) =>
       isMcpRepo
         ? Promise.reject(new Error(MCP_GENERIC_DELETE_REASON))
         : artifactsApi.delete(repoKey, path),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
-      queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
-      queryClient.invalidateQueries({ queryKey: ["repository", repoKey] });
+      invalidateContents();
       setDeleteTarget(null);
       setDetailOpen(false);
       setSelectedArtifact(null);
@@ -845,18 +852,10 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
         }
         throw err;
       }
-      queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
-      queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
-      queryClient.invalidateQueries({ queryKey: ["repository", repoKey] });
+      invalidateContents();
     },
-    [repoKey, queryClient]
+    [repoKey, queryClient, invalidateContents]
   );
-
-  const handleChunkedComplete = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["artifacts", repoKey] });
-    queryClient.invalidateQueries({ queryKey: ["artifact-tree", repoKey] });
-    queryClient.invalidateQueries({ queryKey: ["repository", repoKey] });
-  }, [repoKey, queryClient]);
 
   const showDetail = useCallback((artifact: Artifact) => {
     setSelectedArtifact(artifact);
@@ -1795,7 +1794,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 onUpload={handleUpload}
                 showPathInput
                 repositoryKey={repoKey}
-                onChunkedComplete={handleChunkedComplete}
+                onChunkedComplete={invalidateContents}
                 maxUploadSizeBytes={effectiveMaxUpload(
                   systemConfig.max_upload_size_bytes,
                   instanceQuota?.maxUploadBytes
