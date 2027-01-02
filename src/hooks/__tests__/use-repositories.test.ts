@@ -16,7 +16,7 @@ vi.mock("@/lib/api/repositories", () => ({
   },
 }));
 
-import { repositoryListKey, useRepositories } from "../use-repositories";
+import { repositoryListKey, useAllRepositories, useRepositories } from "../use-repositories";
 import { QUERY_KEYS } from "@/lib/query-keys";
 
 describe("repositoryListKey", () => {
@@ -34,6 +34,24 @@ describe("repositoryListKey", () => {
   it("shares the QUERY_KEYS.REPOSITORIES prefix so prefix invalidation matches (#669)", () => {
     const key = repositoryListKey({ per_page: 1000 });
     expect(key[0]).toBe(QUERY_KEYS.REPOSITORIES[0]);
+  });
+});
+
+describe("useAllRepositories (#1442)", () => {
+  it("reads every page with the same filters", async () => {
+    vi.clearAllMocks();
+    mockList.mockImplementation(async ({ page }: { page: number }) => ({
+      items: [{ key: `repo-${page}` }],
+      pagination: { page, per_page: 100, total: 3, total_pages: 3 },
+    }));
+    useAllRepositories({ format: "npm" }, { enabled: false });
+    const opts = mockUseQuery.mock.calls[0][0];
+    expect(opts.queryKey).toEqual(["repositories", "all", { format: "npm" }]);
+    expect(opts.enabled).toBe(false);
+    expect(await opts.queryFn()).toEqual([{ key: "repo-1" }, { key: "repo-2" }, { key: "repo-3" }]);
+    expect(mockList.mock.calls.map(([p]) => p)).toEqual(
+      [1, 2, 3].map((page) => ({ format: "npm", page, per_page: 100 })),
+    );
   });
 });
 

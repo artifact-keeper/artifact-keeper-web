@@ -608,7 +608,6 @@ export function RepositoriesContent() {
         deleteRepo={dialogRepo}
         onDeleteConfirm={(key) => deleteMutation.mutate(key)}
         deletePending={deleteMutation.isPending}
-        availableRepos={items}
         pluginFormats={pluginFormats}
       />
     </div>

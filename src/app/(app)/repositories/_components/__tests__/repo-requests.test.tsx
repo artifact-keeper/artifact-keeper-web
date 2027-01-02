@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 
 /**
@@ -71,8 +71,10 @@ interface Sent {
 }
 /** Every request that changes something, in order. */
 let sent: Sent[];
-/** The one repository on the server. */
+/** The repository the forms work on. */
 let stored: Record<string, unknown>;
+/** Further repositories in the list. */
+let others: Record<string, unknown>[];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -87,10 +89,26 @@ async function server(input: Request | string | URL, init?: RequestInit): Promis
 
   const own = `/api/v1/repositories/${stored.key as string}`;
   if (url.pathname === "/api/v1/repositories" && method === "GET") {
+    const query = url.searchParams;
+    const q = (query.get("q") ?? "").toLowerCase();
+    const format = query.get("format");
+    const found = [stored, ...others].filter(
+      (r) => String(r.key).toLowerCase().includes(q) && (!format || r.format === format),
+    );
+    const page = Number(query.get("page") ?? 1);
+    const perPage = Math.min(Number(query.get("per_page") ?? 20), 100);
     return json({
-      items: [stored],
-      pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 },
+      items: found.slice((page - 1) * perPage, page * perPage),
+      pagination: {
+        page,
+        per_page: perPage,
+        total: found.length,
+        total_pages: Math.ceil(found.length / perPage),
+      },
     });
+  }
+  if (url.pathname === "/api/v1/repositories" && method === "POST") {
+    return json({ ...stored, ...body, id: "new" }, 201);
   }
   if (url.pathname === own && method === "GET") return json(stored);
   if (url.pathname === own && method === "PATCH") {
@@ -116,6 +134,7 @@ beforeEach(() => {
   router.replace.mockClear();
   vi.stubGlobal("fetch", server);
   sent = [];
+  others = [];
   stored = {
     id: "r1",
     key: "demo",
@@ -174,6 +193,52 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   );
   fireEvent.change(select!, { target: { value: option } });
 };
+
+describe("creating a repository while the list shows something else (#1442)", () => {
+  async function openCreateDialog() {
+    renderWithClient(<RepositoriesContent />);
+    await screen.findByRole("button", { name: "Edit demo" });
+    click("Create Repository");
+    return within(await screen.findByRole("dialog"));
+  }
+
+  it("offers members from every page and sends the chosen one", async () => {
+    others = Array.from({ length: 120 }, (_, i) => {
+      const key = `npm-${String(i).padStart(3, "0")}`;
+      return { ...stored, id: key, key, name: key, format: "npm" };
+    });
+    const dialog = await openCreateDialog();
+    const selects = dialog.getAllByRole("combobox");
+    pick("npm", selects);
+    pick("virtual", selects);
+    fireEvent.click(await dialog.findByLabelText(/npm-119/));
+    expect(dialog.getAllByRole("checkbox", { name: /npm-/ })).toHaveLength(120);
+
+    type("Key", "npm-all");
+    type("Name", "All of npm");
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({
+      format: "npm",
+      repo_type: "virtual",
+      member_repos: [{ repo_key: "npm-119", priority: 1 }],
+    });
+  });
+
+  it("says that a key is taken although its repository is not on the page", async () => {
+    others = Array.from({ length: 120 }, (_, i) => {
+      const key = `repo-${String(i).padStart(3, "0")}`;
+      return { ...stored, id: key, key, name: key };
+    });
+    const dialog = await openCreateDialog();
+    type("Key", "Repo-119");
+    expect(await dialog.findByText(/already taken/)).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Create" })).toHaveProperty("disabled", true);
+
+    type("Key", "repo-1199");
+    expect(dialog.queryByText(/already taken/)).toBeNull();
+  });
+});
 
 describe("renaming a repository in Settings (#1402)", () => {
   it("moves the page to the new key", async () => {

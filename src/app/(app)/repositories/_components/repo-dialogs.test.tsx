@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, within, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, within, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RepoDialogs } from './repo-dialogs';
 import type { FormatHandler } from '@/lib/api/format-handlers';
@@ -19,9 +19,17 @@ vi.mock('@/hooks/use-format-handlers', () => ({
 }));
 const reposState = vi.hoisted(() => ({
   data: undefined as { items: import('@/types').Repository[] } | undefined,
+  membersLoading: false,
+  membersError: null as Error | null,
 }));
 vi.mock('@/hooks/use-repositories', () => ({
   useRepositories: () => reposState,
+  useAllRepositories: () => ({
+    data: reposState.data?.items,
+    isLoading: reposState.membersLoading,
+    isError: reposState.membersError !== null,
+    error: reposState.membersError,
+  }),
 }));
 
 const depthSupport = vi.hoisted(() => ({
@@ -119,6 +127,8 @@ beforeEach(() => {
   depthSupport.isLoading = false;
   formatHandlersState.data = undefined;
   reposState.data = undefined;
+  reposState.membersLoading = false;
+  reposState.membersError = null;
 });
 
 const defaultProps = {
@@ -138,7 +148,6 @@ const defaultProps = {
   deleteRepo: null,
   onDeleteConfirm: vi.fn(),
   deletePending: false,
-  availableRepos: [],
 };
 
 /**
@@ -361,30 +370,30 @@ describe('RepoDialogs - Create Dialog', () => {
 
   it('shows key-taken error when key matches existing repo', async () => {
     const user = userEvent.setup();
+    reposState.data = { items: [mockEditRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[mockEditRepo]}
       />
     );
     const dialog = screen.getByRole('dialog');
     const keyInput = within(dialog).getByPlaceholderText('my-repo');
     await user.type(keyInput, 'test-repo');
-    expect(within(dialog).getByText(/already taken/i)).toBeTruthy();
+    expect(await within(dialog).findByText(/already taken/i)).toBeTruthy();
   });
 
   it('disables submit when key is taken', async () => {
     const user = userEvent.setup();
+    reposState.data = { items: [mockEditRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[mockEditRepo]}
       />
     );
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByPlaceholderText('my-repo'), 'test-repo');
     const submit = within(dialog).getByRole('button', { name: /^create$/i });
-    expect(submit).toHaveProperty('disabled', true);
+    await waitFor(() => expect(submit).toHaveProperty('disabled', true));
   });
 
   it('calls onCreateOpenChange(false) when cancel is clicked', async () => {
@@ -426,12 +435,12 @@ describe('RepoDialogs - Create Dialog', () => {
   });
 
   it('shows virtual member selection when virtual type is selected', () => {
+    reposState.data = {
+      items: [{ ...mockEditRepo, key: 'local-1', name: 'Local 1', format: 'generic', repo_type: 'local' }],
+    };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[
-          { ...mockEditRepo, key: 'local-1', name: 'Local 1', format: 'generic', repo_type: 'local' },
-        ]}
       />
     );
 
@@ -1546,11 +1555,11 @@ describe('RepoDialogs - Virtual Member Selection', () => {
       repo_type: 'remote' as const,
     };
 
+    reposState.data = { items: [localRepo, remoteRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo, remoteRepo]}
       />
     );
 
@@ -1907,11 +1916,11 @@ describe('RepoDialogs - Virtual Member Selection', () => {
       repo_type: 'remote' as const,
     };
 
+    reposState.data = { items: [localRepo, remoteRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo, remoteRepo]}
       />
     );
 
@@ -2257,6 +2266,19 @@ describe('RepoDialogs - member-less virtual repo (#754)', () => {
     vi.clearAllMocks();
   });
 
+  it('tells loading and failing apart from having no member candidates (#1442)', () => {
+    reposState.membersLoading = true;
+    const { rerender } = render(<RepoDialogs {...defaultProps} />);
+    fireEvent.change(screen.getAllByTestId('mock-select')[1], { target: { value: 'virtual' } });
+    expect(screen.getByText('Loading repositories...')).toBeTruthy();
+
+    reposState.membersLoading = false;
+    reposState.membersError = new Error('backend down');
+    rerender(<RepoDialogs {...defaultProps} />);
+    expect(screen.getByRole('alert').textContent).toBe('backend down');
+    expect(screen.queryByText(/local or remote repositories available/i)).toBeNull();
+  });
+
   // The backend rejects an explicit empty member list, so creating a
   // member-less virtual repo must omit the member_repos key entirely.
   it('omits member_repos when a virtual repo has no members selected', async () => {
@@ -2270,11 +2292,11 @@ describe('RepoDialogs - member-less virtual repo (#754)', () => {
       repo_type: 'local' as const,
     };
 
+    reposState.data = { items: [localRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo]}
       />
     );
 

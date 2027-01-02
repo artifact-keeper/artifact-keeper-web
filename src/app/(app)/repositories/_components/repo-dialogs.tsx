@@ -16,7 +16,7 @@ import { DEFAULT_UPSTREAM_URLS } from "../_lib/default-upstream-urls";
 import type { UpstreamMode } from "@/lib/upstream-mode";
 import { useRpmRepodataCapabilities } from "@/hooks/use-rpm-repodata-capabilities";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useAllRepositories, useRepositories } from "@/hooks/use-repositories";
 import {
   backendSupportsMcp,
   hasMcpConfig,
@@ -154,8 +154,6 @@ interface RepoDialogsProps {
   deleteRepo: Repository | null;
   onDeleteConfirm: (key: string) => void;
   deletePending: boolean;
-  // Available repos for virtual repo member selection
-  availableRepos?: Repository[];
   /**
    * Enabled WASM plugin format handlers offered as custom layouts in the
    * create dialog's format selector (#591). Empty/omitted when no plugins
@@ -182,7 +180,6 @@ export function RepoDialogs({
   deleteRepo,
   onDeleteConfirm,
   deletePending,
-  availableRepos = [],
   pluginFormats = [],
 }: RepoDialogsProps) {
   // Create form state
@@ -341,23 +338,36 @@ export function RepoDialogs({
   const editQuotaValue = editQuotaOverrides.value ?? editQuotaDefaults.value;
   const editQuotaUnit = editQuotaOverrides.unit ?? editQuotaDefaults.unit;
 
-  // Key validation - check if key is already taken
-  const keyTaken = useMemo(() => {
-    if (!createForm.key || createForm.key.length < 2) {
-      return false;
-    }
-    return availableRepos.some(
-      (r) => r.key.toLowerCase() === createForm.key.toLowerCase()
-    );
-  }, [createForm.key, availableRepos]);
+  // Key validation - ask the backend whether the key is already taken. The
+  // page's own list is filtered and paged, so it cannot answer that (#1442).
+  // One page of matches is read: should a very short key have more than that,
+  // the backend still refuses the duplicate on Create.
+  const [keyToCheck, setKeyToCheck] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyToCheck(createForm.key), 300);
+    return () => clearTimeout(timer);
+  }, [createForm.key]);
+  const { data: keyMatches } = useRepositories(
+    { q: keyToCheck, per_page: 100 },
+    { enabled: createOpen && keyToCheck.length >= 2 },
+  );
+  const keyTaken =
+    createForm.key.length >= 2 &&
+    !!keyMatches?.items.some((r) => r.key.toLowerCase() === createForm.key.toLowerCase());
 
-  // Filter repos that can be members (local and remote, same format)
+  // Repos that can be members (local and remote, same format), from every
+  // page. A plugin layout's key is no format the list can be filtered by.
+  const membersSupported = FORMAT_OPTIONS.some((o) => o.value === createForm.format);
+  const memberCandidates = useAllRepositories(
+    { format: createForm.format },
+    { enabled: createOpen && createForm.repo_type === "virtual" && membersSupported },
+  );
   const eligibleMembers = useMemo(() => {
-    return availableRepos.filter(
+    return (memberCandidates.data ?? []).filter(
       (r) => (r.repo_type === "local" || r.repo_type === "remote") &&
              r.format === createForm.format
     );
-  }, [availableRepos, createForm.format]);
+  }, [memberCandidates.data, createForm.format]);
 
   // Edit form state — derived from editRepo, with local overrides
   const editFormDefaults = useMemo(() => ({
@@ -767,7 +777,13 @@ export function RepoDialogs({
             {createForm.repo_type === "virtual" && (
               <div className="space-y-2">
                 <Label>Member Repositories</Label>
-                {eligibleMembers.length === 0 ? (
+                {memberCandidates.isLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading repositories...</p>
+                ) : memberCandidates.isError ? (
+                  <p role="alert" className="text-sm text-red-500">
+                    {toUserMessage(memberCandidates.error, "Failed to load repositories")}
+                  </p>
+                ) : eligibleMembers.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     No {createForm.format} local or remote repositories available. Create some first.
                   </p>
