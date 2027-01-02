@@ -247,6 +247,18 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+it("shortens a long description and keeps its full text in the tooltip (#1469)", () => {
+  const description = "Publishes the nightly builds of the platform team. ".repeat(4).trim();
+  mockUseQuery.mockImplementation((opts: any) => ({
+    data: opts.queryKey[0] === "service-accounts" ? [{ ...ACCOUNT, display_name: description }] : [],
+    isLoading: false,
+  }));
+  render(<ServiceAccountsPage />);
+  const cell = screen.getByTitle(description);
+  expect(cell).toHaveTextContent(description);
+  expect(cell).toHaveClass("truncate", "max-w-xs");
+});
+
 describe("ServiceAccountsPage — token reveal (#854)", () => {
   it("hands the reveal the expiry the instance policy applied", () => {
     render(<ServiceAccountsPage />);

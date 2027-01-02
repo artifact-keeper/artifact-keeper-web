@@ -395,7 +395,10 @@ export default function ServiceAccountsPage() {
       id: "display_name",
       header: "Description",
       cell: (a) => (
-        <span className="text-sm text-muted-foreground">
+        <span
+          className="block max-w-xs truncate text-sm text-muted-foreground"
+          title={a.display_name || undefined}
+        >
           {a.display_name || "-"}
         </span>
       ),
