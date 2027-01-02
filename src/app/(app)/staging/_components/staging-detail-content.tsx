@@ -81,7 +81,7 @@ export function StagingDetailContent({
   standalone = false,
 }: StagingDetailContentProps) {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   // search / pagination
   const [searchQuery, setSearchQuery] = useState("");
@@ -313,7 +313,12 @@ export function StagingDetailContent({
                 }}
               />
             </div>
-            {isAuthenticated && (
+            {isAuthenticated && !user?.is_admin && (
+              <p className="text-sm text-muted-foreground">
+                Only administrators can promote or reject artifacts here.
+              </p>
+            )}
+            {user?.is_admin && (
               <div className="flex items-center gap-2">
                 <Button
                   variant="destructive"

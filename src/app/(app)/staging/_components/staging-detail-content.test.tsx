@@ -13,7 +13,8 @@ beforeAll(() => {
 });
 afterEach(() => cleanup());
 
-const { mockListRejected, mockListArtifacts } = vi.hoisted(() => ({
+const { mockIsAdmin, mockListRejected, mockListArtifacts } = vi.hoisted(() => ({
+  mockIsAdmin: { current: true },
   mockListRejected: vi.fn(),
   mockListArtifacts: vi.fn(),
 }));
@@ -29,7 +30,7 @@ vi.mock("@/lib/api/repositories", () => ({
   },
 }));
 vi.mock("@/providers/auth-provider", () => ({
-  useAuth: () => ({ isAuthenticated: true, user: { is_admin: true } }),
+  useAuth: () => ({ isAuthenticated: true, user: { is_admin: mockIsAdmin.current } }),
 }));
 vi.mock("@/components/ui/tooltip", () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -160,5 +161,19 @@ describe("StagingDetailContent status (#1431)", () => {
     expect(status("hidden-target")).toBe("Promoted");
     expect(status("rejected-later")).toBe("Rejected");
     expect(status("untouched")).toBe("Pending");
+  });
+});
+
+describe("StagingDetailContent for a non-admin (#1517)", () => {
+  afterEach(() => {
+    mockIsAdmin.current = true;
+  });
+
+  it("says who can promote instead of offering buttons that end in 403", async () => {
+    mockIsAdmin.current = false;
+    renderContent();
+    await screen.findByText("rejected.bin");
+    expect(screen.queryByRole("button", { name: /^(Promote|Reject) \(/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Only administrators can promote or reject/)).toBeInTheDocument();
   });
 });
