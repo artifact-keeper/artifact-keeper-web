@@ -49,6 +49,11 @@ const h = vi.hoisted(() => ({
   // What the upstream-mode query (#1094) returns, and its `enabled` flag.
   upstreamMode: undefined as Record<string, unknown> | null | undefined,
   upstreamModeEnabled: undefined as boolean | undefined,
+  invalidateQueries: vi.fn(),
+  // The mutation a test triggered last, to run its callbacks by hand.
+  lastMutation: undefined as
+    | { onSuccess?: (data: unknown, variables: unknown) => void }
+    | undefined,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -154,10 +159,13 @@ vi.mock("@tanstack/react-query", () => ({
   // Invoke the real mutationFn when a test triggers `mutate`, so behavior
   // assertions can observe what the mutation would send to the API layer.
   useMutation: (opts: { mutationFn?: (arg: never) => unknown }) => ({
-    mutate: vi.fn((arg: never) => opts.mutationFn?.(arg)),
+    mutate: vi.fn((arg: never) => {
+      h.lastMutation = opts as typeof h.lastMutation;
+      return opts.mutationFn?.(arg);
+    }),
     isPending: false,
   }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: h.invalidateQueries }),
 }));
 
 vi.mock("@/providers/auth-provider", () => ({
@@ -984,6 +992,11 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
 
     expect(securityApi.triggerScan).toHaveBeenCalledWith({
       artifact_id: "tag-artifact-1",
+    });
+    // The list of scans is asked again, so an open Security tab shows the scan (#1373).
+    h.lastMutation?.onSuccess?.({ message: "", artifacts_queued: 1 }, "tag-artifact-1");
+    expect(h.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["security", "artifact-scans", "tag-artifact-1"],
     });
   });
 

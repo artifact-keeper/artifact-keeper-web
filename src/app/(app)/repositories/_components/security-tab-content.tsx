@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldAlert,
@@ -37,6 +37,7 @@ import {
   SCAN_STATUS_NOT_APPLICABLE,
   isScanFailed,
   isScanIncomplete,
+  isScanInProgress,
   isScanNotCataloged,
 } from "@/lib/scan-utils";
 import type { ScanResult } from "@/types/security";
@@ -121,6 +122,13 @@ const DT_ANALYSIS_STATES = [
   { state: "NOT_SET", label: "Not Set", icon: AlertTriangle, color: "text-muted-foreground" },
 ] as const;
 
+/**
+ * While a scan is unfinished the scan list is asked again at this pace, and at
+ * most this often. The server announces a finished scan to nobody (#1373).
+ */
+const SCAN_POLL_MS = 5_000;
+const SCAN_POLL_MAX = 120;
+
 /** Rows per page of the two findings tables, which hold their whole list. */
 const PAGE_SIZE = 10;
 
@@ -177,7 +185,7 @@ export function SecurityTabContent({
   // the archive is indistinguishable from a clean one") reproduced in the UI.
   //
   // Shares `ArtifactScansSection`'s query key, so this costs no extra request.
-  const { data: scanList } = useQuery({
+  const { data: scanList, isLoading: scansLoading } = useQuery({
     queryKey: artifactScansKey(artifact.id, 1),
     queryFn: () =>
       securityApi.listArtifactScans(artifact.id, {
@@ -186,6 +194,21 @@ export function SecurityTabContent({
       }),
     retry: false,
   });
+  const unfinishedScans = (scanList?.items ?? [])
+    .filter((s) => isScanInProgress(s.status))
+    .map((s) => s.id)
+    .join();
+  useEffect(() => {
+    if (!unfinishedScans) return;
+    let polls = 0;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (++polls >= SCAN_POLL_MAX) clearInterval(timer);
+      queryClient.invalidateQueries({ queryKey: artifactScansKey(artifact.id) });
+    }, SCAN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [unfinishedScans, artifact.id, queryClient]);
+
   // A row alone proves nothing (#1352): it may still be running, have failed,
   // or belong to a scanner that does not look for vulnerabilities.
   const vulnerabilityScans = latestVulnerabilityScans(scanList?.items ?? []);
@@ -221,9 +244,20 @@ export function SecurityTabContent({
   // Existing CVE history query
   // -------------------------------------------------------------------------
 
-  const { data: cveHistory, isLoading } = useQuery({
-    queryKey: ["cve-history", artifact.id],
+  // Keyed by the finished scans too: a CVE list read before the last scan
+  // finished must not be taken for that scan's result (#1373).
+  const finishedScans = (scanList?.items ?? [])
+    .filter((s) => !isScanInProgress(s.status) && s.status !== SCAN_STATUS_NOT_APPLICABLE)
+    .map((s) => s.id)
+    .join();
+  const {
+    data: cveHistory,
+    isLoading: cvesLoading,
+    isError: cvesFailed,
+  } = useQuery({
+    queryKey: ["cve-history", artifact.id, finishedScans],
     queryFn: () => sbomApi.getCveHistory(artifact.id),
+    enabled: !scansLoading,
   });
 
   const updateStatusMutation = useMutation({
@@ -587,25 +621,6 @@ export function SecurityTabContent({
   ];
 
   // -------------------------------------------------------------------------
-  // Loading state
-  // -------------------------------------------------------------------------
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <VendoredAdvisoriesSummary
-          artifact={artifact}
-          enabled={packageAnalysisSupported}
-          onOpenAnalysis={onOpenAnalysis}
-        />
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-  }
-
-  // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
 
@@ -682,7 +697,16 @@ export function SecurityTabContent({
         )}
       </div>
 
-      {total === 0 ? (
+      {scansLoading || cvesLoading ? (
+        <>
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-32 w-full" />
+        </>
+      ) : analyzable && cvesFailed && !cveHistory ? (
+        <p role="alert" className="text-sm text-destructive" data-testid="vulns-not-loaded">
+          The CVE list could not be loaded, so this is not a clean result.
+        </p>
+      ) : total === 0 ? (
         <div
           className="flex flex-col items-center justify-center py-12 text-center"
           data-testid={

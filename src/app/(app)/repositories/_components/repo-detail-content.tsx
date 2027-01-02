@@ -102,7 +102,7 @@ import { CacheOnlyBadge } from "./upstream-mode-badge";
 import { useUpstreamMode } from "@/hooks/use-upstream-mode";
 import { ScanOnProxyNote } from "./scan-on-proxy-note";
 import { ArtifactOriginSection } from "./artifact-origin-section";
-import { artifactDetailKey } from "@/lib/query-keys";
+import { artifactDetailKey, artifactScansKey } from "@/lib/query-keys";
 import { PackagesTabContent } from "./packages-tab-content";
 import {
   isMcpFormat,
@@ -625,7 +625,12 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const scanArtifactMutation = useMutation({
     mutationFn: (artifactId: string) =>
       securityApi.triggerScan({ artifact_id: artifactId }),
-    onSuccess: toastScanTriggered,
+    onSuccess: (res, artifactId) => {
+      toastScanTriggered(res);
+      // The scan's rows exist once the request is answered. With them on screen,
+      // the Security tab follows the scan to its end (#1373).
+      queryClient.invalidateQueries({ queryKey: artifactScansKey(artifactId) });
+    },
     onError: mutationErrorToast("Failed to trigger scan"),
   });
 

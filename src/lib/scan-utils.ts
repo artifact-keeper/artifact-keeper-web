@@ -35,6 +35,11 @@ export function isScanFailed(status: string): boolean {
   return status === "failed" || status === "error";
 }
 
+/** Whether the scan has not ended yet, so its row will still change. */
+export function isScanInProgress(status: string): boolean {
+  return status === "pending" || status === "running";
+}
+
 /**
  * Whether the scan completed successfully with zero findings, which is the
  * only condition under which we can confidently show "Clean".
