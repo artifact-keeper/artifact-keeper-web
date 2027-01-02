@@ -729,7 +729,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
       closeQuarantineDialog();
       const message =
         action === "release"
-          ? "Artifact released from quarantine; downloads are allowed again."
+          ? "Artifact released from quarantine. A scan policy can still refuse the download."
           : "Artifact rejected; downloads stay blocked.";
       toast.success(message);
       setActionAnnounce(message);
@@ -2459,7 +2459,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
             <DialogDescription>
               {quarantineAction === "reject"
                 ? "Rejecting is permanent: the artifact stays blocked and cannot be released afterwards. The reason is stored on the artifact and recorded in the audit log."
-                : "Releasing lifts the hold and allows downloads again. The recorded quarantine reason is cleared."}
+                : "Releasing lifts the hold and clears the recorded quarantine reason. A scan policy of the repository can still refuse the download; to allow it, acknowledge the findings or change the policy."}
             </DialogDescription>
           </DialogHeader>
           {quarantineAction === "reject" && (

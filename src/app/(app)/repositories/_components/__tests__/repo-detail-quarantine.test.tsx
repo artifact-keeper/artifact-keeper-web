@@ -434,6 +434,22 @@ describe("artifact detail dialog — release and reject", () => {
     });
   });
 
+  it("does not promise a download that a scan policy can still refuse (#1409)", async () => {
+    artifactRow = HELD;
+    quarantineApiMock.release.mockResolvedValue({ artifact_id: "a1", new_status: "released", message: "ok" });
+    await openDetailDialog();
+
+    await userEvent.click(screen.getByRole("button", { name: "Release" }));
+    expect(screen.getByText(/scan policy of the repository can still refuse the download/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() =>
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        "Artifact released from quarantine. A scan policy can still refuse the download.",
+      ),
+    );
+  });
+
   it("drops the banner and re-enables the download once released", async () => {
     artifactRow = HELD;
     quarantineApiMock.release.mockResolvedValue({
