@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Settings no longer shows made-up token lifetimes** (#1386) - it always said "1 hour" and "7 days". The server uses 30 minutes and 7 days unless it is configured otherwise, and does not report the values. The rows now say "Unavailable" and name the server variable and its default.
 - **The Approval Queue names the artifact and the people** (#1419) - the table and the approve dialog showed internal IDs only, so a reviewer could not see what they were about to release or who asked for it. They now show the name and version of the artifact and the usernames. The ID stays if the artifact was deleted.
 - **Marking a CVE as a false positive works** (#1458) - the Security tab of an artifact sent a status that the server does not have for its own findings: it saved a plain acknowledgement, and the tile "False Positive" stayed at 0. The menu now says "Acknowledge as false positive", the row shows the reason, and the tile is gone.
 - **A new backup no longer looks as if it had run** (#1486) - the message said "Backup created successfully", but a backup only runs after a click on Execute. The dialog and the message now say so, and a backup that was never started can be deleted.

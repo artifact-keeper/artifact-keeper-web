@@ -533,9 +533,10 @@ describe("SettingsPage", () => {
 
     const inputs = screen.getAllByRole("textbox") as HTMLInputElement[];
     const unavailableInputs = inputs.filter((i) => i.value === "Unavailable");
-    // 3 storage rows + 1 password-policy row, all surface the failure
+    // 3 storage rows, 1 password-policy row and the 2 token lifetimes, which no
+    // server reports (#1386), all surface the failure
     // rather than falling back to the buggy placeholder strings (#334/#347).
-    expect(unavailableInputs.length).toBe(4);
+    expect(unavailableInputs.length).toBe(6);
     // Critically: the buggy placeholders must NOT appear on error.
     expect(inputs.find((i) => i.value === "Local Filesystem")).toBeUndefined();
     expect(inputs.find((i) => i.value === "/data/artifacts")).toBeUndefined();

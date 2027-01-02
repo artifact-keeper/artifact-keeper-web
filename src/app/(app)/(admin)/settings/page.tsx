@@ -402,14 +402,14 @@ export default function SettingsPage() {
               <Separator />
               <SettingRow
                 label="Access Token Expiry"
-                value="1 hour"
-                description="How long an access token remains valid before requiring refresh."
+                value="Unavailable"
+                description="Set with JWT_ACCESS_TOKEN_EXPIRY_MINUTES on the server, 30 minutes by default. The server does not report the value in use."
               />
               <Separator />
               <SettingRow
                 label="Refresh Token Expiry"
-                value="7 days"
-                description="How long a refresh token remains valid."
+                value="Unavailable"
+                description="Set with JWT_REFRESH_TOKEN_EXPIRY_DAYS on the server, 7 days by default. The server does not report the value in use."
               />
               <Separator />
               <SettingRow
