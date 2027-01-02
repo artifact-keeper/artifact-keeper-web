@@ -110,9 +110,17 @@ export default function PeersPage() {
       }),
   });
 
+  // The cards describe all peers, whatever the table is filtered by (#1513).
+  // Without a filter this is the same cache entry as the query above.
+  const { data: allData } = useQuery({
+    queryKey: ["peers", undefined],
+    queryFn: () => peersApi.list({ per_page: 100 }),
+  });
+
   const peers = data?.items ?? [];
-  const onlineCount = peers.filter((p) => p.status === "online").length;
-  const syncingCount = peers.filter((p) => p.status === "syncing").length;
+  const allPeers = allData?.items ?? [];
+  const onlineCount = allPeers.filter((p) => p.status === "online").length;
+  const syncingCount = allPeers.filter((p) => p.status === "syncing").length;
 
   // -- mutations --
   const registerMutation = useMutation({
@@ -337,7 +345,7 @@ export default function PeersPage() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total Peers</p>
-              <p className="text-2xl font-semibold">{peers.length}</p>
+              <p className="text-2xl font-semibold">{allPeers.length}</p>
             </div>
             <Server className="size-8 text-muted-foreground/30" />
           </CardContent>
@@ -392,7 +400,7 @@ export default function PeersPage() {
       </div>
 
       {/* Table */}
-      {peers.length === 0 && !isLoading ? (
+      {peers.length === 0 && !isLoading && statusFilter === "__all__" ? (
         <EmptyState
           icon={Server}
           title="No peers"
@@ -410,7 +418,7 @@ export default function PeersPage() {
           data={peers}
           loading={isLoading}
           rowKey={(p) => p.id}
-          emptyMessage="No peers found."
+          emptyMessage="No peers with this status."
         />
       )}
       <ListTruncationNotice shown={peers.length} total={data?.total ?? 0} />
