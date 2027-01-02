@@ -955,6 +955,22 @@ describe("artifactsApi", () => {
     });
   });
 
+  it("uses one encoded path for the download, the copied URL and the ticket (#1403)", async () => {
+    mockCreateDownloadTicket.mockResolvedValue({ data: { ticket: "tk" }, error: undefined });
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://registry.example.com");
+    const { artifactsApi } = await import("../artifacts");
+    const url = artifactsApi.getDownloadUrl("g", "docs/c#1 a?b+50%.txt");
+    expect(url).toBe("/api/v1/repositories/g/download/docs/c%231%20a%3Fb%2B50%25.txt");
+    expect(artifactsApi.getAbsoluteDownloadUrl("g", "docs/c#1 a?b+50%.txt")).toBe(
+      `https://registry.example.com${url}`
+    );
+    await artifactsApi.createDownloadTicket("g", "docs/c#1 a?b+50%.txt");
+    expect(mockCreateDownloadTicket).toHaveBeenCalledWith({
+      body: { purpose: "download", resource_path: url },
+    });
+    vi.unstubAllEnvs();
+  });
+
   it("createDownloadTicketForPath binds the ticket to a format route path (#1330)", async () => {
     mockCreateDownloadTicket.mockResolvedValue({ data: { ticket: "tk9" }, error: undefined });
     const { artifactsApi } = await import("../artifacts");

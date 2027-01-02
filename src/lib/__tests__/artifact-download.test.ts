@@ -1,5 +1,30 @@
 import { describe, it, expect } from "vitest";
-import { formatRouteDownloadPath, formatRouteDownloadPathFor } from "../artifact-download";
+import {
+  encodeArtifactPath,
+  formatRouteDownloadPath,
+  formatRouteDownloadPathFor,
+} from "../artifact-download";
+
+describe("encodeArtifactPath (#1403)", () => {
+  it.each([
+    ["docs/c#1.txt", "docs/c%231.txt"],
+    ["a?b.txt", "a%3Fb.txt"],
+    ["50%.txt", "50%25.txt"],
+    // `%20` and `%3a` are characters of the stored name here, not encodings.
+    ["c%20d.txt", "c%2520d.txt"],
+    ["pool/foo_1%3a2.0-1_amd64.deb", "pool/foo_1%253a2.0-1_amd64.deb"],
+    ["libstdc++ 6.tgz", "libstdc%2B%2B%206.tgz"],
+    ["@types/node/-/node-20.0.0.tgz", "@types/node/-/node-20.0.0.tgz"],
+    ["a%40b.txt", "a%2540b.txt"],
+  ])("encodes %s once, and the server decodes it back", (path, encoded) => {
+    expect(encodeArtifactPath(path)).toBe(encoded);
+    expect(decodeURIComponent(encoded)).toBe(path);
+    // The browser requests exactly these bytes, which a ticket is compared to.
+    expect(new URL(`/download/${encoded}?ticket=t`, "http://ak.test").pathname).toBe(
+      `/download/${encoded}`,
+    );
+  });
+});
 
 describe("formatRouteDownloadPath", () => {
   it("maps an npm tarball, scoped or not, onto the npm route", () => {
@@ -17,6 +42,18 @@ describe("formatRouteDownloadPath", () => {
     );
     expect(formatRouteDownloadPath("npm", "r", "@types/node/20.0.0/node-20.0.0.tgz")).toBe(
       "/npm/r/@types/node/-/node-20.0.0.tgz",
+    );
+  });
+
+  it("encodes the file path in every format route (#1403)", () => {
+    expect(formatRouteDownloadPath("npm", "r", "@s/p/-/p-1.0.0+b.tgz")).toBe(
+      "/npm/r/@s/p/-/p-1.0.0%2Bb.tgz",
+    );
+    expect(formatRouteDownloadPath("pypi", "r", "simple/six/six 1.tar.gz")).toBe(
+      "/pypi/r/simple/six/six%201.tar.gz",
+    );
+    expect(formatRouteDownloadPath("maven", "r", "org/x/1/x-1#a.jar")).toBe(
+      "/maven/r/org/x/1/x-1%23a.jar",
     );
   });
 

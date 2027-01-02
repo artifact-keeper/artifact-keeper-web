@@ -29,6 +29,7 @@ import type {
 import { apiFetch, assertData, narrowEnum } from '@/lib/api/fetch';
 import { unwrap } from '@/lib/sdk-utils';
 import { quotaRefusalFrom } from '@/lib/quota';
+import { encodeArtifactPath } from '@/lib/artifact-download';
 
 export interface ListArtifactsParams {
   page?: number;
@@ -240,12 +241,8 @@ export const artifactsApi = {
     // also matters for Maven grouped-mode detail lookups (#444, #445), where
     // the path is reconstructed as groupId/artifactId/version/filename.
     const baseUrl = getActiveInstanceBaseUrl();
-    const encodedPath = artifactPath
-      .split('/')
-      .map((segment) => encodeURIComponent(segment))
-      .join('/');
     const response = await fetch(
-      `${baseUrl}/api/v1/repositories/${repoKey}/artifacts/${encodedPath}`,
+      `${baseUrl}/api/v1/repositories/${repoKey}/artifacts/${encodeArtifactPath(artifactPath)}`,
       { credentials: 'include' }
     );
     if (!response.ok) {
@@ -309,8 +306,9 @@ export const artifactsApi = {
     );
   },
 
+  /** Percent-encoded, so that `#`, `?` and `%` in a file name reach the server (#1403). */
   getDownloadUrl: (repoKey: string, artifactPath: string): string => {
-    return `/api/v1/repositories/${repoKey}/download/${artifactPath}`;
+    return `/api/v1/repositories/${repoKey}/download/${encodeArtifactPath(artifactPath)}`;
   },
 
   /**
@@ -333,7 +331,7 @@ export const artifactsApi = {
    * window origin, so the copied value is a complete, working URL.
    */
   getAbsoluteDownloadUrl: (repoKey: string, artifactPath: string): string =>
-    artifactsApi.getAbsoluteUrl(`/api/v1/repositories/${repoKey}/download/${artifactPath}`),
+    artifactsApi.getAbsoluteUrl(artifactsApi.getDownloadUrl(repoKey, artifactPath)),
 
   /** `path` resolved the same way, for a format route download (#1330) */
   getAbsoluteUrl: (path: string): string => {
@@ -354,8 +352,10 @@ export const artifactsApi = {
     // compares it against request.uri().path() by byte equality. It must be the
     // absolute path the subsequent download request will carry, which is the
     // same value getDownloadUrl produces.
+    // The server refuses to bind a path with an encoded `%` (`%25`); callers
+    // then download without a ticket, on the session cookie.
     return artifactsApi.createDownloadTicketForPath(
-      `/api/v1/repositories/${repoKey}/download/${artifactPath}`,
+      artifactsApi.getDownloadUrl(repoKey, artifactPath),
     );
   },
 
