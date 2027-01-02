@@ -18,7 +18,7 @@ import type {
   DeliveryListResponse as SdkDeliveryListResponse,
   TestWebhookResponse as SdkTestWebhookResponse,
 } from '@artifact-keeper/sdk';
-import { assertData, narrowEnum } from '@/lib/api/fetch';
+import { assertData } from '@/lib/api/fetch';
 import { unwrap } from '@/lib/sdk-utils';
 
 export interface WebhookListResponse<T> {
@@ -38,28 +38,15 @@ export type WebhookEvent =
   | 'build_failed'
   | 'age_gate_queued'
   | 'age_gate_approved'
-  | 'age_gate_rejected';
-
-const WEBHOOK_EVENTS = new Set<WebhookEvent>([
-  'artifact_uploaded',
-  'artifact_deleted',
-  'repository_created',
-  'repository_deleted',
-  'user_created',
-  'user_deleted',
-  'build_started',
-  'build_completed',
-  'build_failed',
-  'age_gate_queued',
-  'age_gate_approved',
-  'age_gate_rejected',
-]);
+  | 'age_gate_rejected'
+  | 'age_gate_reopened';
 
 export interface Webhook {
   id: string;
   name: string;
   url: string;
-  events: WebhookEvent[];
+  /** As the server sends them: a newer one may have events the web does not know. */
+  events: string[];
   is_enabled: boolean;
   repository_id?: string;
   headers?: Record<string, string>;
@@ -126,14 +113,7 @@ function adaptWebhook(sdk: SdkWebhookResponse): Webhook {
     id: sdk.id,
     name: sdk.name,
     url: sdk.url,
-    events: sdk.events.map((e) =>
-      narrowEnum(
-        e,
-        WEBHOOK_EVENTS,
-        'artifact_uploaded',
-        `webhooksApi: unknown event "${e}" — falling back to "artifact_uploaded".`,
-      ),
-    ),
+    events: sdk.events,
     is_enabled: sdk.is_enabled,
     repository_id: sdk.repository_id ?? undefined,
     headers: adaptHeaders(sdk.headers),

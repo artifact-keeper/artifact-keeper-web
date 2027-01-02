@@ -389,6 +389,12 @@ describe("WebhooksPage", () => {
     expect(toast[kind === "success" ? "warning" : "success"]).not.toHaveBeenCalled();
   });
 
+  it("offers the age_gate_reopened event (#1489)", async () => {
+    await renderPage();
+    fireEvent.click(screen.getAllByText("Create Webhook")[0]);
+    expect(screen.getByLabelText("Age Gate Reopened")).toBeInTheDocument();
+  });
+
   it("shows data table when webhooks exist", async () => {
     setupQueryMock({
       data: {

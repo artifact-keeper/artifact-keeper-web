@@ -79,6 +79,7 @@ const WEBHOOK_EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "age_gate_queued", label: "Age Gate Queued" },
   { value: "age_gate_approved", label: "Age Gate Approved" },
   { value: "age_gate_rejected", label: "Age Gate Rejected" },
+  { value: "age_gate_reopened", label: "Age Gate Reopened" },
 ];
 
 function eventColor(event: string): "green" | "red" | "blue" | "default" {
