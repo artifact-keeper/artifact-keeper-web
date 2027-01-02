@@ -72,12 +72,9 @@ vi.mock("lucide-react", () => {
     Download: stub("Download"),
     LayoutGrid: stub("LayoutGrid"),
     LayoutList: stub("LayoutList"),
-    Plus: stub("Plus"),
-    Trash2: stub("Trash2"),
     Loader2: stub("Loader2"),
     Hash: stub("Hash"),
     Package: stub("Package"),
-    Tag: stub("Tag"),
     FileSearch: stub("FileSearch"),
     ChevronLeft: stub("ChevronLeft"),
     ChevronRight: stub("ChevronRight"),
@@ -228,10 +225,10 @@ describe("SearchContent", () => {
     expect(screen.getByText(/search across all repositories/i)).toBeInTheDocument();
   });
 
-  it("renders all four search tabs", () => {
+  it("offers no property search, which no 1.13 backend supports (#1368)", () => {
     render(<SearchContent />);
     expect(screen.getByTestId("tab-package")).toBeInTheDocument();
-    expect(screen.getByTestId("tab-property")).toBeInTheDocument();
+    expect(screen.queryByTestId("tab-property")).not.toBeInTheDocument();
     expect(screen.getByTestId("tab-gavc")).toBeInTheDocument();
     expect(screen.getByTestId("tab-checksum")).toBeInTheDocument();
   });
@@ -260,13 +257,6 @@ describe("SearchContent", () => {
 
   // ---- Tab switching ----
 
-  it("switches to property tab when clicked", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-    expect(screen.getByText("Property Key")).toBeInTheDocument();
-    expect(screen.getByText("Property Value")).toBeInTheDocument();
-  });
-
   it("switches to GAVC tab when clicked", () => {
     render(<SearchContent />);
     fireEvent.click(screen.getByTestId("tab-gavc"));
@@ -279,35 +269,6 @@ describe("SearchContent", () => {
     fireEvent.click(screen.getByTestId("tab-checksum"));
     expect(screen.getByText("Checksum Value")).toBeInTheDocument();
     expect(screen.getByText("Algorithm")).toBeInTheDocument();
-  });
-
-  // ---- Property filter management ----
-
-  it("adds a property filter row when Add filter is clicked", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    const addBtn = screen.getByText("Add filter");
-    fireEvent.click(addBtn);
-
-    // Should now have 2 Property Key labels
-    const keyLabels = screen.getAllByText("Property Key");
-    expect(keyLabels).toHaveLength(2);
-  });
-
-  it("removes a property filter when remove button is clicked", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    // Add a second filter
-    fireEvent.click(screen.getByText("Add filter"));
-    expect(screen.getAllByText("Property Key")).toHaveLength(2);
-
-    // Click the first remove button (trash icon)
-    const removeButtons = screen.getAllByLabelText("Remove filter");
-    fireEvent.click(removeButtons[0]);
-
-    expect(screen.getAllByText("Property Key")).toHaveLength(1);
   });
 
   // ---- Search triggering ----
@@ -672,21 +633,6 @@ describe("SearchContent", () => {
     expect(dashes.length).toBeGreaterThanOrEqual(1);
   });
 
-  // ---- Property filter updates ----
-
-  it("updates property filter key and value inputs", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    const keyInput = screen.getByPlaceholderText("e.g., build.number");
-    fireEvent.change(keyInput, { target: { value: "build.number" } });
-    expect(keyInput).toHaveValue("build.number");
-
-    const valueInput = screen.getByPlaceholderText("e.g., 42");
-    fireEvent.change(valueInput, { target: { value: "99" } });
-    expect(valueInput).toHaveValue("99");
-  });
-
   // ---- GAVC all fields ----
 
   it("accepts input in GAVC version and classifier fields", () => {
@@ -723,21 +669,6 @@ describe("SearchContent", () => {
 
     const versionInput = screen.getByPlaceholderText("e.g., 1.0.0");
     fireEvent.keyDown(versionInput, { key: "Enter" });
-
-    expect(screen.getByText("Results")).toBeInTheDocument();
-  });
-
-  it("triggers search on Enter in property key field", () => {
-    useQueryResponses["advanced-search"] = {
-      data: { items: [], pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 } },
-      isLoading: false,
-      isFetching: false,
-    };
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    const keyInput = screen.getByPlaceholderText("e.g., build.number");
-    fireEvent.keyDown(keyInput, { key: "Enter" });
 
     expect(screen.getByText("Results")).toBeInTheDocument();
   });

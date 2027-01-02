@@ -8,12 +8,9 @@ import {
   Download,
   LayoutGrid,
   LayoutList,
-  Plus,
-  Trash2,
   Loader2,
   Hash,
   Package,
-  Tag,
   FileSearch,
   ChevronLeft,
   ChevronRight,
@@ -58,7 +55,8 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 
 // ---- Types ----
 
-type SearchTab = "package" | "property" | "gavc" | "checksum";
+const SEARCH_TABS = ["package", "gavc", "checksum"] as const;
+type SearchTab = (typeof SEARCH_TABS)[number];
 type ViewMode = "list" | "grid";
 // Sort fields accepted by the OpenSearch-backed /search/advanced endpoint.
 // `relevance` maps to no explicit sort_by so the backend returns its own
@@ -70,17 +68,6 @@ type SortField =
   | "size_bytes"
   | "download_count";
 type SortOrder = "asc" | "desc";
-
-interface PropertyFilter {
-  id: string;
-  key: string;
-  value: string;
-}
-
-let nextFilterId = 0;
-function makeFilterId() {
-  return `pf-${++nextFilterId}`;
-}
 
 interface PackageSearchValues {
   name: string;
@@ -158,7 +145,8 @@ export function SearchContent() {
 
   // URL state
   const urlQuery = searchParams.get("q") || "";
-  const urlTab = (searchParams.get("tab") as SearchTab) || "package";
+  const tabParam = searchParams.get("tab");
+  const urlTab = SEARCH_TABS.find((tab) => tab === tabParam) ?? "package";
 
   // Local state
   const [activeTab, setActiveTab] = useState<SearchTab>(urlTab);
@@ -180,9 +168,6 @@ export function SearchContent() {
     repository: "",
     format: "",
   });
-  const [propertyFilters, setPropertyFilters] = useState<PropertyFilter[]>([
-    { id: makeFilterId(), key: "", value: "" },
-  ]);
   const [gavcValues, setGavcValues] = useState<GavcSearchValues>({
     groupId: "",
     artifactId: "",
@@ -228,15 +213,6 @@ export function SearchContent() {
           repository_key: facetRepository ?? (packageValues.repository || undefined),
           format: facetFormat ?? (packageValues.format || undefined),
         };
-      case "property": {
-        const queryParts = propertyFilters
-          .filter((f) => f.key && f.value)
-          .map((f) => `${f.key}:${f.value}`);
-        return {
-          ...common,
-          query: queryParts.length > 0 ? queryParts.join(" ") : undefined,
-        };
-      }
       case "gavc": {
         // The backend advanced-search endpoint matches a single full-text
         // `query` against name + path + version; it does not filter on the
@@ -266,7 +242,6 @@ export function SearchContent() {
   }, [
     activeTab,
     packageValues,
-    propertyFilters,
     gavcValues,
     page,
     pageSize,
@@ -378,24 +353,6 @@ export function SearchContent() {
     [reposData, formatHandlers]
   );
 
-  // Property filter helpers
-  const addPropertyFilter = useCallback(() => {
-    setPropertyFilters((prev) => [...prev, { id: makeFilterId(), key: "", value: "" }]);
-  }, []);
-
-  const removePropertyFilter = useCallback((index: number) => {
-    setPropertyFilters((prev) => prev.filter((_, i) => i !== index));
-  }, []);
-
-  const updatePropertyFilter = useCallback(
-    (index: number, field: "key" | "value", val: string) => {
-      setPropertyFilters((prev) =>
-        prev.map((f, i) => (i === index ? { ...f, [field]: val } : f))
-      );
-    },
-    []
-  );
-
   const loading = isLoading || isFetching;
   // Without an answer nothing may be said about the number of results. Missing
   // data without an error is a request that waits because the browser is offline.
@@ -487,10 +444,6 @@ export function SearchContent() {
                 <Package className="size-3.5" />
                 Package
               </TabsTrigger>
-              <TabsTrigger value="property" className="gap-1.5">
-                <Tag className="size-3.5" />
-                Property
-              </TabsTrigger>
               <TabsTrigger value="gavc" className="gap-1.5">
                 <FileSearch className="size-3.5" />
                 GAVC
@@ -579,64 +532,6 @@ export function SearchContent() {
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-            </TabsContent>
-
-            {/* Property Search Tab */}
-            <TabsContent value="property">
-              <div className="space-y-3">
-                {propertyFilters.map((filter, index) => (
-                  <div key={filter.id} className="flex items-end gap-3">
-                    <div className="flex-1 space-y-1.5">
-                      <label htmlFor={`prop-key-${index}`} className="text-sm font-medium">
-                        Property Key
-                      </label>
-                      <Input
-                        id={`prop-key-${index}`}
-                        placeholder="e.g., build.number"
-                        value={filter.key}
-                        onChange={(e) =>
-                          updatePropertyFilter(index, "key", e.target.value)
-                        }
-                        onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                      />
-                    </div>
-                    <div className="flex-1 space-y-1.5">
-                      <label htmlFor={`prop-value-${index}`} className="text-sm font-medium">
-                        Property Value
-                      </label>
-                      <Input
-                        id={`prop-value-${index}`}
-                        placeholder="e.g., 42"
-                        value={filter.value}
-                        onChange={(e) =>
-                          updatePropertyFilter(index, "value", e.target.value)
-                        }
-                        onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                      />
-                    </div>
-                    {propertyFilters.length > 1 && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removePropertyFilter(index)}
-                        className="shrink-0"
-                        aria-label="Remove filter"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={addPropertyFilter}
-                  className="gap-1.5"
-                >
-                  <Plus className="size-3.5" />
-                  Add filter
-                </Button>
               </div>
             </TabsContent>
 
