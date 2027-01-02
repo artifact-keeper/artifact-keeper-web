@@ -14,12 +14,21 @@ import {
 } from "@/lib/api/quality-checks";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
+import { useRepositories } from "@/hooks/use-repositories";
+import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -46,6 +55,11 @@ export default function QualityChecksPage() {
   const [selected, setSelected] = useState<QualityCheck | null>(null);
   const [suppressTarget, setSuppressTarget] = useState<QualityIssue | null>(null);
   const [reason, setReason] = useState("");
+  const [runRepoId, setRunRepoId] = useState("");
+
+  const { data: repos } = useRepositories({ per_page: 1000 }, { enabled: !!user?.is_admin });
+  // A virtual repository has no artifacts of its own to check.
+  const checkableRepos = (repos?.items ?? []).filter((repo) => repo.repo_type !== "virtual");
 
   const { data: checks, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: CHECKS_KEY,
@@ -65,7 +79,7 @@ export default function QualityChecksPage() {
   };
 
   const triggerMutation = useMutation({
-    mutationFn: () => qualityChecksApi.trigger({}),
+    mutationFn: (repositoryId: string) => qualityChecksApi.trigger({ repository_id: repositoryId }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: CHECKS_KEY });
       toast.success(res.message || `Queued ${res.queued} artifact(s)`);
@@ -108,7 +122,7 @@ export default function QualityChecksPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ListChecks className="size-6" />
           <div>
@@ -118,11 +132,28 @@ export default function QualityChecksPage() {
             </p>
           </div>
         </div>
-        <Button onClick={() => triggerMutation.mutate()} disabled={triggerMutation.isPending}>
-          {triggerMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
-          Run checks
-        </Button>
+        <div className="flex items-center gap-2">
+          <Select value={runRepoId} onValueChange={setRunRepoId}>
+            <SelectTrigger className="w-56" aria-label="Repository to check">
+              <SelectValue placeholder="Select a repository" />
+            </SelectTrigger>
+            <SelectContent>
+              {checkableRepos.map((repo) => (
+                <SelectItem key={repo.id} value={repo.id}>{repo.key}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button onClick={() => triggerMutation.mutate(runRepoId)} disabled={!runRepoId || triggerMutation.isPending}>
+            {triggerMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
+            Run checks
+          </Button>
+        </div>
       </div>
+
+      <ListTruncationNotice
+        shown={repos?.items.length ?? 0}
+        total={repos?.pagination?.total ?? 0}
+      />
 
       {isLoading && (
         <div className="space-y-2" role="status" aria-busy="true">
@@ -147,7 +178,7 @@ export default function QualityChecksPage() {
         <div className="flex flex-col items-center justify-center rounded-md border border-dashed py-12 text-center text-muted-foreground">
           <ListChecks className="size-8 mb-2 opacity-50" />
           <p className="text-sm">No quality-check results yet.</p>
-          <p className="text-xs">Run checks to evaluate your artifacts.</p>
+          <p className="text-xs">Select a repository and run checks to evaluate its artifacts.</p>
         </div>
       )}
 

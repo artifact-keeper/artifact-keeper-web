@@ -21,6 +21,13 @@ interface MutationConfig {
   onSuccess?: (...a: unknown[]) => void;
   onError?: (...a: unknown[]) => void;
 }
+const REPOS = {
+  items: [
+    { id: "r1", key: "npm-local", repo_type: "local" },
+    { id: "r2", key: "npm-virtual", repo_type: "virtual" },
+  ],
+  pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
+};
 const mutationConfigs: MutationConfig[] = [];
 const mutateFns: Array<ReturnType<typeof vi.fn>> = [];
 const mockInvalidate = vi.fn();
@@ -40,6 +47,7 @@ vi.mock("@tanstack/react-query", () => ({
       }
       return { data: issuesData, isLoading: false };
     }
+    if (key === "repositories") return { data: REPOS };
     if (opts.enabled !== false) {
       try {
         opts.queryFn();
@@ -145,11 +153,16 @@ describe("QualityChecksPage", () => {
     expect(screen.getByRole("button", { name: /View issues for metadata/i })).toBeEnabled();
   });
 
-  it("triggers checks", async () => {
+  it("runs the checks of the chosen repository (#1387)", async () => {
     const user = userEvent.setup();
     render(<QualityChecksPage />);
+    expect(screen.getByRole("button", { name: /run checks/i })).toBeDisabled();
+    await user.click(screen.getByLabelText("Repository to check"));
+    // a virtual repository has no artifacts to check
+    expect(screen.queryByRole("option", { name: "npm-virtual" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "npm-local" }));
     await user.click(screen.getByRole("button", { name: /run checks/i }));
-    expect(triggerMutate()).toHaveBeenCalled();
+    expect(triggerMutate()).toHaveBeenCalledWith("r1");
   });
 
   it("opens the issues dialog and lists issues", async () => {
@@ -192,8 +205,8 @@ describe("QualityChecksPage", () => {
   it("mutation callbacks invalidate, toast, and call the API", () => {
     render(<QualityChecksPage />);
     const [trigger, suppress, unsuppress] = mutationConfigs;
-    trigger.mutationFn();
-    expect(api.trigger).toHaveBeenCalledWith({});
+    trigger.mutationFn("r1");
+    expect(api.trigger).toHaveBeenCalledWith({ repository_id: "r1" });
     trigger.onSuccess?.({ queued: 3, message: "Queued 3" });
     suppress.mutationFn({ id: "i1", reason: "r" });
     expect(api.suppressIssue).toHaveBeenCalledWith("i1", "r");
