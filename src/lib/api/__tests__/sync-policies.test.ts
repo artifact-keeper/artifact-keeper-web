@@ -31,7 +31,7 @@ const SDK = {
   replication_mode: "mirror",
   priority: 100,
   precedence: 0,
-  artifact_filter: {},
+  artifact_filter: { include_paths: ["*.tar.gz"], exclude_paths: ["*snap*"] },
   peer_selector: {},
   repo_selector: {},
   created_at: "x",
@@ -45,6 +45,12 @@ describe("syncPoliciesApi", () => {
     m.listSyncPolicies.mockResolvedValue({ data: { items: [SDK], total: 1 }, error: undefined });
     const out = await syncPoliciesApi.list();
     expect(out[0]).toMatchObject({ id: "sp1", replication_mode: "mirror", priority: 100, filter: "*.tar.gz" });
+  });
+
+  it("keeps the whole artifact_filter, not only the mirrored glob (#1427)", async () => {
+    m.listSyncPolicies.mockResolvedValue({ data: { items: [SDK], total: 1 }, error: undefined });
+    const [policy] = await syncPoliciesApi.list();
+    expect(policy.artifact_filter).toEqual(SDK.artifact_filter);
   });
 
   it("list throws on error", async () => {

@@ -22,6 +22,8 @@ export interface SyncPolicy {
   enabled: boolean;
   /** Convenience glob (mirrors `artifact_filter.include_paths`), e.g. `*.tar.gz`. */
   filter: string;
+  /** The stored filter as a whole; the form can only edit one include path. */
+  artifact_filter: Record<string, unknown>;
   replication_mode: string;
   priority: number;
   precedence: number;
@@ -54,10 +56,23 @@ export interface UpdateSyncPolicyRequest {
   artifact_filter?: Record<string, unknown>;
 }
 
-/** Build the structured `artifact_filter` from the single-glob shorthand. */
-export function filterToArtifactFilter(glob: string): Record<string, unknown> {
+/**
+ * Put the single-glob shorthand into a stored `artifact_filter`. An update
+ * replaces the whole filter, so its other conditions have to be sent back
+ * (#1427).
+ */
+export function filterToArtifactFilter(
+  glob: string,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
   const trimmed = glob.trim();
-  return trimmed ? { include_paths: [trimmed] } : {};
+  return { ...stored, include_paths: trimmed ? [trimmed] : [] };
+}
+
+/** The include paths of a stored filter. The form can show only one of them. */
+export function includePaths(policy: SyncPolicy): unknown[] {
+  const paths = policy.artifact_filter.include_paths;
+  return Array.isArray(paths) ? paths : [];
 }
 
 function adapt(sdk: SyncPolicyResponse): SyncPolicy {
@@ -67,6 +82,7 @@ function adapt(sdk: SyncPolicyResponse): SyncPolicy {
     description: sdk.description ?? "",
     enabled: sdk.enabled,
     filter: sdk.filter ?? "",
+    artifact_filter: sdk.artifact_filter ?? {},
     replication_mode: sdk.replication_mode,
     priority: sdk.priority,
     precedence: sdk.precedence,

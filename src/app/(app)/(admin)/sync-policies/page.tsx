@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import {
   syncPoliciesApi,
   filterToArtifactFilter,
+  includePaths,
   type SyncPolicy,
   type CreateSyncPolicyRequest,
 } from "@/lib/api/sync-policies";
@@ -72,16 +73,21 @@ export default function SyncPoliciesPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
   const saveMutation = useMutation({
-    mutationFn: (vars: { id: string | null; form: CreateSyncPolicyRequest }) => {
-      if (vars.id) {
-        // UpdateSyncPolicyPayload has no `filter` shorthand — translate the glob
-        // into the structured artifact_filter the update endpoint accepts.
-        return syncPoliciesApi.update(vars.id, {
+    mutationFn: (vars: { policy: SyncPolicy | null; form: CreateSyncPolicyRequest }) => {
+      if (vars.policy) {
+        const { id, filter, artifact_filter } = vars.policy;
+        const glob = vars.form.filter ?? "";
+        // UpdateSyncPolicyPayload has no `filter` shorthand, so a changed glob
+        // goes into the stored artifact_filter. An unchanged one is left out:
+        // the update would replace the whole stored filter (#1427).
+        return syncPoliciesApi.update(id, {
           name: vars.form.name,
           description: vars.form.description,
           replication_mode: vars.form.replication_mode,
           priority: vars.form.priority,
-          artifact_filter: filterToArtifactFilter(vars.form.filter ?? ""),
+          ...(glob !== filter && {
+            artifact_filter: filterToArtifactFilter(glob, artifact_filter),
+          }),
         });
       }
       return syncPoliciesApi.create(vars.form);
@@ -91,7 +97,7 @@ export default function SyncPoliciesPage() {
       setDialogOpen(false);
       setEditing(null);
       setForm(emptyForm);
-      toast.success(vars.id ? "Sync policy updated" : "Sync policy created");
+      toast.success(vars.policy ? "Sync policy updated" : "Sync policy created");
     },
     onError: mutationErrorToast("Failed to save sync policy"),
   });
@@ -143,10 +149,11 @@ export default function SyncPoliciesPage() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSave) return;
-    saveMutation.mutate({ id: editing?.id ?? null, form: { ...form, name: form.name.trim() } });
+    saveMutation.mutate({ policy: editing, form: { ...form, name: form.name.trim() } });
   }
 
   const rows = policies ?? [];
+  const editedPaths = editing ? includePaths(editing) : [];
 
   return (
     <div className="space-y-6 p-6">
@@ -279,7 +286,13 @@ export default function SyncPoliciesPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="sp-filter">Filter glob (optional)</Label>
-                <Input id="sp-filter" value={form.filter ?? ""} onChange={(e) => setForm((f) => ({ ...f, filter: e.target.value }))} placeholder="*.tar.gz" />
+                <Input id="sp-filter" value={form.filter ?? ""} onChange={(e) => setForm((f) => ({ ...f, filter: e.target.value }))} placeholder="*.tar.gz" disabled={editedPaths.length > 1} />
+                {editedPaths.length > 1 && (
+                  <p className="text-xs text-muted-foreground">
+                    This policy has {editedPaths.length} include paths ({editedPaths.join(", ")}).
+                    They can be changed only over the API and are kept when you save.
+                  </p>
+                )}
               </div>
             </div>
             <DialogFooter>
