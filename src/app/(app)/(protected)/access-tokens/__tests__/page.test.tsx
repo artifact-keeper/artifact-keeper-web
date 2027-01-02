@@ -410,6 +410,18 @@ describe("AccessTokensPage", () => {
     setupDefaultMocks();
   });
 
+  it("marks an expired token (#1479)", () => {
+    const token = {
+      id: "t1", name: "old", token_prefix: "ak_old", created_at: "2019-01-01T00:00:00Z",
+      expires_at: "2020-01-01T00:00:00Z", last_used_at: null, scopes: ["read:artifacts"],
+    };
+    setupDefaultMocks({
+      accessTokens: [token, { ...token, id: "t2", name: "new", expires_at: "2999-01-01T00:00:00Z" }],
+    });
+    render(<AccessTokensPage />);
+    expect(screen.getAllByText("Expired")).toHaveLength(1);
+  });
+
   it("renders page header with title and description", () => {
     render(<AccessTokensPage />);
 
@@ -832,10 +844,10 @@ describe("AccessTokensPage", () => {
       );
     });
 
-    it("previews through the personal token endpoint on 1.14.0 (#1333)", async () => {
+    it("previews through the personal token endpoint on 1.13.12 (#1333)", async () => {
       const { profileApi } = await import("@/lib/api/profile");
       const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
-      setupDefaultMocks({ serverVersion: "1.14.0" });
+      setupDefaultMocks({ serverVersion: "1.13.12" });
       render(<AccessTokensPage />);
       openCreateDialog();
       fireEvent.click(screen.getByTestId("repo-selector-preview-btn"));
@@ -845,7 +857,7 @@ describe("AccessTokensPage", () => {
       expect(serviceAccountsApi.previewRepoSelector).not.toHaveBeenCalled();
     });
 
-    it.each(["1.11.0", "1.13.4", "1.14.0-rc.1"])(
+    it.each(["1.11.0", "1.13.11", "1.13.12-rc.1"])(
       "offers the selector without a preview on %s (#1333)",
       (serverVersion) => {
         setupDefaultMocks({ serverVersion });
@@ -856,10 +868,10 @@ describe("AccessTokensPage", () => {
       }
     );
 
-    it("lets an admin preview through the service-account endpoint before 1.14.0 (#1333)", async () => {
+    it("lets an admin preview through the service-account endpoint before 1.13.12 (#1333)", async () => {
       const { profileApi } = await import("@/lib/api/profile");
       const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
-      setupDefaultMocks({ serverVersion: "1.13.4", isAdmin: true });
+      setupDefaultMocks({ serverVersion: "1.13.11", isAdmin: true });
       render(<AccessTokensPage />);
       openCreateDialog();
       fireEvent.click(screen.getByTestId("repo-selector-preview-btn"));

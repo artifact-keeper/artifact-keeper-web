@@ -68,7 +68,7 @@ export const PERSONAL_TOKEN_REPO_SELECTOR_MIN = "1.11.0";
  * Create Access Token dialog shows Preview Matched Repos on them to admins
  * only (#1333)
  */
-export const PERSONAL_TOKEN_PREVIEW_MIN = "1.14.0";
+export const PERSONAL_TOKEN_PREVIEW_MIN = "1.13.12";
 
 /**
  * Backend release that accepts the package age policy on Remote (proxy)
