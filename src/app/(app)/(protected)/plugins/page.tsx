@@ -274,11 +274,9 @@ export default function PluginsPage() {
 
   const installZipMutation = useMutation({
     mutationFn: async (file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      const data = await unwrap(installFromZip({
-        body: formData,
-      } as any));
+      // The SDK builds the multipart form from a plain object. A FormData has
+      // no properties to read, so it was sent empty (#1424).
+      const data = await unwrap(installFromZip({ body: { file } } as any));
       return data as any;
     },
     onSuccess: (data) => {

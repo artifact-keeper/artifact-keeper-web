@@ -243,3 +243,12 @@ describe("PluginsPage — config 403 handling", () => {
     expect(mockToastError).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PluginsPage - ZIP upload (#1424)", () => {
+  it("hands the file to the SDK in a plain object", () => {
+    render(<PluginsPage />);
+    const file = new File(["zip"], "plugin.zip");
+    mutationConfigs[5].mutationFn(file);
+    expect(sdk.installFromZip).toHaveBeenCalledWith({ body: { file } });
+  });
+});
