@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Create Group opened with the values of the last edited group** (#1477) - both dialogs share their form fields, and only the create dialog cleared them. They are now cleared when Create Group is opened.
 - **The token form of a service account kept the values of a cancelled attempt** (#1378) - name and scopes, for example Admin, were still filled in when the form was opened again, even for another account. Only a successful creation reset them. The form now starts empty each time, and "Done" after a new token returns to the token list.
 - **An emptied OIDC claim field stored an empty claim name** (#1498) - the form then showed the default, such as `preferred_username`, while the server looked for a claim without a name. An empty Username, Email, Display Name or Groups Claim now removes the setting, so the default applies.
 - **The description of a service account could not be cleared** (#1468) - saving an empty description reported success, but the old text stayed. The empty value was left out of the request, which the server reads as "unchanged". It is now sent.

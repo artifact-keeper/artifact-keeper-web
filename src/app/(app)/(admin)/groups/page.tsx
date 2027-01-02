@@ -192,6 +192,12 @@ export default function GroupsPage() {
   });
 
   // -- handlers --
+  // The edit dialog uses the same form state (#1477).
+  const handleCreate = useCallback(() => {
+    setForm(EMPTY_FORM);
+    setCreateOpen(true);
+  }, []);
+
   const handleEdit = useCallback((g: Group) => {
     setSelectedGroup(g);
     setForm({ name: g.name, description: g.description ?? "" });
@@ -348,7 +354,7 @@ export default function GroupsPage() {
         title="Groups"
         description="Organize users into groups for easier permission management."
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button onClick={handleCreate}>
             <Plus className="size-4" />
             Create Group
           </Button>
@@ -361,7 +367,7 @@ export default function GroupsPage() {
           title="No groups yet"
           description="Create a group to organize users and manage permissions collectively."
           action={
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button onClick={handleCreate}>
               <Plus className="size-4" />
               Create Group
             </Button>
