@@ -178,14 +178,15 @@ export default function BackupsPage() {
   const allBackups = allData?.items ?? [];
 
   // -- computed stats --
-  const completedBackups = backups.filter((b) => b.status === "completed").length;
-  const inProgressBackups = backups.filter(
+  // over all backups, not only those the table is filtered by (#1485)
+  const completedBackups = allBackups.filter((b) => b.status === "completed").length;
+  const inProgressBackups = allBackups.filter(
     (b) => b.status === "in_progress"
   ).length;
-  const totalSize = backups
+  const totalSize = allBackups
     .filter((b) => b.status === "completed")
     .reduce((acc, b) => acc + b.size_bytes, 0);
-  const lastBackup = backups.find((b) => b.status === "completed");
+  const lastBackup = allBackups.find((b) => b.status === "completed");
 
   /**
    * The server takes the changes of an incremental backup from a date it has to
@@ -535,7 +536,7 @@ export default function BackupsPage() {
         <StatCard
           icon={Archive}
           label="Total Backups"
-          value={backups.length}
+          value={allData?.total ?? 0}
           color="blue"
         />
         <StatCard
@@ -589,7 +590,7 @@ export default function BackupsPage() {
       </div>
 
       {/* Table */}
-      {!isLoading && backups.length === 0 ? (
+      {!isLoading && backups.length === 0 && statusFilter === "__all__" ? (
         <EmptyState
           icon={Archive}
           title="No backups yet"
@@ -606,7 +607,7 @@ export default function BackupsPage() {
           columns={columns}
           data={backups}
           loading={isLoading}
-          emptyMessage="No backups found."
+          emptyMessage="No backups with this status."
           rowKey={(b) => b.id}
         />
       )}

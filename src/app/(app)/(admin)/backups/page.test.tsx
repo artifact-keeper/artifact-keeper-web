@@ -158,3 +158,20 @@ describe("Incremental backup (#1406)", () => {
     expect(sdk.createBackup).not.toHaveBeenCalled();
   });
 });
+
+describe("Backups status filter (#1485)", () => {
+  it("keeps the cards on all backups and says that none has the status", async () => {
+    sdk.listBackups.mockImplementation(async ({ query }: { query: { status?: string } }) => ({
+      data: query.status ? { items: [], total: 0 } : { items: [backup], total: 1 },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("FULL");
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Pending" }));
+    expect(await screen.findByText("No backups with this status.")).toBeInTheDocument();
+    expect(screen.queryByText("No backups yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Never")).not.toBeInTheDocument();
+    expect(screen.getByText("Total Backups").parentElement).toHaveTextContent("1");
+  });
+});
