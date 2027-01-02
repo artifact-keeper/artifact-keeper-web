@@ -446,10 +446,9 @@ describe("apiErrorHint", () => {
     expect(apiErrorHint({ status: 451 })).toMatch(/publish-age/i);
   });
 
-  it("explains the Maven unique-snapshot republish conflict", () => {
-    expect(
-      toUserMessage({ status: 409, error: "Artifact already exists" }, FALLBACK),
-    ).toMatch(/immutable/i);
+  it("keeps the server's message for an artifact that exists already (#1493)", () => {
+    const message = "Artifact already exists in target repository: cookie/0.4.0/cookie-0.4.0.tgz";
+    expect(toUserMessage({ status: 409, error: message }, FALLBACK)).toBe(message);
   });
 
   it("explains a duplicate SAML name or slug", () => {

@@ -115,16 +115,11 @@ const STATUS_MESSAGES: Readonly<Record<number, string>> = {
 };
 
 /**
- * The three 409s worth explaining, matched on the backend's own wording.
+ * The two 409s worth explaining, matched on the backend's own wording.
  * A conflict that matches none of them keeps its original message, so
  * unrelated "already exists" conflicts are not mislabelled.
  */
 const CONFLICT_MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
-  [
-    /\bartifact already exists\b/i,
-    'This Maven snapshot is already published at these exact coordinates and is ' +
-      'immutable. Publish a new timestamped snapshot instead of overwriting it.',
-  ],
   [
     /\bsaml\b/i,
     'A SAML configuration already uses that name or slug. Pick a different one — ' +
@@ -254,7 +249,7 @@ export function apiErrorHint(error: unknown): string | undefined {
  * toast text. If the backend already supplied a message, that message is
  * shown verbatim (no double-decoration). See #355.
  *
- * A handful of statuses (423, 451, and three specific 409s) get author-written
+ * A handful of statuses (423, 451, and two specific 409s) get author-written
  * copy instead of the backend body, which for those is either structured JSON
  * or too terse to act on — see `apiErrorHint`.
  *
