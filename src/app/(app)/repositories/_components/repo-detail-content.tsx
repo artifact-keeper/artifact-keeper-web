@@ -384,6 +384,9 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
   // (`405 mcp_read_only`), so there is no delete to send the caller to.
   const mcpDeletable =
     isMcpRepo && (repository?.repo_type === "local" || repository?.repo_type === "staging");
+  // A virtual repository has no files of its own; the server deletes only in the
+  // member repository that holds the file (#1440).
+  const offersDelete = !isMcpRepo && repoType !== "virtual";
   const openMcpServer = useCallback(
     (path: string) => {
       const params = new URLSearchParams(searchParams.toString());
@@ -1248,7 +1251,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
           )}
           {/* The backend refuses to delete a cached copy; the detail dialog of a
               remote repository offers "Invalidate cache" (artifact-keeper#7657). */}
-          {isAuthenticated && !isMcpRepo && !a.cache_cached_at && (
+          {isAuthenticated && offersDelete && !a.cache_cached_at && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -2366,7 +2369,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                       Delete in the MCP registry
                     </Button>
                   )
-                ) : !selectedArtifact.cache_cached_at && (
+                ) : offersDelete && !selectedArtifact.cache_cached_at && (
                   <Button
                     variant="destructive"
                     onClick={() => setDeleteTarget(selectedArtifact)}

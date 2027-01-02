@@ -342,3 +342,16 @@ describe("a virtual repository without a readable member (#1412)", () => {
     expect(h.repositories.listMembers).not.toHaveBeenCalled();
   });
 });
+
+describe("a virtual repository (#1440)", () => {
+  it("offers no Delete, which the server refuses there", async () => {
+    renderRepo({ repo_type: "virtual" });
+    await screen.findByRole("button", { name: "Download config.yaml" });
+    expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "config.yaml" }));
+    const detail = await screen.findByRole("dialog");
+    expect(within(detail).getByRole("button", { name: "Download" })).toBeInTheDocument();
+    expect(within(detail).queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+  });
+});
