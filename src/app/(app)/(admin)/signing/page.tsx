@@ -217,13 +217,15 @@ export default function SigningPage() {
                 <Button variant="ghost" size="icon-sm" aria-label={`View public key for ${key.name}`} onClick={() => setViewKey(key)}>
                   <Eye className="size-4" />
                 </Button>
-                <Button variant="ghost" size="icon-sm" aria-label={`Rotate ${key.name}`} onClick={() => setRotateTarget(key)}>
-                  <RotateCcw className="size-4" />
-                </Button>
                 {key.is_active && (
-                  <Button variant="ghost" size="icon-sm" aria-label={`Revoke ${key.name}`} onClick={() => setRevokeTarget(key)}>
-                    <Ban className="size-4 text-amber-500" />
-                  </Button>
+                  <>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Rotate ${key.name}`} onClick={() => setRotateTarget(key)}>
+                      <RotateCcw className="size-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Revoke ${key.name}`} onClick={() => setRevokeTarget(key)}>
+                      <Ban className="size-4 text-amber-500" />
+                    </Button>
+                  </>
                 )}
                 <Button variant="ghost" size="icon-sm" aria-label={`Delete ${key.name}`} onClick={() => setDeleteTarget(key)}>
                   <Trash2 className="size-4 text-destructive" />
