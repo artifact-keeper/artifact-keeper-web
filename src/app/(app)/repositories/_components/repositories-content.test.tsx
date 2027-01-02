@@ -1028,6 +1028,38 @@ describe("RepositoriesContent", () => {
 
   // ---- Create mutation staging toast action ----
 
+  it.each([
+    ["format", 0, "npm"],
+    ["type", 1, "remote"],
+  ])("applies the %s filter to repositories found through a file name (#1446)", (_name, index, value) => {
+    const extra = (key: string, format: string, repo_type: string) => ({
+      id: key, key, name: key, format, repo_type, storage_used_bytes: 0, is_public: true,
+    });
+    useQueryResponses = {
+      repositories: {
+        data: { items: [], pagination: { total_pages: 1, total: 0 } },
+        isLoading: false,
+        isFetching: false,
+      },
+      "repo-artifact-search": {
+        data: [{ repository_key: "my-generic" }, { repository_key: "my-npm" }],
+        isLoading: false,
+        isFetching: false,
+      },
+      "repo-artifact-extras": {
+        data: [extra("my-generic", "generic", "local"), extra("my-npm", "npm", "remote")],
+        isLoading: false,
+        isFetching: false,
+      },
+    };
+    render(<RepositoriesContent />);
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "sample" } });
+    expect(screen.getAllByTestId("repo-list-item")).toHaveLength(2);
+
+    fireEvent.change(screen.getAllByTestId("mock-select")[index], { target: { value } });
+    expect(screen.getAllByTestId("repo-list-item").map((i) => i.dataset.key)).toEqual(["my-npm"]);
+  });
+
   it("create mutation staging toast action navigates to staging page", () => {
     render(<RepositoriesContent />);
     const createConfig = useMutationConfigs[0];

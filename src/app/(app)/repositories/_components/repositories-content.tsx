@@ -342,12 +342,17 @@ export function RepositoriesContent() {
         !r.name.toLowerCase().includes(q)
     );
 
-    // Extra repos fetched from other pages (only artifact-matched)
-    const extras = extraRepos ?? [];
+    // Extra repos fetched from other pages (only artifact-matched). They are
+    // loaded one by one, so the list's filters have to be applied here (#1446).
+    const extras = (extraRepos ?? []).filter(
+      (r) =>
+        (formatFilter === "__all__" || r.format === formatFilter) &&
+        (typeFilter === "__all__" || r.repo_type === typeFilter)
+    );
 
     // Artifact-matched repos first, then name-matched
     return [...artifactOnlyMatched, ...extras, ...nameMatched];
-  }, [searchQuery, items, artifactMatchMap, extraRepos]);
+  }, [searchQuery, items, artifactMatchMap, extraRepos, formatFilter, typeFilter]);
 
   // Auto-select first repo on desktop when none selected
   const autoSelectedKey = !isMobile && !selectedKey && filtered.length > 0 && !isLoading
