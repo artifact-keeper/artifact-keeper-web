@@ -704,9 +704,9 @@ describe("SearchContent", () => {
 
   it("accepts input in package version field", () => {
     render(<SearchContent />);
-    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0, ^2.0");
-    fireEvent.change(versionInput, { target: { value: "^16.0" } });
-    expect(versionInput).toHaveValue("^16.0");
+    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0");
+    fireEvent.change(versionInput, { target: { value: "16.0.0" } });
+    expect(versionInput).toHaveValue("16.0.0");
   });
 
   // ---- Enter key in all tabs ----
@@ -719,7 +719,7 @@ describe("SearchContent", () => {
     };
     render(<SearchContent />);
 
-    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0, ^2.0");
+    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0");
     fireEvent.keyDown(versionInput, { key: "Enter" });
 
     expect(screen.getByText("Results")).toBeInTheDocument();

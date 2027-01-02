@@ -519,7 +519,7 @@ export function SearchContent() {
                   <label htmlFor="search-package-version" className="text-sm font-medium">Version</label>
                   <Input
                     id="search-package-version"
-                    placeholder="e.g., 1.0.0, ^2.0"
+                    placeholder="e.g., 1.0.0"
                     value={packageValues.version}
                     onChange={(e) =>
                       setPackageValues((v) => ({

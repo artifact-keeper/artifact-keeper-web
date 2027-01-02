@@ -43,7 +43,7 @@ test.describe('Search', () => {
     await expect(page.getByPlaceholder('e.g., react, lodash')).toBeVisible({ timeout: 10000 });
 
     await expect(page.getByText('Version').first()).toBeVisible({ timeout: 10000 });
-    await expect(page.getByPlaceholder('e.g., 1.0.0, ^2.0')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByPlaceholder('e.g., 1.0.0')).toBeVisible({ timeout: 10000 });
 
     // Repository select
     await expect(page.getByText('Repository').first()).toBeVisible({ timeout: 10000 });
