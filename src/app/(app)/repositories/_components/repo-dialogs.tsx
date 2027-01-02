@@ -252,9 +252,6 @@ export function RepoDialogs({
   const mcpTypes = mcpCreatableRepoTypes(mcpRepoTypeSupport(formatHandlers));
   const isMcp = isMcpFormat(createForm.format);
   const [mcpConfig, setMcpConfig] = useState<McpConfigValue>(EMPTY_MCP_CONFIG);
-  // Candidate backing repositories across every format, not the list page's
-  // filtered page of results.
-  const { data: allRepos } = useRepositories({ per_page: 1000 }, { enabled: createOpen && isMcp });
   const formatOptions = useMemo(
     () => SORTED_FORMAT_OPTIONS.filter((o) => mcpSupported || !isMcpFormat(o.value)),
     [mcpSupported],
@@ -903,7 +900,6 @@ export function RepoDialogs({
                   repoType={createForm.repo_type}
                   value={mcpConfig}
                   onChange={setMcpConfig}
-                  repositories={allRepos?.items ?? []}
                   visibleKeys={mcpCreateKeys(createForm.repo_type)}
                   canLock={isInstanceAdmin}
                   offerOfficialPreset

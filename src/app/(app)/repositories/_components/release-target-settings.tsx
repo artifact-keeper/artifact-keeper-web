@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Target, Info } from "lucide-react";
 import { toast } from "sonner";
 
-import { useRepositories } from "@/hooks/use-repositories";
 import { repositoriesApi } from "@/lib/api/repositories";
 import { mutationErrorToast } from "@/lib/error-utils";
 import type { Repository } from "@/types";
@@ -17,11 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
 } from "@/components/ui/select";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 const NONE_VALUE = "__none__";
 
@@ -46,22 +42,6 @@ export function ReleaseTargetSettings({ repository }: ReleaseTargetSettingsProps
   // Only staging repositories support release-target linking.
   const isStaging = repository.repo_type === "staging";
 
-  const { data: repoList, isLoading: candidatesLoading } = useRepositories(
-    // Pull local repos of the matching format. The backend enforces the same
-    // format + local-type constraints, so this keeps the picker in sync.
-    {
-      repo_type: "local",
-      format: repository.format,
-      per_page: 200,
-    },
-    { enabled: isStaging },
-  );
-
-  const candidates = useMemo(
-    () => (repoList?.items ?? []).filter((r) => r.id !== repository.id),
-    [repoList, repository.id]
-  );
-
   // The saved link, so the picker can show it.
   const { data: currentTarget, isLoading: targetLoading } = useQuery({
     queryKey: ["repository", repository.key, "release-target"],
@@ -83,10 +63,6 @@ export function ReleaseTargetSettings({ repository }: ReleaseTargetSettingsProps
     setSynced(serverValue);
     setSelected(serverValue);
   }
-
-  const handleSelect = (value: string) => {
-    setSelected(value);
-  };
 
   const saveMutation = useMutation({
     mutationFn: (releaseKey: string) =>
@@ -162,29 +138,21 @@ export function ReleaseTargetSettings({ repository }: ReleaseTargetSettingsProps
       <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="release-target-select">Release repository</Label>
-          {candidatesLoading || targetLoading ? (
+          {targetLoading ? (
             <Skeleton className="h-10 w-full" />
           ) : (
-            <Select value={selected} onValueChange={handleSelect}>
-              <SelectTrigger id="release-target-select" className="w-full">
-                <SelectValue placeholder="Select a release repository" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE_VALUE}>No release target (unlink)</SelectItem>
-                {candidates.map((repo) => (
-                  <SelectItem key={repo.id} value={repo.key}>
-                    {repo.name} ({repo.key})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          {!candidatesLoading && candidates.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              No eligible release repositories found. Create a local{" "}
-              <span className="uppercase">{repository.format}</span> repository to
-              use as a release target.
-            </p>
+            // Local repositories of this format, as the backend requires.
+            <RepositoryPicker
+              id="release-target-select"
+              noneLabel="No release target (unlink)"
+              placeholder="Select a release repository"
+              value={selected === NONE_VALUE ? "" : selected}
+              valueKind="key"
+              scopes={[{ repo_type: "local", format: repository.format }]}
+              getLabel={(r) => `${r.name} (${r.key})`}
+              emptyMessage={`No eligible release repositories found. Create a local ${repository.format.toUpperCase()} repository to use as a release target.`}
+              onSelect={(r) => setSelected(r?.key ?? NONE_VALUE)}
+            />
           )}
         </div>
 

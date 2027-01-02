@@ -15,6 +15,7 @@ import type { Repository } from "@/types";
 import { backendAtLeast as realBackendAtLeast } from "@/lib/backend-version";
 
 import type { RpmRepodataCapabilities } from "@/lib/rpm-repodata";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 const depthSupport = vi.hoisted(() => ({
   data: { supported: true, min: 0, max: 1023, default: 0 } as RpmRepodataCapabilities | undefined,
@@ -299,11 +300,7 @@ vi.mock("@/components/ui/separator", () => ({
 }));
 
 // Candidate backing repositories for the MCP section (artifact-keeper#5253).
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: { items: [{ key: "npm-local", format: "npm", repo_type: "local" }] },
-  }),
-}));
+vi.mock("@/components/common/repository-picker");
 
 // The allowlist section has its own suite (conda-allowlist-settings.test.tsx);
 // here only where it appears matters.
@@ -3614,6 +3611,7 @@ describe("RepoSettingsTab - MCP registry", () => {
   });
 
   it("saves only the changed MCP keys and resets after the save", async () => {
+    serveRepositories([{ id: "n", key: "npm-local", format: "npm", repo_type: "local" }]);
     const user = userEvent.setup();
     show(mcpRepo);
     expect(screen.getByRole("heading", { name: "MCP Registry" })).toBeTruthy();

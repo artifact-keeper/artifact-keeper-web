@@ -44,7 +44,6 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useRepositories } from "@/hooks/use-repositories";
 import { packagesApi } from "@/lib/api/packages";
 import { FORMAT_OPTIONS } from "@/lib/package-utils";
 import { PackageInstallCommand } from "@/components/package/install-command";
@@ -57,6 +56,7 @@ import type {
 import type { Repository } from "@/types";
 import { SafeText } from "@/components/common/safe-text";
 import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 // ---- Helpers ----
 
@@ -416,8 +416,6 @@ function PackagesContent() {
   const pageSize = 24;
 
   // Fetch repositories
-  const { data: reposData } = useRepositories({ per_page: 100 });
-  const repositories: Repository[] = reposData?.items ?? [];
 
   // Fetch packages
   const { data: packagesData, isLoading: packagesLoading, error: packagesError, refetch: refetchPackages } = useQuery({
@@ -569,22 +567,15 @@ function PackagesContent() {
               </SelectContent>
             </Select>
 
-            <Select
-              value={repository || "__all__"}
-              onValueChange={(val) => handleFilterChange({ repository: val === "__all__" ? null : val })}
-            >
-              <SelectTrigger className="w-[130px]" size="sm">
-                <SelectValue placeholder="Repository" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All repos</SelectItem>
-                {repositories.map((r) => (
-                  <SelectItem key={r.id} value={r.key}>
-                    {r.key}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <RepositoryPicker
+              className="w-[130px]"
+              size="sm"
+              aria-label="Repository"
+              noneLabel="All repos"
+              value={repository ?? ""}
+              valueKind="key"
+              onSelect={(r) => handleFilterChange({ repository: r?.key ?? null })}
+            />
 
             <Select
               value={sortBy}

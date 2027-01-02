@@ -17,13 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -32,7 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { useRepositories } from "@/hooks/use-repositories";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 import { useAuth } from "@/providers/auth-provider";
 import { maintenanceApi } from "@/lib/api/maintenance";
 import type {
@@ -202,10 +195,6 @@ export function MaintenanceCard() {
   const [repositoryKey, setRepositoryKey] = useState(ALL_REPOSITORIES);
 
   const isAdmin = Boolean(user?.is_admin);
-  const { data: repositories } = useRepositories(
-    { per_page: 1000 },
-    { enabled: isAdmin },
-  );
 
   const ledgerMutation = useMutation({
     mutationFn: () => maintenanceApi.backfillStorageLedger(),
@@ -306,24 +295,14 @@ export function MaintenanceCard() {
             <Label htmlFor="packages-backfill-repository" className="text-sm">
               Repository
             </Label>
-            <Select value={repositoryKey} onValueChange={setRepositoryKey}>
-              <SelectTrigger
-                id="packages-backfill-repository"
-                className="w-full sm:w-80"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_REPOSITORIES}>
-                  All repositories
-                </SelectItem>
-                {(repositories?.items ?? []).map((repo) => (
-                  <SelectItem key={repo.id} value={repo.key}>
-                    {repo.key}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <RepositoryPicker
+              id="packages-backfill-repository"
+              className="sm:w-80"
+              noneLabel="All repositories"
+              value={repositoryKey === ALL_REPOSITORIES ? "" : repositoryKey}
+              valueKind="key"
+              onSelect={(r) => setRepositoryKey(r?.key ?? ALL_REPOSITORIES)}
+            />
           </div>
           <Button
             variant="outline"

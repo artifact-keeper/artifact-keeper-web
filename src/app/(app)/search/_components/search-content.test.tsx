@@ -3,6 +3,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -36,6 +37,8 @@ vi.mock("next/navigation", async () => {
 let useQueryResponses: Record<string, any> = {};
 let useQueryCallIndex = 0;
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: (opts: any) => {
@@ -64,12 +67,6 @@ vi.mock("@/lib/api/search", () => ({
 vi.mock("@/lib/api/artifacts", () => ({
   artifactsApi: {
     getDownloadUrl: (repoKey: string, path: string) => `/api/v1/repositories/${repoKey}/download/${path}`,
-  },
-}));
-
-vi.mock("@/lib/api/repositories", () => ({
-  repositoriesApi: {
-    list: vi.fn(),
   },
 }));
 
@@ -216,19 +213,13 @@ describe("SearchContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useQueryCallIndex = 0;
+    serveRepositories([
+      { id: "1", key: "npm-local", name: "NPM Local" },
+      { id: "2", key: "maven-central", name: "Maven Central" },
+    ]);
     url.params = new URLSearchParams();
 
     useQueryResponses = {
-      "repositories": {
-        data: {
-          items: [
-            { id: "1", key: "npm-local", name: "NPM Local" },
-            { id: "2", key: "maven-central", name: "Maven Central" },
-          ],
-        },
-        isLoading: false,
-        isFetching: false,
-      },
       "advanced-search": { data: undefined, isLoading: false, isFetching: false },
     };
   });
@@ -405,10 +396,7 @@ describe("SearchContent", () => {
   it("opens a proxied npm file of a Remote on the npm route (#1330)", () => {
     const mockOpen = vi.fn();
     vi.stubGlobal("open", mockOpen);
-    useQueryResponses["repositories"] = {
-      data: { items: [{ key: "npm-local", format: "npm", repo_type: "remote" }] },
-      isLoading: false,
-    };
+    serveRepositories([{ id: "1", key: "npm-local", format: "npm", repo_type: "remote" }]);
     useQueryResponses["advanced-search"] = {
       data: {
         items: [{ ...sampleResults[0], path: "react/-/react-18.2.0.tgz" }],

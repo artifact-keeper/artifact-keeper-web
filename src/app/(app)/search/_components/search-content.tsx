@@ -42,12 +42,13 @@ import {
 } from "@/components/ui/table";
 import { searchApi, type SearchResult } from "@/lib/api/search";
 import { artifactsApi } from "@/lib/api/artifacts";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
 import { buildMavenSearchParams, canSearchMavenFile } from "@/lib/maven";
 import { formatVersionLabel } from "@/lib/package-display";
 import { QuarantineBadge } from "@/components/common/quarantine-badge";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 import { quarantineBadgeKind } from "@/lib/quarantine";
 import { toUserMessage } from "@/lib/error-utils";
 import { formatBytes as formatBytesUtil, formatDate } from "@/lib/utils";
@@ -153,10 +154,6 @@ export function SearchContent() {
   // Another tab than the searched one shows only its form.
   const searchTriggered = search.searched && activeTab === search.tab;
 
-  // Fetch repositories for select dropdown
-  const { data: reposData } = useRepositories({ per_page: 100 });
-
-  const repositories = reposData?.items ?? [];
   const { data: formatHandlers } = useFormatHandlers();
 
   // Build the parameters of the advanced search. `relevance` is expressed by
@@ -236,6 +233,12 @@ export function SearchContent() {
     enabled: search.searched,
   });
 
+  // A result names its repository by key only; the download URL needs its format.
+  const repositoryByKey = useRepositoryLookup(
+    (searchResults?.items ?? []).map((r) => r.repository_key),
+    "key",
+  );
+
   const totalResults = searchResults?.pagination?.total ?? 0;
   const totalPages = searchResults?.pagination?.total_pages ?? 0;
 
@@ -260,14 +263,14 @@ export function SearchContent() {
   const handleDownload = useCallback(
     (result: SearchResult) => {
       if (result.path && result.repository_key) {
-        const repository = reposData?.items?.find((r) => r.key === result.repository_key);
+        const repository = repositoryByKey.get(result.repository_key);
         const url =
           formatRouteDownloadPathFor(repository, result.path, formatHandlers) ??
           artifactsApi.getDownloadUrl(result.repository_key, result.path);
         window.open(url, "_blank");
       }
     },
-    [reposData, formatHandlers]
+    [repositoryByKey, formatHandlers]
   );
 
   const loading = isLoading || isFetching;
@@ -392,27 +395,14 @@ export function SearchContent() {
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="search-package-repository" className="text-sm font-medium">Repository</label>
-                  <Select
+                  <RepositoryPicker
+                    id="search-package-repository"
+                    noneLabel="All repositories"
                     value={packageValues.repository}
-                    onValueChange={(val) =>
-                      setPackageValues((v) => ({
-                        ...v,
-                        repository: val === "__all__" ? "" : val,
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="search-package-repository" className="w-full">
-                      <SelectValue placeholder="All repositories" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">All repositories</SelectItem>
-                      {repositories.map((r) => (
-                        <SelectItem key={r.id} value={r.key}>
-                          {r.name} ({r.key})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    valueKind="key"
+                    getLabel={(r) => `${r.name} (${r.key})`}
+                    onSelect={(r) => setPackageValues((v) => ({ ...v, repository: r?.key ?? "" }))}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="search-package-format" className="text-sm font-medium">Format</label>
