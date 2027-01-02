@@ -160,11 +160,17 @@ export default function ReplicationPage() {
         replication_filter: stored?.replication_filter ?? undefined,
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["peer-repos", selectedPeerId],
-      });
+    onSuccess: async (_data, { peerId, repoId, mode }) => {
       toast.success("Replication settings updated");
+      await queryClient.invalidateQueries({ queryKey: ["peer-repos", peerId] });
+      // The reloaded row shows the saved mode, so drop the local pick unless it
+      // was changed again in the meantime (#1512).
+      setRepoModes((prev) => {
+        if (prev[repoId] !== mode) return prev;
+        const next = { ...prev };
+        delete next[repoId];
+        return next;
+      });
     },
     onError: mutationErrorToast("Failed to update replication settings"),
   });

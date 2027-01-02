@@ -109,4 +109,23 @@ describe("ReplicationPage subscriptions", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("unavailable"));
     expect(api.assignRepository).not.toHaveBeenCalled();
   });
+  it("drops the Save button and shows the server value after a save (#1512)", async () => {
+    const { user, row } = await openSubscriptions();
+    api.assignRepository.mockImplementation(async () => {
+      api.getRepositories.mockResolvedValue([{ ...SUB, replication_mode: "mirror" }]);
+    });
+    await user.selectOptions(within(row).getByRole("combobox"), "mirror");
+    await user.click(within(row).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(row).queryByRole("button", { name: "Save" })).not.toBeInTheDocument());
+    expect(within(row).getByRole("combobox")).toHaveValue("mirror");
+  });
+
+  it("keeps the Save button when the save fails (#1512)", async () => {
+    api.assignRepository.mockRejectedValue(new Error("refused"));
+    const { user, row } = await openSubscriptions();
+    await user.selectOptions(within(row).getByRole("combobox"), "mirror");
+    await user.click(within(row).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("refused"));
+    expect(within(row).getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
 });
