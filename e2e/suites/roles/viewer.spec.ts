@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test-fixtures';
+import { expectAdminRoutesDenied } from '../../fixtures/role-access';
 import { expectMcpCurationDenied } from '../../fixtures/mcp-curation-mocks';
 
 test.describe('Viewer role access', () => {
@@ -14,14 +15,8 @@ test.describe('Viewer role access', () => {
     await expect(page).not.toHaveURL(/\/login|\/error/);
   });
 
-  test('admin-only pages are denied', async ({ page }) => {
-    await page.goto('/users');
-    await page.waitForLoadState('domcontentloaded');
-    const url = page.url();
-    const content = await page.textContent('body');
-    const isBlocked = url.includes('/error/403') || url.includes('/login') ||
-      (content?.includes('forbidden') || content?.includes('denied') || false);
-    expect(isBlocked).toBe(true);
+  test('admin pages are denied', async ({ page }) => {
+    await expectAdminRoutesDenied(page);
   });
 
   test('sidebar hides admin sections', async ({ page }) => {
