@@ -603,7 +603,13 @@ type QueryMap = {
   connections?: { data?: ListConnectionsResult; isLoading?: boolean };
   migrations?: { data?: ListMigrationsResult; isLoading?: boolean };
   items?: { data?: ListItemsResult; isLoading?: boolean };
-  sourceRepos?: { data?: unknown; isLoading?: boolean };
+  sourceRepos?: {
+    data?: unknown;
+    isLoading?: boolean;
+    isError?: boolean;
+    error?: unknown;
+    refetch?: () => void;
+  };
   report?: { data?: unknown; isLoading?: boolean };
   assessment?: { data?: unknown; isLoading?: boolean };
 };
@@ -1533,6 +1539,24 @@ describe("MigrationPage — feature parity (#520)", () => {
     expect(payload.config.throttle_delay_ms).toBe(250);
     expect(payload.config.exclude_repos).toEqual(["junk-repo", "temp-repo"]);
     expect(payload.config.exclude_paths).toEqual(["**/snapshots/**"]);
+  });
+
+  it("says that the source repositories could not be loaded and offers a retry (#1510)", async () => {
+    const refetch = vi.fn();
+    configureQueries({
+      connections: { data: [makeConnection({ id: "conn-A", name: "AlphaConn" })] },
+      sourceRepos: { isError: true, error: { message: "Internal server error" }, refetch },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    openMigForm();
+    await act(async () =>
+      fireEvent.click(screen.getByTestId("select-item-conn-A")),
+    );
+    expect(screen.queryByText("No repositories found for this connection.")).toBeNull();
+    expect(screen.getByText(/could not be loaded: Internal server error/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Retry"));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("lets the operator pick include repositories from the source list", async () => {
