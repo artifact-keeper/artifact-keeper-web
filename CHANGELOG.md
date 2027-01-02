@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Refused proxy files no longer show a wrong number of advisories** (#1462) - the server sends at most 20 advisory ids per file, and the list counted only those, so a file with hundreds of advisories showed "+17 more". It now shows "+17 or more" when the limit is reached.
 - **The scan queue names and filters all kinds of work** (#1463) - scans of uploaded artifacts and pushed images and rescans showed their internal name and were missing from the Kind filter. The page knew only two of the five kinds of the server. The three others are added.
 - **Starting a repository scan says why nothing was queued, and both scan dialogs offer the same repositories** (#1461) - for a repository without stored artifacts the message only repeated "0 artifacts". It now gives the reason and says that cached files of a remote repository are not part of such a scan. The dialog on the Scan Results page also blocked repositories without a scan configuration, which the server accepts for a scan started by hand and the dashboard dialog already offered.
 - **The page of a scan that does not apply no longer says "Scan is still in progress."** (#1464) - a scanner that does not handle the format of an artifact ends with the status "not applicable", but the findings table treated every status other than completed or failed as unfinished. It now says that the scanner checked nothing, and the status is written readably.
