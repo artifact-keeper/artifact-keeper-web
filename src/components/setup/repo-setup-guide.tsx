@@ -1065,7 +1065,8 @@ my-crate = { version = "0.1", registry = "${repoKey}" }`,
         },
       ];
     case "helm":
-    case "helm_oci":
+      // The index and the ChartMuseum upload. The backend refuses an OCI push
+      // to this format (artifact-keeper#3150).
       return [
         {
           title: "Add Helm repository",
@@ -1075,11 +1076,31 @@ helm repo update`,
         {
           title: "Push a chart",
           publish: true,
-          code: `helm push my-chart-0.1.0.tgz oci://${REGISTRY_HOST}/${repoKey}/`,
+          description: "helm push works only with Helm OCI repositories. Upload the packaged chart here:",
+          code: `curl --fail-with-body -u YOUR_USERNAME:YOUR_TOKEN \\
+  -F "chart=@my-chart-0.1.0.tgz" \\
+  ${REGISTRY_URL}/helm/${repoKey}/api/charts`,
         },
         {
           title: "Install a chart",
           code: `helm install my-release ${repoKey}/my-chart`,
+        },
+      ];
+    case "helm_oci":
+      // No `helm repo add`: the backend serves no index.yaml for this format.
+      return [
+        {
+          title: "Login to registry",
+          code: `helm registry login ${REGISTRY_HOST}`,
+        },
+        {
+          title: "Push a chart",
+          publish: true,
+          code: `helm push my-chart-0.1.0.tgz oci://${REGISTRY_HOST}/${repoKey}/`,
+        },
+        {
+          title: "Install a chart",
+          code: `helm install my-release oci://${REGISTRY_HOST}/${repoKey}/my-chart --version 0.1.0`,
         },
       ];
     case "nuget":

@@ -154,6 +154,25 @@ describe("RepoSetupGuide", () => {
     });
   });
 
+  it("uploads to a classic helm repository without OCI, and uses only OCI for helm_oci (#1521)", () => {
+    const { container } = render(<RepoSetupGuide repo={makeRepo({ format: "helm", key: "charts" })} />);
+    const helm = container.textContent ?? "";
+    expect(helm).toContain(`${window.location.origin}/helm/charts/api/charts`);
+    expect(helm).toContain('-F "chart=@my-chart-0.1.0.tgz"');
+    expect(helm).toContain(`helm repo add charts ${window.location.origin}/helm/charts/`);
+    expect(helm).not.toContain("oci://");
+    cleanup();
+
+    const { container: oci } = render(<RepoSetupGuide repo={makeRepo({ format: "helm_oci", key: "charts" })} />);
+    const text = oci.textContent ?? "";
+    const ref = `oci://${window.location.host}/charts/`;
+    expect(text).toContain(`helm registry login ${window.location.host}`);
+    expect(text).toContain(`helm push my-chart-0.1.0.tgz ${ref}`);
+    expect(text).toContain(`helm install my-release ${ref}my-chart --version 0.1.0`);
+    expect(text).not.toContain("helm repo add");
+    expect(text).not.toContain("/helm/charts");
+  });
+
   it("renders client-variant tabs for JVM formats", () => {
     render(<RepoSetupGuide repo={makeRepo({ format: "maven" })} />);
     expect(screen.getByRole("tab", { name: "Maven" })).toBeTruthy();
