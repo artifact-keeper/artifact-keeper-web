@@ -106,6 +106,16 @@ describe("EnvironmentsTabContent", () => {
     expect(screen.queryByRole("button", { name: /Register environment/ })).toBeNull();
   });
 
+  it.each([true, false])("offers to register a lockfile only with the button for it (%s, #1495)", async (canRegister) => {
+    mockList.mockResolvedValue([]);
+    renderTab(canRegister);
+    const tools = await screen.findByTestId("environment-lockfile-tools");
+    const text = tools.textContent ?? "";
+    expect(text.includes("(nothing is stored), or register it as an environment of conda-internal.")).toBe(canRegister);
+    expect(text.includes("(nothing is stored).")).toBe(!canRegister);
+    expect(!!screen.queryByRole("button", { name: /register/i })).toBe(canRegister);
+  });
+
   it("registers a lockfile as an environment when allowed", async () => {
     mockList.mockResolvedValue([]);
     mockRegister.mockResolvedValue({ id: "e1", replaced: false });

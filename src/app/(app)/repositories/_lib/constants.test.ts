@@ -97,10 +97,12 @@ describe('1.6.0 format-specific config gating (#602)', () => {
     expect(hasRpmTrustedKeyConfig('npm')).toBe(false);
   });
 
-  it('hasDebianConfig only for debian', () => {
-    expect(hasDebianConfig('debian')).toBe(true);
-    expect(hasDebianConfig('rpm')).toBe(false);
-    expect(hasDebianConfig('generic')).toBe(false);
+  it('hasDebianConfig only for debian, and not for a virtual (#1415)', () => {
+    expect(hasDebianConfig('debian', 'local')).toBe(true);
+    expect(hasDebianConfig('rpm', 'local')).toBe(false);
+    expect(hasDebianConfig('generic', 'local')).toBe(false);
+    expect(hasDebianConfig('debian', 'remote')).toBe(true);
+    expect(hasDebianConfig('debian', 'virtual')).toBe(false);
   });
 
   it('hasNpmScopePolicy only for npm remote', () => {

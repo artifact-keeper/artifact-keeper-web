@@ -21,13 +21,26 @@ const NPM_TARBALL_PATH = /^((?:@[^/]+\/)?[^/@][^/]*)\/[^/]+\/([^/]+\.tgz)$/;
 /** A PyPI file as a Remote caches it: `simple/project/file` */
 const PYPI_FILE_PATH = /^simple\/[^/]+\/[^/]+$/;
 
+/**
+ * An artifact path for use in a URL: each segment percent-encoded, `/` kept
+ * (the backend routes are wildcards) and `@` kept (the npm route of a scoped
+ * package matches it literally). Takes the stored path, never an encoded one;
+ * a `%` in a file name is a character of the name (#1403)
+ */
+export function encodeArtifactPath(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment).replaceAll("%40", "@"))
+    .join("/");
+}
+
 function hasOnlyPlainSegments(path: string): boolean {
   return path.split("/").every((s) => s !== "" && s !== "." && s !== "..");
 }
 
 /**
- * The format route that serves `artifactPath` of `repoKey` for a repository
- * of `format`, or null when the web does not know that route's URL for it
+ * The encoded format route that serves `artifactPath` of `repoKey` for a
+ * repository of `format`, or null when the web does not know that route's URL for it
  */
 export function formatRouteDownloadPath(
   format: string,
@@ -38,12 +51,12 @@ export function formatRouteDownloadPath(
   switch (formatHandlerKey(format)) {
     case "npm": {
       const m = NPM_TARBALL_PATH.exec(artifactPath);
-      return m ? `/npm/${repoKey}/${m[1]}/-/${m[2]}` : null;
+      return m ? `/npm/${repoKey}/${encodeArtifactPath(`${m[1]}/-/${m[2]}`)}` : null;
     }
     case "pypi":
-      return PYPI_FILE_PATH.test(artifactPath) ? `/pypi/${repoKey}/${artifactPath}` : null;
+      return PYPI_FILE_PATH.test(artifactPath) ? `/pypi/${repoKey}/${encodeArtifactPath(artifactPath)}` : null;
     case "maven":
-      return `/maven/${repoKey}/${artifactPath}`;
+      return `/maven/${repoKey}/${encodeArtifactPath(artifactPath)}`;
     default:
       return null;
   }

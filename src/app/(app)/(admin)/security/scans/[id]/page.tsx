@@ -25,10 +25,12 @@ import { blastRadiusHref } from "@/lib/api/blast-radius";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
 import { useRepositories } from "@/hooks/use-repositories";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { invalidateGroup } from "@/lib/query-keys";
 import {
   isScanIncomplete,
   isScanNotCataloged,
   NOT_CATALOGED_EXPLANATION,
+  SCAN_STATUS_NOT_APPLICABLE,
 } from "@/lib/scan-utils";
 import type {
   AcknowledgeOptions,
@@ -262,11 +264,8 @@ function ScanDetailContent() {
       options: AcknowledgeOptions;
     }) => securityApi.acknowledgeFinding(findingId, reason, options),
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["security", "findings", id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["security", "scan", id] });
-      queryClient.invalidateQueries({ queryKey: ["security", "acknowledgements"] });
+      // The dashboard counts and scores change with a decision too (#1459).
+      invalidateGroup(queryClient, "security");
       setAckOpen(false);
       resetAckForm();
       toast.success("Finding acknowledged.");
@@ -280,11 +279,8 @@ function ScanDetailContent() {
         repository_id: viewingRepositoryId,
       }),
     onSuccess: (finding) => {
-      queryClient.invalidateQueries({
-        queryKey: ["security", "findings", id],
-      });
-      queryClient.invalidateQueries({ queryKey: ["security", "scan", id] });
-      queryClient.invalidateQueries({ queryKey: ["security", "acknowledgements"] });
+      // The dashboard counts and scores change with a decision too (#1459).
+      invalidateGroup(queryClient, "security");
       setRevokeOpen(false);
       setRevokeFindingId(null);
       reportRevokeOutcome(
@@ -547,7 +543,9 @@ function ScanDetailContent() {
                   variant="outline"
                   className={`border font-medium capitalize text-xs ${STATUS_BADGE[scan.status] ?? ""}`}
                 >
-                  {scan.status}
+                  {scan.status === SCAN_STATUS_NOT_APPLICABLE
+                    ? "Not applicable"
+                    : scan.status}
                 </Badge>
               </div>
               <div>
@@ -836,13 +834,15 @@ function ScanDetailContent() {
         }}
         loading={findingsLoading}
         emptyMessage={
-          scan && isScanIncomplete(scan.status)
-            ? scan.status === "failed" || scan.status === "error"
-              ? "No findings available. The scan did not complete successfully."
-              : "Scan is still in progress."
-            : hasFilters
-              ? "No findings match these filters."
-              : "No findings for this scan."
+          scan?.status === SCAN_STATUS_NOT_APPLICABLE
+            ? "This scanner does not apply to this artifact, so it checked nothing."
+            : scan && isScanIncomplete(scan.status)
+              ? scan.status === "failed" || scan.status === "error"
+                ? "No findings available. The scan did not complete successfully."
+                : "Scan is still in progress."
+              : hasFilters
+                ? "No findings match these filters."
+                : "No findings for this scan."
         }
         rowKey={(r) => r.id}
       />

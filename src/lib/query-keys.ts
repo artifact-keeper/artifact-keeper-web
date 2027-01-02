@@ -35,6 +35,11 @@ export const QUERY_KEYS = {
   CI_OIDC: ["ci-oidc"],
   CI_OIDC_MAPPINGS: ["ci-oidc-mappings"],
   RPM_REPODATA_CAPABILITIES: ["rpm-repodata-capabilities"],
+  // The package pages and the Packages tab of a repository (#1480).
+  PACKAGES: ["packages"],
+  REPO_PACKAGES: ["repo-packages"],
+  PACKAGE_DETAIL: ["package-detail"],
+  PACKAGE_VERSIONS: ["package-versions"],
   // Root of every MCP registry view (`mcpKeys` in src/lib/mcp/query-keys.ts).
   MCP: ["mcp"],
 } as const;
@@ -47,6 +52,17 @@ export const QUERY_KEYS = {
  */
 export function packageAnalysisKey(artifactId: string) {
   return ["security", "package-analysis", artifactId] as const;
+}
+
+/** Rows per page of an artifact's scan list. */
+export const ARTIFACT_SCANS_PER_PAGE = 20;
+
+/**
+ * One page of an artifact's scan list, newest first. Without `page` it is the
+ * prefix of every page, for invalidation.
+ */
+export function artifactScansKey(artifactId: string, page?: number) {
+  return ["security", "artifact-scans", artifactId, ...(page ? [page] : [])] as const;
 }
 
 /**
@@ -75,6 +91,10 @@ export const INVALIDATION_GROUPS: Record<string, readonly (readonly string[])[]>
     QUERY_KEYS.REPOSITORIES,
     QUERY_KEYS.RECENT_REPOS,
     QUERY_KEYS.QUALITY_HEALTH,
+    QUERY_KEYS.PACKAGES,
+    QUERY_KEYS.REPO_PACKAGES,
+    QUERY_KEYS.PACKAGE_DETAIL,
+    QUERY_KEYS.PACKAGE_VERSIONS,
     QUERY_KEYS.MCP,
   ],
   users: [QUERY_KEYS.ADMIN_USERS, QUERY_KEYS.ADMIN_GROUPS],

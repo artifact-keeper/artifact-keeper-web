@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, within, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, within, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RepoDialogs } from './repo-dialogs';
 import type { FormatHandler } from '@/lib/api/format-handlers';
@@ -19,9 +19,17 @@ vi.mock('@/hooks/use-format-handlers', () => ({
 }));
 const reposState = vi.hoisted(() => ({
   data: undefined as { items: import('@/types').Repository[] } | undefined,
+  membersLoading: false,
+  membersError: null as Error | null,
 }));
 vi.mock('@/hooks/use-repositories', () => ({
   useRepositories: () => reposState,
+  useAllRepositories: () => ({
+    data: reposState.data?.items,
+    isLoading: reposState.membersLoading,
+    isError: reposState.membersError !== null,
+    error: reposState.membersError,
+  }),
 }));
 
 const depthSupport = vi.hoisted(() => ({
@@ -119,6 +127,8 @@ beforeEach(() => {
   depthSupport.isLoading = false;
   formatHandlersState.data = undefined;
   reposState.data = undefined;
+  reposState.membersLoading = false;
+  reposState.membersError = null;
 });
 
 const defaultProps = {
@@ -138,7 +148,6 @@ const defaultProps = {
   deleteRepo: null,
   onDeleteConfirm: vi.fn(),
   deletePending: false,
-  availableRepos: [],
 };
 
 /**
@@ -361,30 +370,30 @@ describe('RepoDialogs - Create Dialog', () => {
 
   it('shows key-taken error when key matches existing repo', async () => {
     const user = userEvent.setup();
+    reposState.data = { items: [mockEditRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[mockEditRepo]}
       />
     );
     const dialog = screen.getByRole('dialog');
     const keyInput = within(dialog).getByPlaceholderText('my-repo');
     await user.type(keyInput, 'test-repo');
-    expect(within(dialog).getByText(/already taken/i)).toBeTruthy();
+    expect(await within(dialog).findByText(/already taken/i)).toBeTruthy();
   });
 
   it('disables submit when key is taken', async () => {
     const user = userEvent.setup();
+    reposState.data = { items: [mockEditRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[mockEditRepo]}
       />
     );
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByPlaceholderText('my-repo'), 'test-repo');
     const submit = within(dialog).getByRole('button', { name: /^create$/i });
-    expect(submit).toHaveProperty('disabled', true);
+    await waitFor(() => expect(submit).toHaveProperty('disabled', true));
   });
 
   it('calls onCreateOpenChange(false) when cancel is clicked', async () => {
@@ -426,12 +435,12 @@ describe('RepoDialogs - Create Dialog', () => {
   });
 
   it('shows virtual member selection when virtual type is selected', () => {
+    reposState.data = {
+      items: [{ ...mockEditRepo, key: 'local-1', name: 'Local 1', format: 'generic', repo_type: 'local' }],
+    };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[
-          { ...mockEditRepo, key: 'local-1', name: 'Local 1', format: 'generic', repo_type: 'local' },
-        ]}
       />
     );
 
@@ -1442,7 +1451,7 @@ describe('RepoDialogs - Storage Quota', () => {
     );
   });
 
-  it('sends undefined quota_bytes when edit quota is cleared', async () => {
+  it('sends a null quota_bytes when edit quota is cleared (#1401)', async () => {
     const onEditSubmit = vi.fn();
     const user = userEvent.setup();
     const repoWith5GB = {
@@ -1468,7 +1477,7 @@ describe('RepoDialogs - Storage Quota', () => {
 
     expect(onEditSubmit).toHaveBeenCalledTimes(1);
     const submitData = onEditSubmit.mock.calls[0][1];
-    expect(submitData.quota_bytes).toBeUndefined();
+    expect(submitData.quota_bytes).toBeNull();
   });
 });
 
@@ -1504,6 +1513,16 @@ describe('quotaToBytes and bytesToQuota', () => {
     expect(bytesToQuota(512 * 1048576)).toEqual({ value: '512', unit: 'MB' });
   });
 
+  it('bytesToQuota loses nothing of a quota that is not a whole number of MB (#1482)', async () => {
+    const { bytesToQuota, quotaToBytes } = await import('./repo-dialogs');
+    // 1.3 MB typed into the form is stored as 1363149 bytes.
+    expect(bytesToQuota(1363149)).toEqual({ value: '1.3', unit: 'MB' });
+    for (const bytes of [1, 1000, 1048577, 1500000000, 5_000_000_000, 99_999_999_999_999]) {
+      const { value, unit } = bytesToQuota(bytes);
+      expect(quotaToBytes(value, unit)).toBe(bytes);
+    }
+  });
+
   it('bytesToQuota returns empty for null/undefined/zero', async () => {
     const { bytesToQuota } = await import('./repo-dialogs');
     expect(bytesToQuota(null)).toEqual({ value: '', unit: 'GB' });
@@ -1536,11 +1555,11 @@ describe('RepoDialogs - Virtual Member Selection', () => {
       repo_type: 'remote' as const,
     };
 
+    reposState.data = { items: [localRepo, remoteRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo, remoteRepo]}
       />
     );
 
@@ -1897,11 +1916,11 @@ describe('RepoDialogs - Virtual Member Selection', () => {
       repo_type: 'remote' as const,
     };
 
+    reposState.data = { items: [localRepo, remoteRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo, remoteRepo]}
       />
     );
 
@@ -2247,6 +2266,19 @@ describe('RepoDialogs - member-less virtual repo (#754)', () => {
     vi.clearAllMocks();
   });
 
+  it('tells loading and failing apart from having no member candidates (#1442)', () => {
+    reposState.membersLoading = true;
+    const { rerender } = render(<RepoDialogs {...defaultProps} />);
+    fireEvent.change(screen.getAllByTestId('mock-select')[1], { target: { value: 'virtual' } });
+    expect(screen.getByText('Loading repositories...')).toBeTruthy();
+
+    reposState.membersLoading = false;
+    reposState.membersError = new Error('backend down');
+    rerender(<RepoDialogs {...defaultProps} />);
+    expect(screen.getByRole('alert').textContent).toBe('backend down');
+    expect(screen.queryByText(/local or remote repositories available/i)).toBeNull();
+  });
+
   // The backend rejects an explicit empty member list, so creating a
   // member-less virtual repo must omit the member_repos key entirely.
   it('omits member_repos when a virtual repo has no members selected', async () => {
@@ -2260,11 +2292,11 @@ describe('RepoDialogs - member-less virtual repo (#754)', () => {
       repo_type: 'local' as const,
     };
 
+    reposState.data = { items: [localRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo]}
       />
     );
 
@@ -2344,7 +2376,7 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(submitData.trusted_gpg_key).toBeUndefined();
   });
 
-  it('shows Debian config and submits apt metadata + filter arrays', async () => {
+  it('shows Debian config for the repository type and submits only that (#1415)', async () => {
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
@@ -2359,6 +2391,13 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(within(dialog).getByText('Debian / APT Configuration')).toBeTruthy();
 
     await user.type(within(dialog).getByLabelText(/^origin$/i), 'acme');
+    expect(within(dialog).queryByLabelText(/distributions/i)).toBeNull();
+
+    const typeSelect = within(dialog).getAllByTestId('mock-select')[1];
+    fireEvent.change(typeSelect, { target: { value: 'virtual' } });
+    expect(within(dialog).queryByText('Debian / APT Configuration')).toBeNull();
+    fireEvent.change(typeSelect, { target: { value: 'remote' } });
+    expect(within(dialog).queryByLabelText(/^origin$/i)).toBeNull();
     await user.type(
       within(dialog).getByLabelText(/distributions/i),
       'bookworm, bullseye'
@@ -2369,12 +2408,12 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(onCreateSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
         format: 'debian',
-        apt_origin: 'acme',
         debian: expect.objectContaining({
           distribution_paths: ['bookworm', 'bullseye'],
         }),
       })
     );
+    expect(onCreateSubmit.mock.calls[0][0]).not.toHaveProperty('apt_origin');
   });
 
   it('shows npm scope policy only for npm remote and submits it', async () => {
@@ -2742,19 +2781,22 @@ describe('RepoDialogs - MCP registry (create)', () => {
     expect(body).not.toHaveProperty('mcp_require_namespace_grant');
   });
 
-  it('sends an open catalog without backing repositories', async () => {
+  it('sends the open policy with its backing repositories (#1434)', async () => {
     formatHandlersState.data = [handler('mcp')];
+    reposState.data = { items: [repo('npm-local', 'npm')] };
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
     await fillKeyAndName(user);
     fireEvent.change(selects()[0], { target: { value: 'mcp' } });
-    await user.click(screen.getByLabelText(/Open catalog/));
-    expect(screen.queryByTestId('mcp-backing-npm')).toBeNull();
+    await user.click(screen.getByLabelText(/^Open: also accept/));
+    fireEvent.change(within(screen.getByTestId('mcp-backing-npm')).getByTestId('mock-select'), {
+      target: { value: 'npm-local' },
+    });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^create$/i }));
     const body = onCreateSubmit.mock.calls[0][0];
     expect(body.mcp_package_policy).toBe('open');
-    expect(body).not.toHaveProperty('mcp_package_repos');
+    expect(body.mcp_package_repos).toEqual({ npm: 'npm-local' });
     expect(body).not.toHaveProperty('mcp_namespace_allow');
   });
 

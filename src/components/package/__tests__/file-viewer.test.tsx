@@ -184,6 +184,14 @@ describe("FileViewer", () => {
 
   // ---- Image renderer ----
 
+  it("encodes the path in the download URL (#1403)", () => {
+    renderFileViewer({ fileName: "logo#1.png", filePath: "assets/logo#1.png" });
+    expect(screen.getByRole("img")).toHaveAttribute(
+      "src",
+      "/api/v1/repositories/my-repo/download/assets/logo%231.png",
+    );
+  });
+
   it("renders an img tag with the download URL for image files", () => {
     // Image files skip fetch entirely, so getContent should not be called
     renderFileViewer({

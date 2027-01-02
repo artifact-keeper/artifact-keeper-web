@@ -26,9 +26,11 @@ import type {
   MavenComponent,
   PaginatedResponse,
 } from '@/types';
-import { apiFetch, assertData, narrowEnum } from '@/lib/api/fetch';
+import { apiFetch, assertData, fetchWithSession, narrowEnum } from '@/lib/api/fetch';
+import { bodyMessage } from '@/lib/api/overload';
 import { unwrap } from '@/lib/sdk-utils';
 import { quotaRefusalFrom } from '@/lib/quota';
+import { encodeArtifactPath } from '@/lib/artifact-download';
 
 export interface ListArtifactsParams {
   page?: number;
@@ -240,12 +242,8 @@ export const artifactsApi = {
     // also matters for Maven grouped-mode detail lookups (#444, #445), where
     // the path is reconstructed as groupId/artifactId/version/filename.
     const baseUrl = getActiveInstanceBaseUrl();
-    const encodedPath = artifactPath
-      .split('/')
-      .map((segment) => encodeURIComponent(segment))
-      .join('/');
     const response = await fetch(
-      `${baseUrl}/api/v1/repositories/${repoKey}/artifacts/${encodedPath}`,
+      `${baseUrl}/api/v1/repositories/${repoKey}/artifacts/${encodeArtifactPath(artifactPath)}`,
       { credentials: 'include' }
     );
     if (!response.ok) {
@@ -265,6 +263,20 @@ export const artifactsApi = {
   getById: async (artifactId: string): Promise<Artifact> => {
     const data = await unwrap(getArtifact({ path: { id: artifactId } }));
     return adaptArtifact(assertData(data, 'artifactsApi.getById'));
+  },
+
+  /**
+   * The listing row of one file, or undefined when the listing has none. The
+   * listing also describes proxied files and the files of a virtual
+   * repository's members, which the by-path route of `get` does not (#1364).
+   */
+  findRow: async (repoKey: string, artifactPath: string): Promise<Artifact | undefined> => {
+    // Sorted by path, so the file itself comes before e.g. its `.sha1`.
+    const { items } = await artifactsApi.list(repoKey, {
+      path_prefix: artifactPath,
+      per_page: 10,
+    });
+    return items.find((a) => a.path === artifactPath);
   },
 
   delete: async (repoKey: string, artifactPath: string): Promise<void> => {
@@ -295,8 +307,36 @@ export const artifactsApi = {
     );
   },
 
+  /** Percent-encoded, so that `#`, `?` and `%` in a file name reach the server (#1403). */
   getDownloadUrl: (repoKey: string, artifactPath: string): string => {
-    return `/api/v1/repositories/${repoKey}/download/${artifactPath}`;
+    return `/api/v1/repositories/${repoKey}/download/${encodeArtifactPath(artifactPath)}`;
+  },
+
+  /**
+   * The server's reason when its download gate refuses `url` (403 or 409), else
+   * null. A browser download shows no error of its own (#1410). Asks with HEAD,
+   * which neither sends the file nor counts as a download, and reads the reason
+   * with a GET only once that is refused. Anything unclear is null, so that the
+   * download itself decides.
+   */
+  downloadRefusal: async (url: string): Promise<string | null> => {
+    const send = (method: string) =>
+      fetchWithSession(url, () =>
+        // A redirect leads to the object store: allowed, and not ours to follow.
+        fetch(url, { method, credentials: 'include', redirect: 'manual' }),
+      );
+    const refused = (r: Response) => r.status === 403 || r.status === 409;
+    try {
+      if (!refused(await send('HEAD'))) return null;
+      const response = await send('GET');
+      if (!refused(response)) {
+        await response.body?.cancel();
+        return null;
+      }
+      return bodyMessage(await response.text()) ?? 'The server refused this download.';
+    } catch {
+      return null;
+    }
   },
 
   /**
@@ -319,7 +359,7 @@ export const artifactsApi = {
    * window origin, so the copied value is a complete, working URL.
    */
   getAbsoluteDownloadUrl: (repoKey: string, artifactPath: string): string =>
-    artifactsApi.getAbsoluteUrl(`/api/v1/repositories/${repoKey}/download/${artifactPath}`),
+    artifactsApi.getAbsoluteUrl(artifactsApi.getDownloadUrl(repoKey, artifactPath)),
 
   /** `path` resolved the same way, for a format route download (#1330) */
   getAbsoluteUrl: (path: string): string => {
@@ -340,8 +380,10 @@ export const artifactsApi = {
     // compares it against request.uri().path() by byte equality. It must be the
     // absolute path the subsequent download request will carry, which is the
     // same value getDownloadUrl produces.
+    // The server refuses to bind a path with an encoded `%` (`%25`); callers
+    // then download without a ticket, on the session cookie.
     return artifactsApi.createDownloadTicketForPath(
-      `/api/v1/repositories/${repoKey}/download/${artifactPath}`,
+      artifactsApi.getDownloadUrl(repoKey, artifactPath),
     );
   },
 
@@ -422,7 +464,10 @@ export const artifactsApi = {
             const body = JSON.parse(xhr.responseText);
             detail = body?.error || body?.message || '';
           } catch {
-            // response is not JSON
+            // Some refusals are one line of plain text, such as "Cannot publish to
+            // a virtual repository". A page of a proxy in between is no reason.
+            const text = xhr.responseText.trim();
+            if (xhr.status < 500 && text.length <= 300 && !text.startsWith('<')) detail = text;
           }
           reject(new Error(detail || `Upload failed with status ${xhr.status}`));
         }

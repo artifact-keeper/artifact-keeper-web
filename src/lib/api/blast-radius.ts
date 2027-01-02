@@ -129,10 +129,26 @@ const DownloaderSchema = z
   })
   .passthrough();
 
+/**
+ * Files cached from remote repositories, which `summary` and `affected_repos`
+ * leave out. The server counts them only for a CVE; `coverage` is
+ * `not_applicable` and every number a placeholder for an artifact.
+ */
+const ProxyExposureSchema = z.object({
+  coverage: z.string(),
+  affected_digest_count: z.number(),
+  affected_repo_count: z.number(),
+  download_count: z.number(),
+  downloader_user_count: z.number(),
+  anonymous_download_present: z.boolean(),
+});
+export type ProxyExposure = z.infer<typeof ProxyExposureSchema>;
+
 const BlastRadiusSchema = z
   .object({
     target: TargetSchema,
     summary: SummarySchema,
+    proxy_exposure: ProxyExposureSchema.nullish(),
     affected_repos: z.array(AffectedRepoSchema),
     downloaders: z.array(DownloaderSchema),
     total_downloaders: z.number(),
@@ -141,7 +157,9 @@ const BlastRadiusSchema = z
   })
   .passthrough();
 
-export function parseBlastRadius(data: unknown): BlastRadiusResponse {
+export function parseBlastRadius(
+  data: unknown
+): BlastRadiusResponse & { proxy_exposure?: ProxyExposure } {
   const parsed = BlastRadiusSchema.safeParse(data);
   if (!parsed.success) {
     throw new Error("Blast-radius response did not match the expected shape");
@@ -157,6 +175,7 @@ export function parseBlastRadius(data: unknown): BlastRadiusResponse {
       distinct_ip_count: parsed.data.summary.distinct_ip_count,
       total_download_count: parsed.data.summary.total_download_count,
     },
+    proxy_exposure: parsed.data.proxy_exposure ?? undefined,
     affected_repos: parsed.data.affected_repos.map((r) => ({
       repository_id: r.repository_id,
       repository_key: r.repository_key,
@@ -376,7 +395,7 @@ export const blastRadiusApi = {
   forCve: async (
     cveId: string,
     query: BlastRadiusQuery = {}
-  ): Promise<BlastRadiusResponse> => {
+  ): Promise<ReturnType<typeof parseBlastRadius>> => {
     const data = await apiFetch<unknown>(
       `/api/v1/admin/security/cve/${encodeURIComponent(
         normalizeVulnId(cveId)
@@ -390,7 +409,7 @@ export const blastRadiusApi = {
   forArtifact: async (
     artifactId: string,
     query: BlastRadiusQuery = {}
-  ): Promise<BlastRadiusResponse> => {
+  ): Promise<ReturnType<typeof parseBlastRadius>> => {
     const data = await apiFetch<unknown>(
       `/api/v1/admin/security/artifact/${encodeURIComponent(
         artifactId.trim()

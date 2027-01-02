@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldAlert,
@@ -18,12 +18,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useAuth } from "@/providers/auth-provider";
 import { sbomApi } from "@/lib/api/sbom";
 import { dtApi } from "@/lib/api/dependency-track";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
 import {
   ANALYZABLE_DISABLED_REASON,
+  SCAN_NEEDS_ADMIN,
   isArtifactAnalyzable,
 } from "@/lib/artifact-analyzable";
 import { ArtifactScansSection } from "./artifact-scans-section";
@@ -31,9 +33,15 @@ import { InstallScriptFindingsSummary } from "./install-script-findings-summary"
 import { ProxyScanPanel } from "./proxy-scan-panel";
 import { securityApi } from "@/lib/api/security";
 import {
+  ARTIFACT_SCANS_PER_PAGE,
+  artifactScansKey,
+  invalidateGroup,
+} from "@/lib/query-keys";
+import {
   SCAN_STATUS_NOT_APPLICABLE,
   isScanFailed,
   isScanIncomplete,
+  isScanInProgress,
   isScanNotCataloged,
 } from "@/lib/scan-utils";
 import type { ScanResult } from "@/types/security";
@@ -45,6 +53,7 @@ import type {
   DtProject,
 } from "@/types/dependency-track";
 
+import { DtUnavailableNotice } from "@/components/dt/unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -119,6 +128,21 @@ const DT_ANALYSIS_STATES = [
 ] as const;
 
 /**
+ * While a scan is unfinished the scan list is asked again at this pace, and at
+ * most this often. The server announces a finished scan to nobody (#1373).
+ */
+const SCAN_POLL_MS = 5_000;
+const SCAN_POLL_MAX = 120;
+
+/** Rows per page of the two findings tables, which hold their whole list. */
+const PAGE_SIZE = 10;
+
+/** `page`, or the last page that still has rows after the list has shrunk. */
+function clampPage(page: number, rowCount: number): number {
+  return Math.min(page, Math.max(1, Math.ceil(rowCount / PAGE_SIZE)));
+}
+
+/**
  * Attempt to resolve a Dependency-Track project UUID for an artifact.
  * Priority: explicit metadata field > name+version match from DT project list.
  */
@@ -150,6 +174,9 @@ export function SecurityTabContent({
   onOpenAnalysis,
 }: SecurityTabContentProps) {
   const queryClient = useQueryClient();
+  // The server lets only an administrator change a CVE's status.
+  const { user } = useAuth();
+  const isAdmin = !!user?.is_admin;
   // Proxy-cached remote artifacts can't be scanned (artifact-keeper#2292);
   // used below to give honest guidance instead of "run a scan".
   const analyzable = isArtifactAnalyzable(artifact);
@@ -163,11 +190,30 @@ export function SecurityTabContent({
   // the archive is indistinguishable from a clean one") reproduced in the UI.
   //
   // Shares `ArtifactScansSection`'s query key, so this costs no extra request.
-  const { data: scanList } = useQuery({
-    queryKey: ["security", "artifact-scans", artifact.id],
-    queryFn: () => securityApi.listArtifactScans(artifact.id),
+  const { data: scanList, isLoading: scansLoading } = useQuery({
+    queryKey: artifactScansKey(artifact.id, 1),
+    queryFn: () =>
+      securityApi.listArtifactScans(artifact.id, {
+        page: 1,
+        per_page: ARTIFACT_SCANS_PER_PAGE,
+      }),
     retry: false,
   });
+  const unfinishedScans = (scanList?.items ?? [])
+    .filter((s) => isScanInProgress(s.status))
+    .map((s) => s.id)
+    .join();
+  useEffect(() => {
+    if (!unfinishedScans) return;
+    let polls = 0;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (++polls >= SCAN_POLL_MAX) clearInterval(timer);
+      queryClient.invalidateQueries({ queryKey: artifactScansKey(artifact.id) });
+    }, SCAN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [unfinishedScans, artifact.id, queryClient]);
+
   // A row alone proves nothing (#1352): it may still be running, have failed,
   // or belong to a scanner that does not look for vulnerabilities.
   const vulnerabilityScans = latestVulnerabilityScans(scanList?.items ?? []);
@@ -203,9 +249,20 @@ export function SecurityTabContent({
   // Existing CVE history query
   // -------------------------------------------------------------------------
 
-  const { data: cveHistory, isLoading } = useQuery({
-    queryKey: ["cve-history", artifact.id],
+  // Keyed by the finished scans too: a CVE list read before the last scan
+  // finished must not be taken for that scan's result (#1373).
+  const finishedScans = (scanList?.items ?? [])
+    .filter((s) => !isScanInProgress(s.status) && s.status !== SCAN_STATUS_NOT_APPLICABLE)
+    .map((s) => s.id)
+    .join();
+  const {
+    data: cveHistory,
+    isLoading: cvesLoading,
+    isError: cvesFailed,
+  } = useQuery({
+    queryKey: ["cve-history", artifact.id, finishedScans],
     queryFn: () => sbomApi.getCveHistory(artifact.id),
+    enabled: !scansLoading,
   });
 
   const updateStatusMutation = useMutation({
@@ -213,6 +270,8 @@ export function SecurityTabContent({
       sbomApi.updateCveStatus(cveId, { status, reason }),
     onSuccess: (entry, { status }) => {
       queryClient.invalidateQueries({ queryKey: ["cve-history", artifact.id] });
+      // The security dashboard counts the same decisions (#1459).
+      invalidateGroup(queryClient, "security");
       if (status !== "open") {
         toast.success("CVE status updated");
         return;
@@ -336,6 +395,10 @@ export function SecurityTabContent({
     });
   }, [dtFindings]);
 
+  // DataTable renders the rows it is given, so each table gets one page (#1457).
+  const cvePage = clampPage(page, sortedCves.length);
+  const dtPage = clampPage(dtFindingsPage, sortedDtFindings.length);
+
   // -------------------------------------------------------------------------
   // CVE table columns (existing)
   // -------------------------------------------------------------------------
@@ -435,13 +498,6 @@ export function SecurityTabContent({
             >
               <XCircle className="size-4 mr-2 text-muted-foreground" />
               False Positive
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => updateStatusMutation.mutate({ cveId: c.id, status: "fixed" })}
-              disabled={c.status === "fixed"}
-            >
-              <CheckCircle2 className="size-4 mr-2 text-green-500" />
-              Mark Fixed
             </DropdownMenuItem>
             {c.status !== "open" && (
               <DropdownMenuItem
@@ -572,25 +628,6 @@ export function SecurityTabContent({
   ];
 
   // -------------------------------------------------------------------------
-  // Loading state
-  // -------------------------------------------------------------------------
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <VendoredAdvisoriesSummary
-          artifact={artifact}
-          enabled={packageAnalysisSupported}
-          onOpenAnalysis={onOpenAnalysis}
-        />
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-  }
-
-  // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
 
@@ -667,7 +704,16 @@ export function SecurityTabContent({
         )}
       </div>
 
-      {total === 0 ? (
+      {scansLoading || cvesLoading ? (
+        <>
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-32 w-full" />
+        </>
+      ) : analyzable && cvesFailed && !cveHistory ? (
+        <p role="alert" className="text-sm text-destructive" data-testid="vulns-not-loaded">
+          The CVE list could not be loaded, so this is not a clean result.
+        </p>
+      ) : total === 0 ? (
         <div
           className="flex flex-col items-center justify-center py-12 text-center"
           data-testid={
@@ -710,10 +756,10 @@ export function SecurityTabContent({
                 : scanRunning
                   ? "There is no complete result yet. See the scans below."
                   : scanFailed
-                    ? "This is not a clean result. See the scans below and run the scan again."
+                    ? `This is not a clean result. See the scans below. ${isAdmin ? "You can run the scan again." : SCAN_NEEDS_ADMIN}`
                     : notCatalogedScan
                       ? `${notCatalogedScan.scan_completeness_reason ? `${notCatalogedScan.scan_completeness_reason}. ` : ""}Nothing was assessed — this is not a clean result.`
-                      : "Nothing has been checked yet — this is not a clean result. Generate an SBOM and run a security scan to check for CVEs."}
+                      : `Nothing has been checked yet — this is not a clean result. ${isAdmin ? "Generate an SBOM and run a security scan to check for CVEs." : SCAN_NEEDS_ADMIN}`}
           </p>
         </div>
       ) : (
@@ -766,10 +812,10 @@ export function SecurityTabContent({
 
           {/* CVE Table */}
           <DataTable
-            columns={columns}
-            data={sortedCves}
-            page={page}
-            pageSize={10}
+            columns={isAdmin ? columns : columns.filter((c) => c.id !== "actions")}
+            data={sortedCves.slice((cvePage - 1) * PAGE_SIZE, cvePage * PAGE_SIZE)}
+            page={cvePage}
+            pageSize={PAGE_SIZE}
             total={sortedCves.length}
             onPageChange={setPage}
             emptyMessage="No CVEs found"
@@ -783,7 +829,11 @@ export function SecurityTabContent({
           had to navigate to /security/scans to find it. Mounting the
           dedicated section here makes the tab a true single-pane-of-glass. */}
       <Separator />
-      <ArtifactScansSection artifactId={artifact.id} analyzable={analyzable} />
+      <ArtifactScansSection
+        key={artifact.id}
+        artifactId={artifact.id}
+        analyzable={analyzable}
+      />
 
       {/* ----------------------------------------------------------------- */}
       {/* Dependency-Track Findings Section */}
@@ -806,18 +856,10 @@ export function SecurityTabContent({
 
             {/* Warning banner when DT is unavailable */}
             {!dtEnabled && (
-              <div className="flex items-start gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/30">
-                <AlertTriangle className="size-5 text-yellow-600 dark:text-yellow-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
-                    Dependency-Track is unavailable
-                  </p>
-                  <p className="text-xs text-yellow-700 dark:text-yellow-500 mt-1">
-                    Real-time vulnerability scanning, findings, and triage are temporarily offline.
-                    The service will reconnect automatically when the container recovers.
-                  </p>
-                </div>
-              </div>
+              <DtUnavailableNotice enabled={dtStatus.enabled}>
+                Real-time vulnerability scanning, findings, and triage are temporarily offline.
+                The service will reconnect automatically when the container recovers.
+              </DtUnavailableNotice>
             )}
 
             {/* Warning when DT is healthy but no project linked */}
@@ -852,9 +894,9 @@ export function SecurityTabContent({
                 ) : sortedDtFindings.length > 0 ? (
                   <DataTable
                     columns={dtFindingsColumns}
-                    data={sortedDtFindings}
-                    page={dtFindingsPage}
-                    pageSize={10}
+                    data={sortedDtFindings.slice((dtPage - 1) * PAGE_SIZE, dtPage * PAGE_SIZE)}
+                    page={dtPage}
+                    pageSize={PAGE_SIZE}
                     total={sortedDtFindings.length}
                     onPageChange={setDtFindingsPage}
                     emptyMessage="No Dependency-Track findings"
@@ -886,7 +928,7 @@ export function SecurityTabContent({
  */
 function dtConnectionLabel(connected: boolean, enabled: boolean): string {
   if (connected) return "Connected";
-  if (!enabled) return "Disabled";
+  if (!enabled) return "Not configured";
   return "Unhealthy";
 }
 
@@ -902,20 +944,28 @@ function DtIntegrationStatusBar({
   projectLinked: boolean;
 }) {
   const connected = enabled && healthy;
+  // Off on purpose is not an error (#1460).
+  const badgeColor = connected
+    ? "text-green-600 bg-green-100 dark:bg-green-950/40"
+    : enabled
+      ? "text-red-600 bg-red-100 dark:bg-red-950/40"
+      : "text-muted-foreground";
 
   return (
     <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
       {connected ? (
         <Link2 className="size-4 text-green-500 shrink-0" />
       ) : (
-        <Link2Off className="size-4 text-red-500 shrink-0" />
+        <Link2Off
+          className={`size-4 shrink-0 ${enabled ? "text-red-500" : "text-muted-foreground"}`}
+        />
       )}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Dependency-Track</span>
           <Badge
             variant="outline"
-            className={`text-xs ${connected ? "text-green-600 bg-green-100 dark:bg-green-950/40" : "text-red-600 bg-red-100 dark:bg-red-950/40"}`}
+            className={`text-xs ${badgeColor}`}
           >
             {dtConnectionLabel(connected, enabled)}
           </Badge>

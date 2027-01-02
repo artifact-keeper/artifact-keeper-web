@@ -23,7 +23,12 @@ import {
 } from "@/hooks/use-chunked-upload";
 
 interface FileUploadProps {
-  onUpload: (file: File, path?: string) => Promise<void>;
+  /** `onProgress` takes the sent share in percent */
+  onUpload: (
+    file: File,
+    path: string | undefined,
+    onProgress: (percent: number) => void,
+  ) => Promise<void>;
   showPathInput?: boolean;
   pathLabel?: string;
   pathPlaceholder?: string;
@@ -246,7 +251,7 @@ export function FileUpload({
       if (isChunkedMode) {
         await chunked.upload(file, customPath || undefined);
       } else {
-        await onUpload(file, customPath || undefined);
+        await onUpload(file, customPath || undefined, setSimpleProgress);
         handleClear();
       }
     } catch (err) {

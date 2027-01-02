@@ -54,6 +54,9 @@ const STATE_BADGE: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = {
   proxy_file: "Proxy file",
   hosted_artifact: "Hosted artifact",
+  hosted_upload: "Uploaded artifact",
+  hosted_image: "Pushed image",
+  rescan: "Rescan",
 };
 
 export default function ScanQueuePage() {
