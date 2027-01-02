@@ -30,6 +30,7 @@ import { ArtifactScansSection } from "./artifact-scans-section";
 import { InstallScriptFindingsSummary } from "./install-script-findings-summary";
 import { ProxyScanPanel } from "./proxy-scan-panel";
 import { securityApi } from "@/lib/api/security";
+import { ARTIFACT_SCANS_PER_PAGE, artifactScansKey } from "@/lib/query-keys";
 import {
   SCAN_STATUS_NOT_APPLICABLE,
   isScanFailed,
@@ -164,8 +165,12 @@ export function SecurityTabContent({
   //
   // Shares `ArtifactScansSection`'s query key, so this costs no extra request.
   const { data: scanList } = useQuery({
-    queryKey: ["security", "artifact-scans", artifact.id],
-    queryFn: () => securityApi.listArtifactScans(artifact.id),
+    queryKey: artifactScansKey(artifact.id, 1),
+    queryFn: () =>
+      securityApi.listArtifactScans(artifact.id, {
+        page: 1,
+        per_page: ARTIFACT_SCANS_PER_PAGE,
+      }),
     retry: false,
   });
   // A row alone proves nothing (#1352): it may still be running, have failed,
@@ -776,7 +781,11 @@ export function SecurityTabContent({
           had to navigate to /security/scans to find it. Mounting the
           dedicated section here makes the tab a true single-pane-of-glass. */}
       <Separator />
-      <ArtifactScansSection artifactId={artifact.id} analyzable={analyzable} />
+      <ArtifactScansSection
+        key={artifact.id}
+        artifactId={artifact.id}
+        analyzable={analyzable}
+      />
 
       {/* ----------------------------------------------------------------- */}
       {/* Dependency-Track Findings Section */}

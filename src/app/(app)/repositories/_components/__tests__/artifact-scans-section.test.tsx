@@ -424,10 +424,13 @@ describe("ArtifactScansSection (#368)", () => {
       total: 0,
     });
     render(<ArtifactScansSection artifactId="a1" />);
-    expect(capturedKey).toEqual(["security", "artifact-scans", "a1"]);
+    expect(capturedKey).toEqual(["security", "artifact-scans", "a1", 1]);
     // Invoke the queryFn so coverage hits the SDK call line, and verify
     // the artifactId is forwarded.
     await capturedFn?.();
-    expect(security.listArtifactScans).toHaveBeenCalledWith("a1");
+    expect(security.listArtifactScans).toHaveBeenCalledWith("a1", {
+      page: 1,
+      per_page: 20,
+    });
   });
 });

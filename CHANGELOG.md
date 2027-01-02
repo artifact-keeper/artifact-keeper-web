@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The scan list in the artifact Security tab reaches all scans** (#1456) - it showed only what was left of the newest 20 entries and gave that number as the total, so older scans looked as if they did not exist. The list was requested without a page, and the total in the answer was ignored. It now pages on the server and shows the server total. A page can have fewer than 20 rows, because the server combines scanners that do not apply into one row.
 - **The CVE menu in the artifact Security tab no longer offers "Mark Fixed"** (#1372) - choosing it always ended in an error, because the server does not accept "fixed" for a CVE that comes from a scan, and every CVE in this tab does. The menu item is gone.
 
 ## [1.13.3] - 2027-01-01

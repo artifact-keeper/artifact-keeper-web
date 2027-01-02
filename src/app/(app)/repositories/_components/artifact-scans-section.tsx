@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldAlert, AlertTriangle, Clock } from "lucide-react";
@@ -8,6 +9,7 @@ import { securityApi } from "@/lib/api/security";
 import { scanDetailHref } from "@/lib/acknowledgements";
 import { PROXY_SCAN_AVAILABILITY_NOTE } from "@/lib/artifact-analyzable";
 import type { ScanResult } from "@/types/security";
+import { ARTIFACT_SCANS_PER_PAGE, artifactScansKey } from "@/lib/query-keys";
 import { isScanNotCataloged, NOT_CATALOGED_EXPLANATION } from "@/lib/scan-utils";
 
 import { Badge } from "@/components/ui/badge";
@@ -53,13 +55,25 @@ export function ArtifactScansSection({
    */
   analyzable?: boolean;
 }) {
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["security", "artifact-scans", artifactId],
-    queryFn: () => securityApi.listArtifactScans(artifactId),
+  const [page, setPage] = useState(1);
+  const { data, isLoading, isError, error, isPlaceholderData } = useQuery({
+    queryKey: artifactScansKey(artifactId, page),
+    queryFn: () =>
+      securityApi.listArtifactScans(artifactId, {
+        page,
+        per_page: ARTIFACT_SCANS_PER_PAGE,
+      }),
     retry: false,
+    placeholderData: (prev) => prev,
   });
 
   const scans = data?.items ?? [];
+  // `total` counts every recorded row. A page can show fewer rows than it
+  // holds, because the server folds its not_applicable rows into one.
+  const total = data?.total ?? 0;
+  // The list can shrink while a later page is open; fall back to the last page.
+  const lastPage = Math.max(1, Math.ceil(total / ARTIFACT_SCANS_PER_PAGE));
+  if (data && !isPlaceholderData && page > lastPage) setPage(lastPage);
 
   const columns: DataTableColumn<ScanResult>[] = [
     {
@@ -151,9 +165,9 @@ export function ArtifactScansSection({
       <div className="flex items-center gap-3">
         <ShieldAlert className="size-5 text-muted-foreground" />
         <h3 className="text-sm font-medium">Scan Results</h3>
-        {scans.length > 0 && (
+        {total > 0 && (
           <Badge variant="secondary" className="text-xs">
-            {scans.length} scan{scans.length === 1 ? "" : "s"}
+            {total} scan{total === 1 ? "" : "s"}
           </Badge>
         )}
       </div>
@@ -174,7 +188,7 @@ export function ArtifactScansSection({
         </div>
       ) : isLoading ? (
         <Skeleton className="h-24 w-full" />
-      ) : scans.length === 0 ? (
+      ) : total === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 text-center">
           <Clock className="size-10 text-muted-foreground/50 mb-3" />
           <p className="text-sm text-muted-foreground">
@@ -192,10 +206,11 @@ export function ArtifactScansSection({
         <DataTable
           columns={columns}
           data={scans}
-          page={1}
-          pageSize={scans.length}
-          total={scans.length}
-          onPageChange={() => {}}
+          page={page}
+          pageSize={ARTIFACT_SCANS_PER_PAGE}
+          total={total}
+          onPageChange={setPage}
+          fetching={isPlaceholderData}
           emptyMessage="No scan results"
           rowKey={(s) => s.id}
         />

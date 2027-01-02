@@ -49,6 +49,17 @@ export function packageAnalysisKey(artifactId: string) {
   return ["security", "package-analysis", artifactId] as const;
 }
 
+/** Rows per page of an artifact's scan list. */
+export const ARTIFACT_SCANS_PER_PAGE = 20;
+
+/**
+ * One page of an artifact's scan list, newest first. Without `page` it is the
+ * prefix of every page, for invalidation.
+ */
+export function artifactScansKey(artifactId: string, page?: number) {
+  return ["security", "artifact-scans", artifactId, ...(page ? [page] : [])] as const;
+}
+
 /**
  * One artifact by id (`GET /api/v1/artifacts/{id}`), read by the artifact
  * detail dialog for the fields listings do not carry, such as `origin` (#914).
