@@ -353,17 +353,19 @@ export function SecurityTabContent({
   // -------------------------------------------------------------------------
 
   // #4338: the severity bar counts OPEN CVEs only, the same definition the
-  // dashboards use (see lib/severity-counts.ts); fixed, acknowledged and
-  // false-positive entries are tallied in the status row below instead.
+  // dashboards use (see lib/severity-counts.ts); fixed and acknowledged
+  // entries are tallied in the status row below instead.
   const breakdown = {
     severity: openSeverityBreakdown(cveHistory ?? []),
     status: (cveHistory ?? []).reduce(
       (acc, cve) => {
-        const status = cve.status as keyof typeof acc;
+        // The server has no separate status for a false positive. It saves one
+        // as acknowledged; an older one may still send the name (#1458).
+        const status = (cve.status === "false_positive" ? "acknowledged" : cve.status) as keyof typeof acc;
         if (status in acc) acc[status]++;
         return acc;
       },
-      { open: 0, fixed: 0, acknowledged: 0, false_positive: 0 },
+      { open: 0, fixed: 0, acknowledged: 0 },
     ),
   };
 
@@ -445,7 +447,12 @@ export function SecurityTabContent({
         return (
           <div className="flex items-center gap-1.5">
             <Icon className={`size-3.5 ${config.color}`} />
-            <span className="text-xs capitalize">{config.label}</span>
+            <div>
+              <span className="text-xs capitalize">{config.label}</span>
+              {c.status !== "open" && c.acknowledged_reason && (
+                <p className="text-xs text-muted-foreground">{c.acknowledged_reason}</p>
+              )}
+            </div>
           </div>
         );
       },
@@ -493,11 +500,11 @@ export function SecurityTabContent({
               Acknowledge
             </DropdownMenuItem>
             <DropdownMenuItem
-              onClick={() => updateStatusMutation.mutate({ cveId: c.id, status: "false_positive", reason: "Marked as false positive" })}
-              disabled={c.status === "false_positive"}
+              onClick={() => updateStatusMutation.mutate({ cveId: c.id, status: "acknowledged", reason: "Marked as false positive" })}
+              disabled={c.status === "acknowledged" || c.status === "false_positive"}
             >
               <XCircle className="size-4 mr-2 text-muted-foreground" />
-              False Positive
+              Acknowledge as false positive
             </DropdownMenuItem>
             {c.status !== "open" && (
               <DropdownMenuItem
@@ -794,10 +801,10 @@ export function SecurityTabContent({
           </div>
 
           {/* Status Summary */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {(Object.entries(STATUS_CONFIG) as [string, typeof STATUS_CONFIG.open][]).map(([key, config]) => {
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {Object.entries(breakdown.status).map(([key, count]) => {
+              const config = STATUS_CONFIG[key];
               const Icon = config.icon;
-              const count = breakdown.status[key as keyof typeof breakdown.status] ?? 0;
               return (
                 <div key={key} className="flex items-center gap-2 rounded-lg border bg-card p-3">
                   <Icon className={`size-4 ${config.color}`} />

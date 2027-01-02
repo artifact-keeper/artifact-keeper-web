@@ -233,6 +233,28 @@ describe("SecurityTabContent without admin rights (#1465)", () => {
   });
 });
 
+describe("SecurityTabContent and false positives (#1458)", () => {
+  it("saves one as an acknowledgement with its reason", async () => {
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    sbom.updateCveStatus.mockResolvedValue(cve({ status: "acknowledged" }));
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Acknowledge as false positive" }));
+    await waitFor(() => expect(sbom.updateCveStatus).toHaveBeenCalled());
+    expect(sbom.updateCveStatus.mock.calls[0][1]).toEqual({
+      status: "acknowledged",
+      reason: "Marked as false positive",
+    });
+  });
+
+  it("shows the reason of an acknowledgement", async () => {
+    sbom.getCveHistory.mockResolvedValue([
+      cve({ status: "acknowledged", acknowledged_reason: "Marked as false positive" }),
+    ]);
+    renderTab();
+    expect(await screen.findByText("Marked as false positive")).toBeInTheDocument();
+  });
+});
+
 describe("SecurityTabContent and the security dashboard (#1459)", () => {
   it("has the dashboard count again after a status change", async () => {
     sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);

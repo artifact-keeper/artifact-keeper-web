@@ -358,7 +358,7 @@ describe("SecurityTabContent — severity bar counts open CVEs only (#4338)", ()
     expect(row("Open")).toBe("2");
     expect(row("Fixed")).toBe("1");
     expect(row("Acknowledged")).toBe("1");
-    expect(row("False Positive")).toBe("0");
+    expect(screen.queryByText("False Positive")).toBeNull();
   });
 });
 
