@@ -733,7 +733,8 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const scanRepoMutation = useMutation({
     mutationFn: () =>
       securityApi.triggerScan({ repository_id: repository?.id }),
-    onSuccess: toastScanTriggered,
+    onSuccess: (res) =>
+      toastScanTriggered(res, { repository_id: repository?.id }),
     onError: mutationErrorToast("Failed to trigger scan"),
   });
 

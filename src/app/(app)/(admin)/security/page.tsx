@@ -239,13 +239,13 @@ export default function SecurityDashboardPage() {
 
   const triggerScanMutation = useMutation({
     mutationFn: securityApi.triggerScan,
-    onSuccess: (res) => {
+    onSuccess: (res, request) => {
       queryClient.invalidateQueries({ queryKey: ["security"] });
       setTriggerOpen(false);
       setSelectedRepoId(undefined);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
-      toastScanTriggered(res);
+      toastScanTriggered(res, request);
     },
     onError: mutationErrorToast("Failed to trigger scan"),
   });

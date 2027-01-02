@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCw, Zap } from "lucide-react";
 
-import "@/lib/sdk-client";
-import { listScanConfigs } from "@artifact-keeper/sdk";
 import { securityApi } from "@/lib/api/security";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { artifactsApi } from "@/lib/api/artifacts";
@@ -51,7 +49,6 @@ import {
   SCAN_TYPES,
   scanTypeLabel,
 } from "@/components/common/scan-type-badge";
-import { unwrap } from "@/lib/sdk-utils";
 
 // -- status & severity color maps --
 
@@ -161,19 +158,6 @@ export default function SecurityScansPage() {
   const visibleScans = rows.filter((r) => isScanRowVisible(r.status, statusFilter));
   const hiddenCount = rows.length - visibleScans.length;
 
-  const { data: scanConfigs } = useQuery({
-    queryKey: ["security", "scan-configs"],
-    queryFn: async () => {
-      const data = await unwrap(listScanConfigs());
-      return new Set(
-        ((data as Array<{ repository_id: string }>) ?? []).map(
-          (c) => c.repository_id
-        )
-      );
-    },
-    enabled: triggerOpen,
-  });
-
   // Find the repo key from repo id for the artifact list API call
   const selectedRepoKey = selectedRepoId
     ? (repos ?? []).find((r) => r.id === selectedRepoId)?.key
@@ -187,13 +171,13 @@ export default function SecurityScansPage() {
 
   const triggerScanMutation = useMutation({
     mutationFn: securityApi.triggerScan,
-    onSuccess: (res) => {
+    onSuccess: (res, request) => {
       queryClient.invalidateQueries({ queryKey: ["security", "scans"] });
       setTriggerOpen(false);
       setSelectedRepoId(undefined);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
-      toastScanTriggered(res);
+      toastScanTriggered(res, request);
     },
     onError: mutationErrorToast("Failed to trigger scan"),
   });
@@ -533,19 +517,11 @@ export default function SecurityScansPage() {
                   <SelectValue placeholder="Select a repository..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {(repos ?? []).map((r) => {
-                    const enabled = scanConfigs?.has(r.id) ?? true;
-                    return (
-                      <SelectItem
-                        key={r.id}
-                        value={r.id}
-                        disabled={!enabled}
-                      >
-                        {r.name || r.key} ({r.format})
-                        {!enabled && " -- scanning disabled"}
-                      </SelectItem>
-                    );
-                  })}
+                  {(repos ?? []).map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.name || r.key} ({r.format})
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

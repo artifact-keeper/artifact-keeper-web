@@ -25,7 +25,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("@/lib/sdk-client", () => ({}));
-vi.mock("@artifact-keeper/sdk", () => ({ listScanConfigs: vi.fn() }));
 
 const mockListScans = vi.fn();
 vi.mock("@/lib/api/security", () => ({
@@ -37,7 +36,9 @@ vi.mock("@/lib/api/security", () => ({
 
 vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: { list: vi.fn() } }));
 vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({ data: undefined }),
+  useRepositories: () => ({
+    data: { items: [{ id: "r1", key: "libs", name: "libs", format: "npm" }] },
+  }),
 }));
 
 // Native-select stub so options are in the DOM and selection is deterministic
@@ -318,5 +319,19 @@ describe("SecurityScansPage scan-type filter (#858)", () => {
     expect(alert).toHaveTextContent(/Allowed values/);
     // The table must not imply "no scans from that engine".
     expect(screen.queryByTestId("dt-row")).toBeNull();
+  });
+});
+
+describe("SecurityScansPage trigger dialog (#1461)", () => {
+  it("offers a repository without a scan configuration, as the dashboard does", () => {
+    mockUseQuery.mockImplementation((opts: { queryKey: unknown[] }) => ({
+      // What the page used to read to decide: no repository has a configuration.
+      data: opts.queryKey?.[1] === "scan-configs" ? new Set() : undefined,
+      isLoading: false,
+    }));
+    render(<SecurityScansPage />);
+    fireEvent.click(screen.getByRole("button", { name: /trigger scan/i }));
+    expect(screen.getByRole("option", { name: "libs (npm)" })).toBeInTheDocument();
+    expect(screen.queryByText(/scanning disabled/)).toBeNull();
   });
 });

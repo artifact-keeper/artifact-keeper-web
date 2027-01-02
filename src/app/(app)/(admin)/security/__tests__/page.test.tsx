@@ -1196,6 +1196,14 @@ describe("SecurityDashboardPage", () => {
         expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["security"] });
         // artifact-keeper#7663
         expect(mockToastInfo).toHaveBeenCalledWith("A scan is already running");
+        // A repository without stored artifacts (#1461)
+        capturedOnSuccess(
+          { artifacts_queued: 0, message: "0 artifacts" },
+          { repository_id: REPO_UUID },
+        );
+        expect(mockToastInfo).toHaveBeenLastCalledWith(
+          expect.stringContaining("no stored artifacts"),
+        );
       }
     });
   });

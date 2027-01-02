@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -176,7 +177,7 @@ vi.mock("@/providers/system-config-provider", () => ({
   useSystemConfig: () => ({ config: { max_upload_size_bytes: 1_000_000 } }),
 }));
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 // Every lucide icon becomes an identifiable <svg> so the assertion can detect
 // "this trigger has an icon" without coupling to a specific glyph. Built from
@@ -998,6 +999,17 @@ describe("RepoDetailContent Docker grouped view (#330 / ak#1336)", () => {
     expect(h.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["security", "artifact-scans", "tag-artifact-1"],
     });
+  });
+
+  it("says why Scan All queued nothing (#1461)", async () => {
+    await renderDockerGrouped();
+
+    await userEvent.click(screen.getByRole("button", { name: "Scan All" }));
+    h.lastMutation?.onSuccess?.({ message: "0 artifacts", artifacts_queued: 0 }, undefined);
+
+    expect(toast.info).toHaveBeenCalledWith(
+      expect.stringContaining("no stored artifacts"),
+    );
   });
 
   it("changing the page size resets to page 1 with the new size", async () => {
