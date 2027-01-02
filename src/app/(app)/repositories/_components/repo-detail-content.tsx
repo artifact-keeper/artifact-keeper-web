@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -882,6 +882,16 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     [loadArtifact],
   );
 
+  // `?path=` names one file, as the search results link to it (#1370).
+  const urlPath = searchParams.get("path");
+  useEffect(() => {
+    if (urlPath && repoType) {
+      // Sets state only after the request has been answered.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void showDetailByPath(urlPath, urlPath.split("/").pop() || urlPath);
+    }
+  }, [urlPath, repoType, showDetailByPath]);
+
   // --- artifact columns ---
   // Maven-family repos store many files per GAV that differ only by
   // classifier and/or extension (`lib-1.0.jar` vs `lib-1.0-sources.jar` vs
@@ -1273,7 +1283,8 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
       ? "curation"
       : resolveInitialRepoTab(
           searchParams.get("tab"),
-          searchParams.get("view"),
+          // Like a view, a linked file belongs to the Artifacts tab.
+          searchParams.get("view") || urlPath,
           repoFormat,
         ));
 

@@ -214,3 +214,32 @@ describe("a file of the grouped Maven view (#1364)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+describe("a link with ?path= (#1370)", () => {
+  const PATH = "com/example/demo/1.0/demo 1.0.jar";
+
+  it("opens the file on the Artifacts tab, also for a format that starts on Packages", async () => {
+    h.artifacts.get.mockResolvedValue({ ...ROW, path: PATH, name: "demo" });
+    renderRepo({ format: "maven" }, `path=${encodeURIComponent(PATH)}`);
+
+    expect(within(await screen.findByRole("dialog")).getByText(PATH)).toBeInTheDocument();
+    expect(h.artifacts.get).toHaveBeenCalledWith("demo", PATH);
+    expect(screen.getByRole("tab", { name: "Artifacts", hidden: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Closing it is final; the parameter does not open it again.
+    await userEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(h.artifacts.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when the file is gone", async () => {
+    h.artifacts.get.mockRejectedValue(new Error("Failed to fetch artifact: 404"));
+    renderRepo({}, "path=gone.txt");
+    await waitFor(() =>
+      expect(h.toast.error).toHaveBeenCalledWith("Could not load details for gone.txt"),
+    );
+  });
+});
