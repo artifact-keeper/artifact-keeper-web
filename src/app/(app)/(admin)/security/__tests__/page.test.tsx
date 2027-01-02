@@ -684,13 +684,26 @@ describe("SecurityDashboardPage", () => {
   describe("Dependency-Track section", () => {
     it("shows disconnected badge when DT is unavailable", () => {
       setupQueries({
-        dtStatus: { enabled: false, healthy: false },
+        dtStatus: { enabled: true, healthy: false },
       });
 
       render(<SecurityDashboardPage />);
 
       expect(screen.getByText("Disconnected")).toBeInTheDocument();
       expect(screen.getByText("Dependency-Track is unavailable")).toBeInTheDocument();
+    });
+
+    it("does not report a disabled DT as an outage (#1460)", () => {
+      setupQueries({
+        dtStatus: { enabled: false, healthy: false },
+      });
+
+      render(<SecurityDashboardPage />);
+
+      expect(screen.getByText("Not configured")).toBeInTheDocument();
+      expect(screen.queryByText("Disconnected")).toBeNull();
+      expect(screen.queryByText("Dependency-Track is unavailable")).toBeNull();
+      expect(screen.queryByText(/reconnect automatically/)).toBeNull();
     });
 
     it("shows connected badge when DT is healthy", () => {

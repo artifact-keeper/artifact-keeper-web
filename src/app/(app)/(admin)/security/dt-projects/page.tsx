@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  AlertTriangle,
   Search,
 } from "lucide-react";
 
@@ -18,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { DtUnavailableNotice } from "@/components/dt/unavailable-notice";
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 
@@ -250,18 +250,10 @@ export default function DtProjectsPage() {
             </Button>
           }
         />
-        <div className="flex items-start gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/30">
-          <AlertTriangle className="size-5 text-yellow-600 dark:text-yellow-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
-              Dependency-Track is unavailable
-            </p>
-            <p className="text-xs text-yellow-700 dark:text-yellow-500 mt-1">
-              The Dependency-Track integration is currently disconnected.
-              Projects cannot be displayed until the service recovers.
-            </p>
-          </div>
-        </div>
+        <DtUnavailableNotice enabled={dtStatus.enabled}>
+          The Dependency-Track integration is currently disconnected.
+          Projects cannot be displayed until the service recovers.
+        </DtUnavailableNotice>
       </div>
     );
   }

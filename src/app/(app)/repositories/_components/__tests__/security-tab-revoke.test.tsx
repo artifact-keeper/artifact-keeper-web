@@ -246,3 +246,16 @@ describe("SecurityTabContent and the security dashboard (#1459)", () => {
     );
   });
 });
+
+describe("SecurityTabContent without Dependency-Track (#1460)", () => {
+  it.each([
+    [false, "Not configured", /integration is not configured/i, /reconnect automatically/i],
+    [true, "Unhealthy", /reconnect automatically/i, /integration is not configured/i],
+  ])("with enabled=%s gives the right reason", async (enabled, badge, shown, hidden) => {
+    vi.mocked(dtApi.getStatus).mockResolvedValueOnce({ enabled, healthy: false, url: null });
+    renderTab();
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).toBeNull();
+  });
+});

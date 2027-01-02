@@ -53,6 +53,7 @@ import type {
   DtProject,
 } from "@/types/dependency-track";
 
+import { DtUnavailableNotice } from "@/components/dt/unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -855,18 +856,10 @@ export function SecurityTabContent({
 
             {/* Warning banner when DT is unavailable */}
             {!dtEnabled && (
-              <div className="flex items-start gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/30">
-                <AlertTriangle className="size-5 text-yellow-600 dark:text-yellow-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
-                    Dependency-Track is unavailable
-                  </p>
-                  <p className="text-xs text-yellow-700 dark:text-yellow-500 mt-1">
-                    Real-time vulnerability scanning, findings, and triage are temporarily offline.
-                    The service will reconnect automatically when the container recovers.
-                  </p>
-                </div>
-              </div>
+              <DtUnavailableNotice enabled={dtStatus.enabled}>
+                Real-time vulnerability scanning, findings, and triage are temporarily offline.
+                The service will reconnect automatically when the container recovers.
+              </DtUnavailableNotice>
             )}
 
             {/* Warning when DT is healthy but no project linked */}
@@ -935,7 +928,7 @@ export function SecurityTabContent({
  */
 function dtConnectionLabel(connected: boolean, enabled: boolean): string {
   if (connected) return "Connected";
-  if (!enabled) return "Disabled";
+  if (!enabled) return "Not configured";
   return "Unhealthy";
 }
 
@@ -951,20 +944,28 @@ function DtIntegrationStatusBar({
   projectLinked: boolean;
 }) {
   const connected = enabled && healthy;
+  // Off on purpose is not an error (#1460).
+  const badgeColor = connected
+    ? "text-green-600 bg-green-100 dark:bg-green-950/40"
+    : enabled
+      ? "text-red-600 bg-red-100 dark:bg-red-950/40"
+      : "text-muted-foreground";
 
   return (
     <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
       {connected ? (
         <Link2 className="size-4 text-green-500 shrink-0" />
       ) : (
-        <Link2Off className="size-4 text-red-500 shrink-0" />
+        <Link2Off
+          className={`size-4 shrink-0 ${enabled ? "text-red-500" : "text-muted-foreground"}`}
+        />
       )}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Dependency-Track</span>
           <Badge
             variant="outline"
-            className={`text-xs ${connected ? "text-green-600 bg-green-100 dark:bg-green-950/40" : "text-red-600 bg-red-100 dark:bg-red-950/40"}`}
+            className={`text-xs ${badgeColor}`}
           >
             {dtConnectionLabel(connected, enabled)}
           </Badge>

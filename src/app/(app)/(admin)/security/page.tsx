@@ -59,6 +59,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 
+import { DtUnavailableNotice } from "@/components/dt/unavailable-notice";
 import { PageHeader } from "@/components/common/page-header";
 import { StatCard } from "@/components/common/stat-card";
 import { OPEN_SEVERITY_COUNTS_HINT } from "@/lib/severity-counts";
@@ -557,24 +558,18 @@ export default function SecurityDashboardPage() {
                   Connected
                 </Badge>
               ) : (
-                <Badge variant="secondary">Disconnected</Badge>
+                <Badge variant="secondary">
+                  {dtStatus.enabled ? "Disconnected" : "Not configured"}
+                </Badge>
               )}
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
             {!dtEnabled && (
-              <div className="flex items-start gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/30">
-                <AlertTriangle className="size-5 text-yellow-600 dark:text-yellow-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
-                    Dependency-Track is unavailable
-                  </p>
-                  <p className="text-xs text-yellow-700 dark:text-yellow-500 mt-1">
-                    Portfolio metrics, findings, and policy violations are temporarily offline.
-                    The service will reconnect automatically when the container recovers.
-                  </p>
-                </div>
-              </div>
+              <DtUnavailableNotice enabled={dtStatus.enabled}>
+                Portfolio metrics, findings, and policy violations are temporarily offline.
+                The service will reconnect automatically when the container recovers.
+              </DtUnavailableNotice>
             )}
 
             {dtEnabled && dtPortfolio && (

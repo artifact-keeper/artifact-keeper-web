@@ -82,3 +82,15 @@ describe("DtProjectsPage metrics (#1416)", () => {
     expect(screen.getByText("1-1 of 1")).toBeInTheDocument();
   });
 });
+
+describe("DtProjectsPage without Dependency-Track (#1460)", () => {
+  it.each([
+    [false, /integration is not configured/i, /is unavailable/i],
+    [true, /is unavailable/i, /integration is not configured/i],
+  ])("with enabled=%s gives the right reason", async (enabled, shown, hidden) => {
+    dt.getStatus.mockResolvedValue({ enabled, healthy: false, url: null });
+    renderPage();
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).toBeNull();
+  });
+});
