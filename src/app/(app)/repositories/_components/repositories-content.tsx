@@ -119,6 +119,14 @@ export function RepositoriesContent() {
   const pluginFormats = useMemo(() => wasmPluginFormats(formatHandlers), [formatHandlers]);
   const formatGroups = formatGroupsFor(backendSupportsMcp(formatHandlers));
 
+  const selectKey = useCallback((key: string) => {
+    setSelectedKey(key);
+    // Sync to URL without navigation
+    const url = new URL(globalThis.window.location.href);
+    url.searchParams.set("selected", key);
+    globalThis.window.history.replaceState(null, "", url.toString());
+  }, []);
+
   // --- mutations ---
 
   const invalidateAllRepoQueries = () => invalidateGroup(queryClient, "repositories");
@@ -185,10 +193,7 @@ export function RepositoriesContent() {
       setUpstreamAuthStatus({ state: "idle" });
       // If the key was renamed, update the selected key and URL
       if (updatedRepo.key !== originalKey && selectedKey === originalKey) {
-        setSelectedKey(updatedRepo.key);
-        const url = new URL(globalThis.window.location.href);
-        url.searchParams.set("selected", updatedRepo.key);
-        globalThis.window.history.replaceState(null, "", url.toString());
+        selectKey(updatedRepo.key);
       }
       toast.success("Repository updated");
     },
@@ -268,14 +273,10 @@ export function RepositoriesContent() {
       if (isMobile) {
         router.push(`/repositories/${repo.key}`);
       } else {
-        setSelectedKey(repo.key);
-        // Sync to URL without navigation
-        const url = new URL(globalThis.window.location.href);
-        url.searchParams.set("selected", repo.key);
-        globalThis.window.history.replaceState(null, "", url.toString());
+        selectKey(repo.key);
       }
     },
-    [isMobile, router]
+    [isMobile, router, selectKey]
   );
 
   const handleEdit = useCallback((repo: Repository) => {
@@ -560,7 +561,7 @@ export function RepositoriesContent() {
           <ResizableHandle withHandle />
           <ResizablePanel defaultSize="70%" minSize="55%">
             {effectiveSelectedKey ? (
-              <RepoDetailPanel repoKey={effectiveSelectedKey} />
+              <RepoDetailPanel repoKey={effectiveSelectedKey} onRenamed={selectKey} />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                 <Package className="size-12 mb-3 opacity-30" />

@@ -215,7 +215,12 @@ vi.mock("./repo-list-item", () => ({
 }));
 
 vi.mock("./repo-detail-panel", () => ({
-  RepoDetailPanel: ({ repoKey }: any) => <div data-testid="detail-panel">{repoKey}</div>,
+  RepoDetailPanel: ({ repoKey, onRenamed }: any) => (
+    <div>
+      <div data-testid="detail-panel">{repoKey}</div>
+      <button data-testid="panel-rename" onClick={() => onRenamed("renamed-in-settings")} />
+    </div>
+  ),
 }));
 
 vi.mock("./repo-dialogs", () => ({
@@ -931,6 +936,16 @@ describe("RepositoriesContent", () => {
     expect(window.history.replaceState).toHaveBeenCalled();
 
     window.history.replaceState = originalReplaceState;
+  });
+
+  it("selects the new key after a rename in the Settings tab (#1402)", () => {
+    const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    render(<RepositoriesContent />);
+    fireEvent.click(screen.getByTestId("panel-rename"));
+
+    expect(screen.getByTestId("detail-panel")).toHaveTextContent("renamed-in-settings");
+    expect(String(replaceState.mock.calls[0][2])).toContain("selected=renamed-in-settings");
+    replaceState.mockRestore();
   });
 
   // ---- Delete mutation clears selectedKey ----

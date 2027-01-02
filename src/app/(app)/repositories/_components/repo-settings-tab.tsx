@@ -198,9 +198,11 @@ export interface UpdateRepositoryFields extends Partial<McpRepositorySettings> {
 
 interface RepoSettingsTabProps {
   repository: Repository;
+  /** Called with the new key after a rename, so the page can follow it (#1402). */
+  onRenamed?: (newKey: string) => void;
 }
 
-export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
+export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps) {
   const { guestAccessEnabled } = useFeatureFlags();
   const queryClient = useQueryClient();
 
@@ -445,12 +447,11 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     mutationFn: (fields: UpdateRepositoryFields) =>
       repositoriesApi.update(repository.key, fields),
     onSuccess: (updatedRepo) => {
-      queryClient.invalidateQueries({ queryKey: ["repository", repository.key] });
       queryClient.invalidateQueries({ queryKey: ["repositories"] });
-      // If the key changed, also invalidate the new key
-      if (updatedRepo.key !== repository.key) {
-        queryClient.invalidateQueries({ queryKey: ["repository", updatedRepo.key] });
-      }
+      // The old key is gone after a rename: refetching it would only show
+      // "Repository not found", so the page moves to the new key instead.
+      queryClient.invalidateQueries({ queryKey: ["repository", updatedRepo.key] });
+      if (updatedRepo.key !== repository.key) onRenamed?.(updatedRepo.key);
       setOverrides({});
       setQuotaOverrides({});
       // Reset 1.6.0 format-specific config editors (#602). The RPM key is
@@ -534,11 +535,14 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     if (mcpChanged) Object.assign(fields, mcpChangedFields);
 
     const promises: Promise<unknown>[] = [];
-    if (Object.keys(fields).length > 0) {
-      promises.push(saveMutation.mutateAsync(fields));
-    }
     if (cacheTtlChanged && cacheTtlIsValid && parsedCacheTtl != null) {
       promises.push(setCacheTtlMutation.mutateAsync(parsedCacheTtl));
+      // A rename must come second, or the TTL would be sent to a key that no
+      // longer exists.
+      if (keyChanged) await Promise.allSettled(promises);
+    }
+    if (Object.keys(fields).length > 0) {
+      promises.push(saveMutation.mutateAsync(fields));
     }
     // Awaited via Promise.allSettled so a 4xx on one side doesn't surface
     // as an unhandled rejection — each mutation already wired its own

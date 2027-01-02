@@ -11,13 +11,17 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
  * omitted field stays and `null` clears.
  */
 
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({ key: "demo" }),
 }));
 vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => ({ isAuthenticated: true, user: { is_admin: true } }),
 }));
 vi.mock("@/providers/system-config-provider", () => ({
+  useSystemConfig: () => ({ config: {} }),
   useFeatureFlags: () => ({ guestAccessEnabled: true }),
 }));
 vi.mock("sonner", () => ({
@@ -58,6 +62,7 @@ import { repositoriesApi } from "@/lib/api/repositories";
 import type { Repository } from "@/types";
 import { RepoSettingsTab } from "../repo-settings-tab";
 import { RepositoriesContent } from "../repositories-content";
+import RepositoryDetailPage from "../../[key]/page";
 
 interface Sent {
   method: string;
@@ -92,6 +97,9 @@ async function server(input: Request | string | URL, init?: RequestInit): Promis
     stored = { ...stored, ...body };
     return json(stored);
   }
+  if (url.pathname === `${own}/cache-ttl`) {
+    return json({ repository_key: stored.key, cache_ttl_seconds: 86400, ...body });
+  }
   return json({ code: "NOT_FOUND", message: "Not found" }, 404);
 }
 
@@ -105,6 +113,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  router.replace.mockClear();
   vi.stubGlobal("fetch", server);
   sent = [];
   stored = {
@@ -165,6 +174,37 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   );
   fireEvent.change(select!, { target: { value: option } });
 };
+
+describe("renaming a repository in Settings (#1402)", () => {
+  it("moves the page to the new key", async () => {
+    renderWithClient(<RepositoryDetailPage />);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Settings" }), { button: 0 });
+    type("Repository Key", "demo-new");
+    click("Save Changes");
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/repositories/demo-new"));
+    expect(sent).toEqual([
+      { method: "PATCH", path: "/api/v1/repositories/demo", body: { key: "demo-new" } },
+    ]);
+    expect(screen.queryByText("Repository not found")).toBeNull();
+  });
+
+  it("saves the cache TTL under the old key before the rename", async () => {
+    stored.repo_type = "remote";
+    stored.upstream_url = "https://example.com";
+    await openSettings();
+    await waitFor(() => expect(screen.getByLabelText(/Cache TTL/)).toHaveProperty("value", "86400"));
+    type(/Cache TTL/, "3600");
+    type("Repository Key", "demo-new");
+    click("Save Changes");
+
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map((r) => r.path)).toEqual([
+      "/api/v1/repositories/demo/cache-ttl",
+      "/api/v1/repositories/demo",
+    ]);
+  });
+});
 
 describe("package age policy (#1497)", () => {
   async function saveWithSwitchToggled() {

@@ -220,6 +220,8 @@ import { repodataRootExample, validateRepodataUploadPath } from "@/lib/rpm-repod
 interface RepoDetailContentProps {
   repoKey: string;
   standalone?: boolean;
+  /** Called with the new key after a rename in Settings (#1402). */
+  onRenamed?: (newKey: string) => void;
 }
 
 /**
@@ -229,7 +231,7 @@ interface RepoDetailContentProps {
  */
 type QuarantineAction = "release" | "reject";
 
-export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailContentProps) {
+export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: RepoDetailContentProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -1944,7 +1946,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
         {/* --- Settings Tab --- */}
         {user?.is_admin && (
           <TabsContent value="settings" className="mt-4">
-            <RepoSettingsTab key={repository.id} repository={repository} />
+            <RepoSettingsTab key={repository.id} repository={repository} onRenamed={onRenamed} />
           </TabsContent>
         )}
 
