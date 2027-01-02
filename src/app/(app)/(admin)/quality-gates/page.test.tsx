@@ -111,4 +111,18 @@ describe("QualityGatesPage", () => {
       max_critical_issues: 0,
     });
   });
+
+  it("offers the checks the backend runs and lets an unknown stored one be removed (#1417)", async () => {
+    api.listGates.mockResolvedValue([{ ...GATE, required_checks: ["security"] }]);
+    await openEdit();
+    expect(screen.queryByLabelText("License")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("security (no such check)"));
+    fireEvent.click(screen.getByLabelText("Metadata completeness"));
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => expect(api.updateGate).toHaveBeenCalled());
+    expect(api.updateGate.mock.calls[0][1]).toMatchObject({
+      required_checks: ["metadata_completeness"],
+    });
+  });
 });
