@@ -79,7 +79,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ExclusionsEditor } from "./_components/exclusions-editor";
-import { PreviewResultAlert } from "./_components/preview-result-alert";
+import { PreviewResultAlert, countRemovals } from "./_components/preview-result-alert";
 import { buildPolicyUpdate, splitPolicyConfig } from "./_components/policy-edit";
 import { LifecycleCapabilityNotice } from "@/components/common/lifecycle-capability-notice";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -204,7 +204,7 @@ export default function LifecyclePage() {
     mutationFn: (id: string) => lifecycleApi.execute(id),
     onSuccess: (result) => {
       toastRun(
-        `Removed ${result.artifacts_removed} artifacts (${formatBytes(result.bytes_freed)} freed)`,
+        `Removed ${countRemovals(result.artifacts_removed, result.proxy_cache?.entries_removed ?? 0)} (${formatBytes(result.bytes_freed + (result.proxy_cache?.bytes_freed ?? 0))} freed)`,
         result.errors
       );
       queryClient.invalidateQueries({ queryKey: ["lifecycle-policies"] });
@@ -225,9 +225,16 @@ export default function LifecyclePage() {
         (sum, r) => sum + r.artifacts_removed,
         0
       );
-      const totalFreed = results.reduce((sum, r) => sum + r.bytes_freed, 0);
+      const totalCached = results.reduce(
+        (sum, r) => sum + (r.proxy_cache?.entries_removed ?? 0),
+        0
+      );
+      const totalFreed = results.reduce(
+        (sum, r) => sum + r.bytes_freed + (r.proxy_cache?.bytes_freed ?? 0),
+        0
+      );
       toastRun(
-        `Executed ${results.length} policies: ${totalRemoved} artifacts removed, ${formatBytes(totalFreed)} freed`,
+        `Executed ${results.length} policies: ${countRemovals(totalRemoved, totalCached)} removed, ${formatBytes(totalFreed)} freed`,
         results.flatMap((r) => r.errors.map((e) => `${r.policy_name}: ${e}`))
       );
       queryClient.invalidateQueries({ queryKey: ["lifecycle-policies"] });

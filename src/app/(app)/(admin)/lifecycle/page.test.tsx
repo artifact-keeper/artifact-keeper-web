@@ -490,4 +490,21 @@ describe("LifecyclePage run results", () => {
       { description: "Broken: a; Broken: b; Broken: c; and 1 more" },
     ));
   });
+
+  it("counts removed cached files (#1375)", async () => {
+    const cached = {
+      ...result, artifacts_removed: 0, bytes_freed: 0,
+      proxy_cache: { entries_matched: 1, entries_removed: 1, bytes_matched: 2048, bytes_freed: 2048 },
+    };
+    api.execute.mockResolvedValue(cached);
+    api.executeAll.mockResolvedValue([result, cached]);
+    await run(/^Execute policy/);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      "Removed 0 artifacts and 1 cached file (2 KiB freed)",
+    ));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Execute All" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      "Executed 2 policies: 2 artifacts and 1 cached file removed, 3 KiB freed",
+    ));
+  });
 });
