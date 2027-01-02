@@ -4,10 +4,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mocks - declared before imports so vitest hoists them
 // ---------------------------------------------------------------------------
 
+const mockRenewSession = vi.fn();
 vi.mock("@/lib/sdk-client", () => ({
   getActiveInstanceBaseUrl: () => "http://localhost:8080",
   CSRF_HEADER_NAME: "X-Requested-With",
   CSRF_HEADER_VALUE: "XMLHttpRequest",
+  renewSession: (...args: unknown[]) => mockRenewSession(...args),
 }));
 
 // Mock the SDK functions that the refactored module now calls
@@ -152,6 +154,20 @@ describe("uploads API client", () => {
   // ---- uploadChunk ----
 
   describe("uploadChunk", () => {
+    it("sends the same chunk again after the session was refreshed (#1381)", async () => {
+      mockRenewSession.mockResolvedValue(true);
+      mockFetch
+        .mockResolvedValueOnce(new Response("expired", { status: 401 }))
+        .mockResolvedValueOnce(new Response('{"chunk_index":0}', { status: 200 }));
+
+      const blob = new Blob(["x"]);
+      await expect(uploadChunk("sess-001", 0, 1, 1, blob)).resolves.toEqual({ chunk_index: 0 });
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch.mock.calls[1]).toEqual(mockFetch.mock.calls[0]);
+      expect(mockFetch.mock.calls[1][1].body).toBe(blob);
+    });
+
     it("sends PATCH with correct Content-Range header", async () => {
       const chunkResult: ChunkResult = {
         chunk_index: 0,

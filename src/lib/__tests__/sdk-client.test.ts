@@ -1052,6 +1052,23 @@ describe("sdk-client", () => {
       expect(window.location.href).toBe("/login");
     });
 
+    it("sends the browser to /login from renewSession only when a session has ended (#1381)", async () => {
+      setupBrowserEnv();
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 401 })));
+      const { renewSession } = await import("../sdk-client");
+
+      // Anonymous visitor of an instance with guest access.
+      await expect(renewSession("/api/v1/things", "", performance.now())).resolves.toBe(false);
+      expect(window.location.href).toBe("/");
+
+      await responseInterceptors[0](
+        new Response("{}", { status: 200 }),
+        new Request("http://localhost:3000/api/v1/auth/me")
+      );
+      await expect(renewSession("/api/v1/things", "", performance.now())).resolves.toBe(false);
+      expect(window.location.href).toBe("/login");
+    });
+
     it("returns 401 directly when window is undefined (server-side)", async () => {
       setupServerEnv();
       await import("../sdk-client");

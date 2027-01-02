@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Uploads and some lists failed once the session token had expired** (#1381) - after the access token expired, an upload ended with `GUEST_ACCESS_DISABLED`, the next page of a repository looked empty, and saving the profile failed, until the page was reloaded. These requests do not go through the SDK client, which alone renewed the session. They now renew it once and are sent once more. If the session cannot be renewed, a signed-in user is sent to the login page; anonymous visitors stay on the page.
 - **The first save after the session token expired failed** (#1380) - saving a form that had been open for longer than the access token lives failed with "Failed to parse the request body as JSON". The request was repeated after the session was renewed, but without its body. The repeat now carries the original body. A wrong password or two-factor code is no longer sent a second time, so it counts once toward the account lockout and its message is shown.
 
 ## [1.13.2] - 2027-01-01

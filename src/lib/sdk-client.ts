@@ -295,13 +295,25 @@ const TYPED_SECRET_REFUSED =
  */
 const SIGN_IN_PATHS = /\/api\/v1\/auth\/(me|refresh|login|totp\/verify|sso)([/?]|$)/;
 
+/** Whether `/auth/me` has named a signed-in user since the page was loaded. */
+let signedIn = false;
+
 /**
  * Handle a 401: refresh the session if it has expired. Resolves `true` when
  * the request can be sent once more. A request sent before the last successful
  * refresh only needs repeating, so parallel 401s cause one refresh however late
  * they arrive.
+ *
+ * When the refresh fails, the browser goes to /login if `loginNeeded`. By
+ * default that is only when a session has ended: an anonymous visitor of an
+ * instance with guest access stays on the page.
  */
-export async function renewSession(url: string, body: string, sentAt: number): Promise<boolean> {
+export async function renewSession(
+  url: string,
+  body: string,
+  sentAt: number,
+  loginNeeded = signedIn,
+): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if (SIGN_IN_PATHS.test(url) || TYPED_SECRET_REFUSED.test(body)) return false;
 
@@ -320,7 +332,7 @@ export async function renewSession(url: string, body: string, sentAt: number): P
 
   // The #558 unfreeze retry lives inside `refreshSession`.
   if (sentAt <= refreshedAt || (await refreshSession())) return true;
-  goToLogin();
+  if (loginNeeded) goToLogin();
   return false;
 }
 
@@ -348,12 +360,15 @@ client.interceptors.response.use(async (response, request) => {
     }
   }
 
+  if (response.ok && /\/api\/v1\/auth\/me$/.test(request.url)) signedIn = true;
+  if (/\/api\/v1\/auth\/logout$/.test(request.url)) signedIn = false;
+
   // --- 401 token refresh ---
   if (response.status !== 401 || typeof window === 'undefined') return response;
 
   const sent = sentRequests.get(request) ?? { copy: request, sentAt: Infinity };
   const body = await response.clone().text().catch(() => '');
-  if (!(await renewSession(request.url, body, sent.sentAt)) || sent.copy.bodyUsed) return response;
+  if (!(await renewSession(request.url, body, sent.sentAt, true)) || sent.copy.bodyUsed) return response;
 
   // Cookies are updated by the refresh response.
   return fetch(sent.copy);

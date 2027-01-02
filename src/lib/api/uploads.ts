@@ -13,7 +13,7 @@ import type {
   CompleteResponse,
 } from '@artifact-keeper/sdk';
 import { getActiveInstanceBaseUrl, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@/lib/sdk-client';
-import { assertData } from '@/lib/api/fetch';
+import { assertData, fetchWithSession } from '@/lib/api/fetch';
 import { quotaRefusalFrom } from '@/lib/quota';
 
 // --- Re-export SDK types under the names the rest of the codebase expects ---
@@ -104,8 +104,8 @@ export async function uploadChunk(
   data: Blob,
   signal?: AbortSignal
 ): Promise<ChunkResult> {
-  const baseUrl = getActiveInstanceBaseUrl();
-  const response = await fetch(`${baseUrl}/api/v1/uploads/${sessionId}`, {
+  const url = `${getActiveInstanceBaseUrl()}/api/v1/uploads/${sessionId}`;
+  const response = await fetchWithSession(url, () => fetch(url, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -115,7 +115,7 @@ export async function uploadChunk(
     },
     body: data,
     signal,
-  });
+  }));
   if (!response.ok) {
     if (response.status === 410) {
       throw new UploadSessionExpiredError(sessionId);

@@ -1,4 +1,9 @@
-import { getActiveInstanceBaseUrl, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@/lib/sdk-client';
+import {
+  getActiveInstanceBaseUrl,
+  CSRF_HEADER_NAME,
+  CSRF_HEADER_VALUE,
+  renewSession,
+} from '@/lib/sdk-client';
 import {
   fetchWithOverloadRetry,
   isOverloadStatus,
@@ -110,11 +115,26 @@ export function queryString(
 }
 
 /**
+ * `send`, and once more after a session refresh when the answer is a 401 for an
+ * expired access token, as the SDK client does (#1381).
+ */
+export async function fetchWithSession(
+  url: string,
+  send: () => Promise<Response>,
+): Promise<Response> {
+  const sentAt = performance.now();
+  const response = await send();
+  if (response.status !== 401) return response;
+  const body = await response.clone().text().catch(() => '');
+  return (await renewSession(url, body, sentAt)) ? send() : response;
+}
+
+/**
  * Shared fetch wrapper for API modules that don't use the generated SDK.
  * Adds base URL resolution, JSON headers, credentials, and error handling.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const baseUrl = getActiveInstanceBaseUrl();
+  const url = `${getActiveInstanceBaseUrl()}${path}`;
   const { headers: callerHeaders, ...rest } = init ?? {};
 
   // Build headers with defaults first so caller values take precedence.
@@ -129,14 +149,16 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   // GET and HEAD are retried after Retry-After while the backend sheds load
   // (#1281); mutations are sent once.
-  const response = await fetchWithOverloadRetry(
-    () =>
-      fetch(`${baseUrl}${path}`, {
-        credentials: 'include',
-        ...rest,
-        headers,
-      }),
-    { method: rest.method, signal: rest.signal },
+  const response = await fetchWithSession(url, () =>
+    fetchWithOverloadRetry(
+      () =>
+        fetch(url, {
+          credentials: 'include',
+          ...rest,
+          headers,
+        }),
+      { method: rest.method, signal: rest.signal },
+    ),
   );
   if (!response.ok) {
     const body = await response.text().catch(() => '');
