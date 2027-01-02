@@ -65,11 +65,15 @@ type QueryOpts = { queryKey: unknown[]; queryFn?: () => unknown };
 const mockUseQuery = vi.fn<(opts: QueryOpts) => unknown>();
 const mockUseMutation = vi.fn<(opts: MutationOpts) => unknown>();
 const mockInvalidateQueries = vi.fn();
+const mockSetQueryData = vi.fn();
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: QueryOpts) => mockUseQuery(opts),
   useMutation: (opts: MutationOpts) => mockUseMutation(opts),
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQueryClient: () => ({
+    invalidateQueries: mockInvalidateQueries,
+    setQueryData: mockSetQueryData,
+  }),
 }));
 
 vi.mock("@/lib/api/migration", () => ({
@@ -344,17 +348,20 @@ vi.mock("@/components/common/confirm-dialog", () => ({
   ConfirmDialog: ({
     open,
     title,
+    description,
     onConfirm,
     onOpenChange,
   }: {
     open?: boolean;
     title?: string;
+    description?: string;
     onConfirm?: () => void;
     onOpenChange?: (o: boolean) => void;
   }) =>
     open ? (
       <div data-testid="confirm-dialog">
         <span>{title}</span>
+        <p>{description}</p>
         <button data-testid="confirm-btn" onClick={() => onConfirm?.()}>
           Confirm
         </button>
@@ -861,6 +868,7 @@ describe("MigrationPage — connections list and actions", () => {
     });
     const confirm = screen.getByTestId("confirm-dialog");
     expect(confirm).toHaveTextContent("Delete Connection");
+    expect(confirm).toHaveTextContent("migration jobs, items and reports");
 
     // Cancel path closes the dialog and never fires deleteConn.
     await act(async () => {
@@ -910,8 +918,9 @@ describe("MigrationPage — connections list and actions", () => {
   it("invalidates and toasts on deleteConnection success and error branches", async () => {
     configureQueries();
     await renderPage();
-    capturedMutations.deleteConn.opts.onSuccess?.();
+    capturedMutations.deleteConn.opts.onSuccess?.(undefined, "c1");
     expect(toast.success).toHaveBeenCalledWith("Connection deleted");
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["migration", "jobs"] });
     capturedMutations.deleteConn.opts.onError?.(new Error("boom"));
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringContaining("boom"),
@@ -1097,7 +1106,7 @@ describe("MigrationPage — migrations tab and status mutations", () => {
         data: {
           items: [
             makeJob({ id: "j1", status: "ready" }),
-            makeJob({ id: "j2", status: "running" }),
+            makeJob({ id: "j2", status: "running", config: { include_users: true } }),
             makeJob({ id: "j3", status: "pending" }),
             makeJob({ id: "j4", status: "completed" }),
           ],
@@ -1108,10 +1117,34 @@ describe("MigrationPage — migrations tab and status mutations", () => {
     });
     await renderPage();
     await switchToJobsTab();
+    expect(screen.queryByText(/^Start All includes/)).not.toBeInTheDocument();
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: /Start All \(2\)/ }))
     );
     expect(capturedMutations.startAll.mutate).toHaveBeenCalledWith(["j1", "j3"]);
+  });
+
+  it("warns before Start All for affected transfers and dry runs only", async () => {
+    configureQueries({
+      migrations: {
+        data: {
+          items: [
+            makeJob({ id: "ready", status: "ready", config: { include_users: true, include_groups: true } }),
+            makeJob({ id: "preview", status: "pending", config: { dry_run: true, include_permissions: true } }),
+            makeJob({ id: "plain", status: "pending" }),
+            makeJob({ id: "paused", status: "paused", config: { include_users: true } }),
+          ],
+          pagination: {},
+        },
+      },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    const start = screen.getByRole("button", { name: /Start All \(3\)/ });
+    expect(screen.getByText(/^Start All includes 2 jobs/)).toBeVisible();
+    expect(start).toHaveAccessibleDescription(/unsupported identity imports.*dry runs finish as Completed with Errors/);
+    await act(async () => fireEvent.click(start));
+    expect(capturedMutations.startAll.mutate).toHaveBeenCalledWith(["ready", "preview", "plain"]);
   });
 
   it("alerts once when every job from Start All has finished", async () => {
@@ -1168,6 +1201,24 @@ describe("MigrationPage — migrations tab and status mutations", () => {
     const resume = screen.getByTestId("icon-RotateCcw").closest("button");
     await act(async () => fireEvent.click(resume!));
     expect(capturedMutations.resumeMig.mutate).toHaveBeenCalledWith("p-1");
+  });
+
+  it.each([false, true])("explains unsupported identities before resume with dry_run=%s", async (dryRun) => {
+    const job = makeJob({
+      id: "paused-with-identities",
+      status: "paused",
+      config: { include_permissions: true, dry_run: dryRun },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    const warning = screen.getByText(/^The selected identity imports are unsupported/);
+    expect(warning).toHaveTextContent(
+      dryRun ? "artifact preview finishes as Completed with Errors" : "content transfer finishes as Completed with Errors",
+    );
+    expect(warning).toHaveTextContent("resuming");
   });
 
   it("clicking Cancel (running) fires cancelMigration", async () => {
@@ -1486,6 +1537,8 @@ describe("MigrationPage — feature parity (#520)", () => {
       fireEvent.click(document.getElementById("mig-verify-checksums")!);
       fireEvent.click(document.getElementById("mig-dry-run")!);
     });
+    expect(within(migForm).getByText(/^The selected identity imports are unsupported/))
+      .toHaveTextContent("artifact preview finishes as Completed with Errors");
     // Exclusions.
     await act(async () => {
       fireEvent.change(document.getElementById("mig-exclude-repos")!, {
@@ -1529,9 +1582,9 @@ describe("MigrationPage — feature parity (#520)", () => {
       };
     };
     expect(payload.source_connection_id).toBe("conn-A");
-    expect(payload.config.include_users).toBe(false);
-    expect(payload.config.include_groups).toBe(true);
-    expect(payload.config.include_permissions).toBe(true);
+    expect(payload.config.include_users).toBe(true);
+    expect(payload.config.include_groups).toBe(false);
+    expect(payload.config.include_permissions).toBe(false);
     expect(payload.config.verify_checksums).toBe(false);
     expect(payload.config.dry_run).toBe(true);
     expect(payload.config.conflict_resolution).toBe("overwrite");
@@ -1643,10 +1696,88 @@ describe("MigrationPage — feature parity (#520)", () => {
     await switchToJobsTab();
     await act(async () => fireEvent.click(screen.getByText("job-term...")));
     expect(screen.getByText("Reconciliation Report")).toBeInTheDocument();
+    // Legacy reports have no coverage block. Never infer it from the job dates.
+    const history = within(screen.getByRole("region", { name: "Pre-cutover history" }));
+    expect(history.getAllByText("Unknown")).toHaveLength(3);
+    expect(history.getByText(/did not record historical coverage/)).toBeInTheDocument();
     // Artifacts migrated/total from the report summary.
     expect(screen.getByText("9/10")).toBeInTheDocument();
     expect(screen.getByText("2/2")).toBeInTheDocument();
+    expect(screen.getByText("a warning")).toBeInTheDocument();
     expect(screen.getByText("Re-run failed artifacts")).toBeInTheDocument();
+  });
+
+  it("removes the deleted connection's jobs and closes their reconciliation report", async () => {
+    const deleted = makeJob({ id: "job-deleted", source_connection_id: "c1", status: "completed" });
+    const kept = makeJob({ id: "job-separate", source_connection_id: "c2" });
+    const migrations = { items: [deleted, kept], pagination: {} };
+    configureQueries({
+      connections: { data: [makeConnection({ id: "c1" }), makeConnection({ id: "c2" })] },
+      migrations: { data: migrations },
+      report: { data: makeReport({ job_id: deleted.id }) },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dele...")));
+    expect(screen.getByText("Reconciliation Report")).toBeInTheDocument();
+
+    await act(async () => capturedMutations.deleteConn.opts.onSuccess?.(undefined, "c1"));
+    expect(screen.queryByText("Reconciliation Report")).not.toBeInTheDocument();
+    const [key, updateJobs] = mockSetQueryData.mock.calls.at(-1)!;
+    expect(key).toEqual(["migration", "jobs"]);
+    expect(updateJobs(migrations)).toEqual({ ...migrations, items: [kept] });
+  });
+
+  it.each([
+    { source: "artifactory" as const, marker: null },
+    { source: "nexus" as const, marker: true },
+    { source: "nexus" as const, marker: false },
+  ])("separates unimported $source history from the marker option ($marker)", async ({ source, marker }) => {
+    const job = makeJob({ id: "job-history", status: "completed", job_type: "full" });
+    const report = makeReport({ job_id: job.id });
+    report.summary.history_coverage = {
+      source_type: source,
+      download_events: "not_imported",
+      security_history: "not_imported",
+      earliest_reliable_at: null,
+      nexus_last_download_marker_requested: marker,
+    };
+    configureQueries({
+      connections: { data: [makeConnection()] },
+      migrations: { data: { items: [job], pagination: {} } },
+      report: { data: report },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-hist...")));
+    const history = within(screen.getByRole("region", { name: "Pre-cutover history" }));
+    expect(history.getAllByText("Not imported")).toHaveLength(2);
+    expect(history.getByText("Unknown")).toBeInTheDocument();
+    expect(history.getByText(source === "artifactory" ? "Xray findings and exceptions" : "Security history")).toBeInTheDocument();
+    expect(Boolean(history.queryByText(/requested Nexus last-download markers/))).toBe(marker === true);
+  });
+
+  it("distinguishes verified empty identity assessment from unsuccessful and disabled imports", async () => {
+    const job = makeJob({ id: "job-identities", status: "completed_with_errors", job_type: "full" });
+    const report = makeReport({ job_id: job.id });
+    report.summary.identity_phases = {
+      users: { assessment: { status: "completed", source_count: 0 }, execution: "unsupported" },
+      groups: { assessment: { status: "disabled", source_count: null }, execution: "disabled" },
+      permissions: { assessment: { status: "unassessed", source_count: null }, execution: "failed" },
+    };
+    configureQueries({
+      connections: { data: [makeConnection()] },
+      migrations: { data: { items: [job], pagination: {} } },
+      report: { data: report },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-iden...")));
+    expect(screen.getByText("0 on source")).toBeInTheDocument();
+    expect(screen.getByText("Import unsupported")).toBeInTheDocument();
+    expect(screen.getByText("Import disabled")).toBeInTheDocument();
+    expect(screen.getByText("Unassessed")).toBeInTheDocument();
+    expect(screen.getByText("Import failed")).toBeInTheDocument();
   });
 
   // Regression for artifact-keeper#2455: the backend materializes `summary`
@@ -1856,18 +1987,103 @@ describe("MigrationPage — feature parity (#520)", () => {
     configureQueries({
       connections: { data: [makeConnection()] },
       migrations: { data: { items: [job], pagination: {} } },
-      assessment: { data: makeAssessment({ job_id: job.id }) },
+      assessment: { data: makeAssessment({
+        job_id: job.id,
+        repositories: [],
+        total_artifacts: 0,
+        estimated_duration_seconds: 0,
+      }) },
     });
     await renderPage();
     await switchToJobsTab();
     await act(async () => fireEvent.click(screen.getByText("job-asmt...")));
     expect(screen.getByText("Assessment")).toBeInTheDocument();
-    // Blockers surface from the assessment result.
-    expect(screen.getByText(/blocker-x/)).toBeInTheDocument();
+    expect(screen.getByText(/No assessment yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Est. Duration")).not.toBeInTheDocument();
     await act(async () =>
       fireEvent.click(screen.getByText("Run Assessment")),
     );
     expect(migrationApi.runAssessment).toHaveBeenCalledWith("job-asmt-0001");
+  });
+
+  it("requests a fresh assessment when a job moves from pending through assessing to ready", async () => {
+    const Page = (await import("../page")).default;
+    const job = makeJob({ id: "job-delayed-assessment", status: "pending", job_type: "assessment" });
+    const assessment = makeAssessment({
+      job_id: job.id,
+      identity_phases: {
+        users: { status: "unassessed", source_count: null },
+        groups: { status: "disabled", source_count: null },
+        permissions: { status: "disabled", source_count: null },
+      },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+      assessment: { data: assessment },
+    });
+    const view = render(<Page />);
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dela...")));
+    expect(screen.getByText(/No assessment yet/)).toBeInTheDocument();
+
+    job.status = "assessing";
+    view.rerender(<Page />);
+    expect(screen.getByText("Assessment in progress.")).toBeInTheDocument();
+    expect(screen.queryByText("0 on source")).not.toBeInTheDocument();
+
+    job.status = "ready";
+    assessment.identity_phases!.users = { status: "completed", source_count: 0 };
+    assessment.warnings = ["Group lists unavailable on the source"];
+    view.rerender(<Page />);
+    expect(screen.getByText("0 on source")).toBeInTheDocument();
+    expect(screen.getByText("Group lists unavailable on the source")).toBeInTheDocument();
+    expect(screen.getByText(/blocker-x/)).toBeInTheDocument();
+    const requestedStates = mockUseQuery.mock.calls.flatMap(([opts]) => {
+      const [, type, id, status] = opts.queryKey;
+      return type === "assessment" && id === job.id ? [status] : [];
+    });
+    expect(requestedStates).toEqual(expect.arrayContaining(["pending", "assessing", "ready"]));
+  });
+
+  it("does not suggest a disabled assessment after a direct transfer", async () => {
+    const job = makeJob({
+      id: "job-direct-transfer",
+      status: "completed",
+      job_type: "assessment",
+      config: {},
+    });
+    configureQueries({ migrations: { data: { items: [job], pagination: {} } } });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-dire...")));
+    expect(screen.getByText("No assessment was saved for this job.")).toBeInTheDocument();
+    expect(screen.queryByText(/Run an assessment to estimate scope/)).not.toBeInTheDocument();
+  });
+
+  it("keeps a verified empty assessment visible after the migration completes", async () => {
+    const job = makeJob({
+      id: "job-empty-assessment",
+      status: "completed",
+      job_type: "assessment",
+      config: { assessment: { repositories: [], total_artifacts: 0 } },
+    });
+    configureQueries({
+      migrations: { data: { items: [job], pagination: {} } },
+      assessment: { data: makeAssessment({
+        job_id: job.id,
+        status: "completed",
+        repositories: [],
+        total_artifacts: 0,
+        estimated_duration_seconds: 0,
+        blockers: [],
+      }) },
+    });
+    await renderPage();
+    await switchToJobsTab();
+    await act(async () => fireEvent.click(screen.getByText("job-empt...")));
+    expect(screen.queryByText(/No assessment yet/)).not.toBeInTheDocument();
+    expect(screen.getByText("Est. Duration")).toBeInTheDocument();
+    expect(screen.getAllByText("0")).toHaveLength(2);
   });
 });
 

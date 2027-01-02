@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { HistoryCoverage } from "@/components/common/history-coverage";
 import { migrationApi } from "@/lib/api/migration";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { formatBytes } from "@/lib/utils";
@@ -43,6 +44,9 @@ import type {
   MigrationReport,
   ItemSummary,
   AssessmentResult,
+  MigrationIdentityAssessment,
+  MigrationIdentityOutcome,
+  MigrationIdentityPhases,
 } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -159,6 +163,17 @@ function isStartable(job: MigrationJob): boolean {
   return job.status === "pending" || job.status === "ready";
 }
 
+function requestsIdentityImport(config: MigrationConfig): boolean {
+  return !!(config.include_users || config.include_groups || config.include_permissions);
+}
+
+function identityTransferWarning(config: MigrationConfig): string | undefined {
+  if (!requestsIdentityImport(config)) return undefined;
+  return config.dry_run
+    ? "The selected identity imports are unsupported. Starting or resuming this dry run skips those phases. A successful artifact preview finishes as Completed with Errors."
+    : "The selected identity imports are unsupported. Starting or resuming this job transfers repository content. A successful content transfer finishes as Completed with Errors.";
+}
+
 // A completed job is 100% by definition; the item-count ratio the backend
 // returns can lag (e.g. a job with nothing to transfer reports 0). Other
 // statuses keep their real, rounded progress.
@@ -245,8 +260,52 @@ function formatItemCount(summary: ItemSummary | undefined): string {
   return `${summary.migrated ?? 0}/${summary.total ?? 0}`;
 }
 
+const IDENTITY_PHASES = {
+  users: "Users",
+  groups: "Groups",
+  permissions: "Permissions",
+} as const;
+
+const IDENTITY_ASSESSMENT_LABELS: Record<MigrationIdentityAssessment["status"], string> = {
+  disabled: "Disabled",
+  unassessed: "Unassessed",
+  unsupported: "Source assessment unsupported",
+  failed: "Assessment failed",
+  completed: "Assessed",
+};
+
+function IdentityPhaseDetails({
+  assessments,
+  outcomes,
+}: {
+  assessments?: MigrationIdentityPhases<MigrationIdentityAssessment>;
+  outcomes?: MigrationIdentityPhases<MigrationIdentityOutcome>;
+}) {
+  return (
+    <dl className="grid gap-2 text-sm sm:grid-cols-3">
+      {(Object.keys(IDENTITY_PHASES) as (keyof typeof IDENTITY_PHASES)[]).map((phase) => {
+        const outcome = outcomes?.[phase];
+        const assessment = outcome?.assessment ?? assessments?.[phase];
+        return (
+          <div key={phase}>
+            <dt className="font-medium">{IDENTITY_PHASES[phase]}</dt>
+            <dd className="text-muted-foreground">
+              {assessment?.source_count != null
+                ? `${assessment.source_count.toLocaleString()} on source`
+                : assessment
+                  ? IDENTITY_ASSESSMENT_LABELS[assessment.status]
+                  : "Assessment unavailable"}
+            </dd>
+            {outcome && <dd>Import {statusLabel(outcome.execution)}</dd>}
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
 // The create-migration config defaults mirror the backend `MigrationConfig`
-// serde defaults (models/migration.rs): users/groups/permissions and checksum
+// serde defaults (models/migration.rs): identity phases off, checksum
 // verification on, conflict_resolution "skip", 4 concurrent transfers, 100ms
 // throttle. Kept in lock-step so the UI's "unchanged" submit matches what the
 // backend would apply for an omitted field.
@@ -255,9 +314,9 @@ const DEFAULT_MIG_CONFIG: MigrationConfig = {
   exclude_repos: [],
   exclude_paths: [],
   repo_mappings: {},
-  include_users: true,
-  include_groups: true,
-  include_permissions: true,
+  include_users: false,
+  include_groups: false,
+  include_permissions: false,
   include_cached_remote: false,
   dry_run: false,
   conflict_resolution: "skip",
@@ -455,10 +514,11 @@ export default function MigrationPage() {
       : undefined;
 
   // Pre-migration assessment for assessment-type jobs.
-  const { data: assessment } = useQuery<AssessmentResult>({
-    queryKey: ["migration", "assessment", detailJob?.id],
+  const hasSavedAssessment = detailJob?.status === "ready" || detailJob?.config.assessment != null;
+  const { data: assessment, isError: assessmentFailed } = useQuery<AssessmentResult>({
+    queryKey: ["migration", "assessment", detailJob?.id, detailJob?.status],
     queryFn: () => migrationApi.getAssessment(detailJob!.id),
-    enabled: !!detailJob && detailJob.job_type === "assessment",
+    enabled: !!detailJob && detailJob.job_type === "assessment" && hasSavedAssessment,
   });
 
   // Jobs started from this page, grouped per click, alerted on once all finish
@@ -542,10 +602,26 @@ export default function MigrationPage() {
 
   const deleteConnMutation = useMutation({
     mutationFn: (id: string) => migrationApi.deleteConnection(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      const deletedJobIds = new Set(
+        migrations.filter((job) => job.source_connection_id === id).map((job) => job.id),
+      );
+      if (detailJobId && deletedJobIds.has(detailJobId)) setDetailJobId(null);
+      if (streamingJobId && deletedJobIds.has(streamingJobId)) {
+        eventSourceRef.current?.close();
+        eventSourceRef.current = null;
+        setStreamingJobId(null);
+      }
+      watchedRef.current = watchedRef.current
+        .map((ids) => ids.filter((jobId) => !deletedJobIds.has(jobId)))
+        .filter((ids) => ids.length > 0);
+      queryClient.setQueryData<typeof migrationsData>(["migration", "jobs"], (data) =>
+        data && { ...data, items: data.items.filter((job) => job.source_connection_id !== id) },
+      );
       queryClient.invalidateQueries({
         queryKey: ["migration", "connections"],
       });
+      queryClient.invalidateQueries({ queryKey: ["migration", "jobs"] });
       setDeleteConnId(null);
       toast.success("Connection deleted");
     },
@@ -605,6 +681,7 @@ export default function MigrationPage() {
   });
 
   const startableJobs = migrations.filter(isStartable);
+  const identityJobCount = startableJobs.filter((job) => requestsIdentityImport(job.config)).length;
   const startAllMutation = useMutation({
     mutationFn: async (ids: string[]) => {
       const results = await Promise.allSettled(
@@ -929,7 +1006,12 @@ export default function MigrationPage() {
                   <Play className="size-3.5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Start</TooltipContent>
+              <TooltipContent>
+                <p>Start</p>
+                {identityTransferWarning(j.config) && (
+                  <p className="max-w-xs">{identityTransferWarning(j.config)}</p>
+                )}
+              </TooltipContent>
             </Tooltip>
           )}
           {j.status === "running" && (
@@ -957,7 +1039,12 @@ export default function MigrationPage() {
                   <RotateCcw className="size-3.5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Resume</TooltipContent>
+              <TooltipContent>
+                <p>Resume</p>
+                {identityTransferWarning(j.config) && (
+                  <p className="max-w-xs">{identityTransferWarning(j.config)}</p>
+                )}
+              </TooltipContent>
             </Tooltip>
           )}
           {(j.status === "running" || j.status === "paused") && (
@@ -1202,6 +1289,7 @@ export default function MigrationPage() {
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
+                aria-describedby={identityJobCount > 0 ? "start-all-identity-warning" : undefined}
                 onClick={() =>
                   startAllMutation.mutate(startableJobs.map((j) => j.id))
                 }
@@ -1221,6 +1309,13 @@ export default function MigrationPage() {
               </Button>
             </div>
           </div>
+          {identityJobCount > 0 && (
+            <p id="start-all-identity-warning" role="status" className="text-sm text-amber-700 dark:text-amber-400">
+              Start All includes {identityJobCount} {identityJobCount === 1 ? "job" : "jobs"} with
+              unsupported identity imports. These jobs skip users, groups, and permissions.
+              Successful transfers and dry runs finish as Completed with Errors.
+            </p>
+          )}
 
           {migrations.length === 0 && !migrationsLoading ? (
             <EmptyState
@@ -1611,11 +1706,19 @@ export default function MigrationPage() {
             {/* Content options */}
             <div className="space-y-2">
               <Label>Content to Migrate</Label>
+              <p className="text-xs text-muted-foreground">
+                Users, groups, and permissions are available for assessment only.
+              </p>
+              {migForm.job_type !== "assessment" && identityTransferWarning(migConfig) && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {identityTransferWarning(migConfig)}
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <BoolField
                   id="mig-include-users"
                   label="Users"
-                  checked={migConfig.include_users ?? true}
+                  checked={migConfig.include_users ?? false}
                   onChange={(v) =>
                     setMigConfig((c) => ({ ...c, include_users: v }))
                   }
@@ -1623,7 +1726,7 @@ export default function MigrationPage() {
                 <BoolField
                   id="mig-include-groups"
                   label="Groups"
-                  checked={migConfig.include_groups ?? true}
+                  checked={migConfig.include_groups ?? false}
                   onChange={(v) =>
                     setMigConfig((c) => ({ ...c, include_groups: v }))
                   }
@@ -1631,7 +1734,7 @@ export default function MigrationPage() {
                 <BoolField
                   id="mig-include-permissions"
                   label="Permissions"
-                  checked={migConfig.include_permissions ?? true}
+                  checked={migConfig.include_permissions ?? false}
                   onChange={(v) =>
                     setMigConfig((c) => ({ ...c, include_permissions: v }))
                   }
@@ -1877,7 +1980,7 @@ export default function MigrationPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={runAssessmentMutation.isPending}
+                      disabled={runAssessmentMutation.isPending || detailJob.status !== "pending"}
                       onClick={() =>
                         runAssessmentMutation.mutate(detailJob.id)
                       }
@@ -1885,7 +1988,7 @@ export default function MigrationPage() {
                       Run Assessment
                     </Button>
                   </div>
-                  {assessment ? (
+                  {hasSavedAssessment && assessment ? (
                     <div className="space-y-2 text-sm">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div>
@@ -1894,12 +1997,6 @@ export default function MigrationPage() {
                           </p>
                           <p className="font-semibold">
                             {assessment.repositories.length}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-muted-foreground">Users</p>
-                          <p className="font-semibold">
-                            {assessment.users_count}
                           </p>
                         </div>
                         <div>
@@ -1921,6 +2018,14 @@ export default function MigrationPage() {
                           </p>
                         </div>
                       </div>
+                      <IdentityPhaseDetails assessments={assessment.identity_phases} />
+                      {assessment.warnings.length > 0 && (
+                        <ul className="space-y-1 text-xs text-muted-foreground">
+                          {assessment.warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
                       {assessment.blockers.length > 0 && (
                         <div className="text-xs text-red-500">
                           Blockers: {assessment.blockers.join(", ")}
@@ -1929,7 +2034,15 @@ export default function MigrationPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      No assessment yet. Run an assessment to estimate scope.
+                      {detailJob.status === "assessing"
+                        ? "Assessment in progress."
+                        : assessmentFailed || detailJob.status === "failed" || detailJob.status === "cancelled"
+                          ? "Assessment results are unavailable."
+                          : hasSavedAssessment
+                            ? "Loading assessment results…"
+                            : detailJob.status === "pending"
+                              ? "No assessment yet. Run an assessment to estimate scope."
+                              : "No assessment was saved for this job."}
                     </p>
                   )}
                 </div>
@@ -1952,6 +2065,10 @@ export default function MigrationPage() {
                       HTML
                     </Button>
                   </div>
+                  <HistoryCoverage context="migration" coverage={report.summary?.history_coverage} />
+                  {report.summary?.identity_phases && (
+                    <IdentityPhaseDetails outcomes={report.summary.identity_phases} />
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                     <div>
                       <p className="text-xs text-muted-foreground">Artifacts</p>
@@ -1976,6 +2093,16 @@ export default function MigrationPage() {
                       <p className="font-semibold">{report.errors?.length ?? 0}</p>
                     </div>
                   </div>
+                  {(report.warnings?.length ?? 0) > 0 && (
+                    <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground" aria-label="Report warnings">
+                      {report.warnings.map((warning, index) => (
+                        <li key={index}>
+                          {warning.item_path && `${warning.item_path} — `}
+                          {warning.message || warning.code}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {(report.errors?.length ?? 0) > 0 && (
                     <div className="space-y-1" data-testid="report-failed-items">
                       <p className="text-xs font-medium">
@@ -2032,7 +2159,7 @@ export default function MigrationPage() {
           if (!o) setDeleteConnId(null);
         }}
         title="Delete Connection"
-        description="This will permanently remove this source connection. Existing migration jobs referencing it will remain."
+        description="This permanently deletes the source connection and its migration jobs, items and reports. Save any reports you need before deleting the connection."
         confirmText="Delete"
         danger
         loading={deleteConnMutation.isPending}

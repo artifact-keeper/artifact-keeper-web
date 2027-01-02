@@ -211,7 +211,9 @@ function adaptRepositoryAssessment(sdk: SdkRepositoryAssessment): RepositoryAsse
   };
 }
 
-function adaptAssessmentResult(sdk: SdkAssessmentResult): AssessmentResult {
+function adaptAssessmentResult(
+  sdk: SdkAssessmentResult & Pick<AssessmentResult, 'identity_phases'>,
+): AssessmentResult {
   return {
     job_id: sdk.job_id,
     status: sdk.status,
@@ -219,6 +221,7 @@ function adaptAssessmentResult(sdk: SdkAssessmentResult): AssessmentResult {
     users_count: sdk.users_count,
     groups_count: sdk.groups_count,
     permissions_count: sdk.permissions_count,
+    identity_phases: sdk.identity_phases,
     total_artifacts: sdk.total_artifacts,
     total_size_bytes: sdk.total_size_bytes,
     estimated_duration_seconds: sdk.estimated_duration_seconds,

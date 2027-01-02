@@ -109,7 +109,7 @@ export interface MigrationJob {
   source_connection_id: string;
   status: MigrationJobStatus;
   job_type: MigrationJobType;
-  config: MigrationConfig;
+  config: MigrationConfig & { assessment?: unknown };
   total_items: number;
   completed_items: number;
   failed_items: number;
@@ -147,6 +147,29 @@ export interface ItemSummary {
   skipped: number;
 }
 
+export type MigrationIdentityPhases<T> = Record<
+  'users' | 'groups' | 'permissions',
+  T
+>;
+
+export interface MigrationIdentityAssessment {
+  status: 'disabled' | 'unassessed' | 'unsupported' | 'failed' | 'completed';
+  source_count: number | null;
+}
+
+export interface MigrationIdentityOutcome {
+  assessment: MigrationIdentityAssessment;
+  execution: 'disabled' | 'not_run' | 'unsupported' | 'skipped' | 'failed';
+}
+
+export interface MigrationHistoryCoverage {
+  source_type: SourceType;
+  download_events: string;
+  security_history: string;
+  earliest_reliable_at: string | null;
+  nexus_last_download_marker_requested: boolean | null;
+}
+
 // The backend materializes `summary` dynamically: it only emits a per-category
 // key (repositories/artifacts/users/groups/permissions) when the job has at
 // least one migration item of that type (migration_service.rs `generate_report`
@@ -160,6 +183,8 @@ export interface ReportSummary {
   users?: ItemSummary;
   groups?: ItemSummary;
   permissions?: ItemSummary;
+  identity_phases?: MigrationIdentityPhases<MigrationIdentityOutcome>;
+  history_coverage?: MigrationHistoryCoverage;
   total_bytes_transferred: number;
 }
 
@@ -203,6 +228,7 @@ export interface AssessmentResult {
   users_count: number;
   groups_count: number;
   permissions_count: number;
+  identity_phases?: MigrationIdentityPhases<MigrationIdentityAssessment>;
   total_artifacts: number;
   total_size_bytes: number;
   estimated_duration_seconds: number;
