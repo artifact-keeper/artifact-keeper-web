@@ -340,13 +340,33 @@ export interface AuditEventV1Record {
   details: Record<string, unknown> | null;
 }
 
+/** Actions the backend classifies differently from what their suffix says (#1413). */
+const AUDIT_OUTCOME_EXCEPTIONS: ReadonlyMap<string, AuditEventOutcome> = new Map([
+  ["PROMOTION_REFUSED", "denied"],
+  ["LOGIN_RATE_LIMITED", "denied"],
+  ["PROXY_SCAN_BLOCKED", "denied"],
+  ["MCP_SERVER_DOWNLOAD_REFUSED", "denied"],
+  ["TOTP_ENROLLMENT_REQUIRED", "denied"],
+  ["MCP_GATE_UNAVAILABLE", "failure"],
+  ["DEVICE_AUTHORIZATION_EXPIRED", "failure"],
+  ["DEVICE_TOKEN_REJECTED", "failure"],
+  // The admin's own decision went through.
+  ["QUARANTINE_REJECTED", "success"],
+  ["PROMOTION_REJECTED", "success"],
+]);
+
 /**
  * Derive the schema `outcome` from the action name, mirroring the backend's
- * `AuditAction::outcome` classification (`audit_export.rs`): failure- and
- * denied-flavored actions encode the result in their name (`*_FAILED`,
- * `*_DENIED`, `*_REJECTED`), everything else is a success.
+ * `AuditAction::outcome` classification (`audit_export.rs`, as of 1.13.11).
+ * Most failure- and denied-flavored actions encode the result in their name
+ * (`*_FAILED`, `*_DENIED`, `*_REJECTED`), the others are listed above, and
+ * everything else is a success. The API does not return the outcome, so an
+ * event the backend recorded with a different one than its action cannot be
+ * told apart.
  */
 export function auditActionOutcome(action: string): AuditEventOutcome {
+  const exception = AUDIT_OUTCOME_EXCEPTIONS.get(action);
+  if (exception) return exception;
   if (action.endsWith("_FAILED")) return "failure";
   if (action.endsWith("_DENIED") || action.endsWith("_REJECTED")) {
     return "denied";
