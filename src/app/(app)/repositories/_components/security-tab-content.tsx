@@ -25,6 +25,7 @@ import { mutationErrorToast } from "@/lib/error-utils";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
 import {
   ANALYZABLE_DISABLED_REASON,
+  SCAN_NEEDS_ADMIN,
   isArtifactAnalyzable,
 } from "@/lib/artifact-analyzable";
 import { ArtifactScansSection } from "./artifact-scans-section";
@@ -724,10 +725,10 @@ export function SecurityTabContent({
                 : scanRunning
                   ? "There is no complete result yet. See the scans below."
                   : scanFailed
-                    ? "This is not a clean result. See the scans below and run the scan again."
+                    ? `This is not a clean result. See the scans below. ${isAdmin ? "You can run the scan again." : SCAN_NEEDS_ADMIN}`
                     : notCatalogedScan
                       ? `${notCatalogedScan.scan_completeness_reason ? `${notCatalogedScan.scan_completeness_reason}. ` : ""}Nothing was assessed — this is not a clean result.`
-                      : "Nothing has been checked yet — this is not a clean result. Generate an SBOM and run a security scan to check for CVEs."}
+                      : `Nothing has been checked yet — this is not a clean result. ${isAdmin ? "Generate an SBOM and run a security scan to check for CVEs." : SCAN_NEEDS_ADMIN}`}
           </p>
         </div>
       ) : (

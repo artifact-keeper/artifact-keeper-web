@@ -168,6 +168,19 @@ describe("ArtifactScansSection (#368)", () => {
     ).toBeDefined();
   });
 
+  it("does not send a user without admin rights to a menu that has no scan action (#1476)", () => {
+    mockUseQuery.mockReturnValue({
+      data: { items: [], total: 0 },
+      isLoading: false,
+      isError: false,
+    });
+    auth.user.is_admin = false;
+    render(<ArtifactScansSection artifactId="a1" />);
+    auth.user.is_admin = true;
+    expect(screen.getByText("An administrator can start a security scan.")).toBeDefined();
+    expect(screen.queryByText(/artifact actions menu/i)).toBeNull();
+  });
+
   it("shows the honest 'cannot be scanned' guidance for non-analyzable artifacts (#2292)", () => {
     mockUseQuery.mockReturnValue({
       data: { items: [], total: 0 },

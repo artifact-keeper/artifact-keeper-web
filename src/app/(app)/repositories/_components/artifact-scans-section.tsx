@@ -8,7 +8,10 @@ import { ShieldAlert, AlertTriangle, Clock } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { securityApi } from "@/lib/api/security";
 import { scanDetailHref } from "@/lib/acknowledgements";
-import { PROXY_SCAN_AVAILABILITY_NOTE } from "@/lib/artifact-analyzable";
+import {
+  PROXY_SCAN_AVAILABILITY_NOTE,
+  SCAN_NEEDS_ADMIN,
+} from "@/lib/artifact-analyzable";
 import type { ScanResult } from "@/types/security";
 import { ARTIFACT_SCANS_PER_PAGE, artifactScansKey } from "@/lib/query-keys";
 import { isScanNotCataloged, NOT_CATALOGED_EXPLANATION } from "@/lib/scan-utils";
@@ -202,7 +205,9 @@ export function ArtifactScansSection({
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             {analyzable
-              ? "Trigger a scan from the artifact actions menu to populate this section."
+              ? isAdmin
+                ? "Trigger a scan from the artifact actions menu to populate this section."
+                : SCAN_NEEDS_ADMIN
               : PROXY_SCAN_AVAILABILITY_NOTE}
           </p>
         </div>
