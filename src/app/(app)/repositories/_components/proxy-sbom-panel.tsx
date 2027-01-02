@@ -160,15 +160,21 @@ export function ProxySbomEmptyState({
  * Silence here means "no claim was made", which the standing caveat already
  * covers — it does not mean the inventory is certified complete.
  */
-export function ProxySbomPartialBanner() {
+export function ProxySbomPartialBanner({
+  testId = "proxy-sbom-partial-banner",
+  children = PROXY_SBOM_PARTIAL_COPY,
+}: {
+  testId?: string;
+  children?: React.ReactNode;
+}) {
   return (
     <div
       className="flex items-start gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-950/30"
-      data-testid="proxy-sbom-partial-banner"
+      data-testid={testId}
     >
       <AlertTriangle className="size-4 shrink-0 mt-0.5 text-yellow-600 dark:text-yellow-500" />
       <p className="text-xs text-yellow-800 dark:text-yellow-400">
-        {PROXY_SBOM_PARTIAL_COPY}
+        {children}
       </p>
     </div>
   );
@@ -312,7 +318,10 @@ export function ProxySbomPanel({
 
           <DataTable
             columns={componentColumns()}
-            data={inventory.components}
+            data={inventory.components.slice(
+              (page - 1) * PAGE_SIZE,
+              page * PAGE_SIZE,
+            )}
             page={page}
             pageSize={PAGE_SIZE}
             total={inventory.components.length}

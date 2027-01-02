@@ -81,13 +81,13 @@ export default function TelemetryPage() {
   const [detailCrash, setDetailCrash] = useState<CrashReport | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CrashReport | null>(null);
 
-  const { data: settings, isLoading: settingsLoading } = useQuery({
+  const { data: settings, isLoading: settingsLoading, error: settingsError, refetch: refetchSettings } = useQuery({
     queryKey: ["telemetry-settings"],
     queryFn: () => telemetryApi.getSettings(),
     enabled: !!user?.is_admin,
   });
 
-  const { data: crashes, isLoading: crashesLoading } = useQuery({
+  const { data: crashes, isLoading: crashesLoading, error: crashesError, refetch: refetchCrashes } = useQuery({
     queryKey: ["telemetry-crashes"],
     queryFn: () => telemetryApi.listCrashes({ per_page: 100 }),
     enabled: !!user?.is_admin,
@@ -180,24 +180,28 @@ export default function TelemetryPage() {
           icon={Radio}
           label="Telemetry"
           value={settings?.enabled ? "Enabled" : "Disabled"}
+          unavailable={!settings}
           color={settings?.enabled ? "green" : "default"}
         />
         <StatCard
           icon={Bug}
           label="Total Crashes"
           value={totalCrashes}
+          unavailable={!crashes}
           color={totalCrashes > 0 ? "red" : "green"}
         />
         <StatCard
           icon={Send}
           label="Pending Submit"
           value={pendingCount}
+          unavailable={!pending}
           color={pendingCount > 0 ? "yellow" : "green"}
         />
         <StatCard
           icon={Shield}
           label="Scrub Level"
           value={settings?.scrub_level ?? "..."}
+          unavailable={!!settingsError && !settings}
           color="blue"
         />
       </div>
@@ -341,6 +345,8 @@ export default function TelemetryPage() {
               <EmptyState
                 icon={Bug}
                 title="No crash reports"
+                error={crashesError}
+                onRetry={refetchCrashes}
                 description="No crashes have been recorded. That's good news."
               />
             </div>

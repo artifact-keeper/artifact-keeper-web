@@ -21,6 +21,11 @@ const {
   mockRefreshUser,
   mockUseMutation,
   mockProfileUpdate,
+  mockTotpSetup,
+  mockTotpEnable,
+  mockTotpDisable,
+  authProvider,
+  authUser,
 } = vi.hoisted(() => ({
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
@@ -28,6 +33,18 @@ const {
   mockRefreshUser: vi.fn(),
   mockUseMutation: vi.fn(),
   mockProfileUpdate: vi.fn(),
+  mockTotpSetup: vi.fn(),
+  mockTotpEnable: vi.fn(),
+  mockTotpDisable: vi.fn(),
+  authProvider: { current: "local" as string | undefined },
+  authUser: {
+    id: "u1",
+    username: "testuser",
+    email: "test@example.com",
+    display_name: "Test User",
+    is_admin: false,
+    totp_enabled: false,
+  },
 }));
 
 // ---------------------------------------------------------------------------
@@ -44,14 +61,7 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => ({
-    user: {
-      id: "u1",
-      username: "testuser",
-      email: "test@example.com",
-      display_name: "Test User",
-      is_admin: false,
-      totp_enabled: false,
-    },
+    user: authUser,
     refreshUser: mockRefreshUser,
     changePassword: mockChangePassword,
   }),
@@ -62,7 +72,7 @@ vi.mock("@/lib/api/profile", () => ({
 }));
 
 vi.mock("@/lib/api/totp", () => ({
-  totpApi: { setup: vi.fn(), enable: vi.fn(), disable: vi.fn() },
+  totpApi: { setup: mockTotpSetup, enable: mockTotpEnable, disable: mockTotpDisable },
 }));
 
 vi.mock("react-qr-code", () => ({
@@ -152,6 +162,7 @@ mockUseMutation.mockImplementation((opts: any) => {
 
 vi.mock("@tanstack/react-query", () => ({
   useMutation: (opts: any) => mockUseMutation(opts),
+  useQuery: () => ({ data: authProvider.current }),
 }));
 
 // ---------------------------------------------------------------------------
@@ -172,6 +183,8 @@ describe("ProfilePage", () => {
     mockChangePassword.mockReset();
     mockRefreshUser.mockReset();
     mockProfileUpdate.mockReset();
+    authUser.totp_enabled = false;
+    authProvider.current = "local";
   });
 
   afterEach(() => {
@@ -299,11 +312,8 @@ describe("ProfilePage", () => {
     );
     fireEvent.click(submitBtn!);
 
-    await waitFor(() => {
-      expect(mockToastSuccess).toHaveBeenCalledWith(
-        "Password changed successfully"
-      );
-    });
+    await waitFor(() => expect(currentPwInput).toHaveValue(""));
+    expect(mockChangePassword).toHaveBeenCalledWith("oldpass123", "newpass123");
   });
 
   it("shows mismatch toast when passwords do not match", () => {
@@ -327,7 +337,11 @@ describe("ProfilePage", () => {
     expect(mockChangePassword).not.toHaveBeenCalled();
   });
 
-  it("shows length toast when password is too short", () => {
+  it("leaves the length of the new password to the server (#1379)", async () => {
+    mockChangePassword.mockRejectedValue({
+      code: "VALIDATION_ERROR",
+      message: "Password must be at least 6 characters",
+    });
     render(<ProfilePage />);
 
     const currentPwInput = screen.getByPlaceholderText("Enter current password");
@@ -344,10 +358,10 @@ describe("ProfilePage", () => {
     );
     fireEvent.click(submitBtn!);
 
-    expect(mockToastError).toHaveBeenCalledWith(
-      "Password must be at least 8 characters"
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith("Password must be at least 6 characters")
     );
-    expect(mockChangePassword).not.toHaveBeenCalled();
+    expect(mockChangePassword).toHaveBeenCalled();
   });
 
   it("shows password reuse message for body.message error shape", async () => {
@@ -374,5 +388,92 @@ describe("ProfilePage", () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(PASSWORD_REUSE_MESSAGE);
     });
+  });
+
+  it("saves only the display name and shows the email read-only (artifact-keeper#7666)", async () => {
+    mockProfileUpdate.mockResolvedValue({});
+
+    render(<ProfilePage />);
+    expect(screen.getByLabelText("Email")).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Display Name"), {
+      target: { value: "New Name" },
+    });
+    fireEvent.click(screen.getByText("Save Changes"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith("Profile updated successfully");
+    });
+    expect(mockProfileUpdate).toHaveBeenCalledWith({ display_name: "New Name" });
+  });
+
+  it("locks the display name of an identity provider account (artifact-keeper#7666)", () => {
+    authProvider.current = "oidc";
+    render(<ProfilePage />);
+    expect(screen.getByLabelText("Display Name")).toBeDisabled();
+    expect(screen.queryByText("Save Changes")).not.toBeInTheDocument();
+  });
+
+  it("replaces the password form of an identity provider account with a note (#1473)", () => {
+    authProvider.current = "oidc";
+    render(<ProfilePage />);
+    expect(screen.queryByLabelText("New Password")).not.toBeInTheDocument();
+    expect(screen.getByText("Your password is managed by your identity provider.")).toBeInTheDocument();
+  });
+
+  it("keeps the display name editable while the account type is unknown", () => {
+    authProvider.current = undefined;
+    render(<ProfilePage />);
+    expect(screen.getByLabelText("Display Name")).toBeEnabled();
+    expect(screen.getByText("Save Changes")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["oidc", false],
+    ["local", true],
+  ])("disabling 2FA on a %s account asks for a password: %s (artifact-keeper#7669)", async (provider, asks) => {
+    authProvider.current = provider;
+    authUser.totp_enabled = true;
+    mockTotpDisable.mockResolvedValue(undefined);
+
+    render(<ProfilePage />);
+    fireEvent.click(screen.getByText("Disable 2FA"));
+    const password = screen.queryByPlaceholderText("Your password");
+    expect(!!password).toBe(asks);
+    if (password) fireEvent.change(password, { target: { value: "secret" } });
+    fireEvent.change(screen.getByPlaceholderText("6-digit code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByText("Confirm Disable"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith("Two-factor authentication disabled");
+    });
+    expect(mockTotpDisable).toHaveBeenCalledWith(asks ? "secret" : "", "123456");
+  });
+
+  it("keeps the backup codes on screen after 2FA is enabled, until they are acknowledged (#1358)", async () => {
+    mockTotpSetup.mockResolvedValue({ qr_code_url: "otpauth://x", secret: "SECRET" });
+    mockTotpEnable.mockResolvedValue({ backup_codes: ["ABCD-1234", "EFGH-5678"] });
+    mockRefreshUser.mockImplementation(async () => {
+      authUser.totp_enabled = true;
+    });
+
+    render(<ProfilePage />);
+    fireEvent.click(screen.getByText("Enable Two-Factor Authentication"));
+    fireEvent.change(await screen.findByPlaceholderText("Enter 6-digit code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByText("Enable 2FA"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith("Two-factor authentication enabled");
+    });
+    expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
+    expect(screen.getByText("EFGH-5678")).toBeInTheDocument();
+    expect(screen.queryByText("Disable 2FA")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("I've saved these codes"));
+    expect(screen.queryByText("ABCD-1234")).not.toBeInTheDocument();
+    expect(screen.getByText("Disable 2FA")).toBeInTheDocument();
   });
 });

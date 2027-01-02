@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -16,10 +16,11 @@ import {
   ChevronRight,
   Filter,
   ShieldCheck,
+  X,
 } from "lucide-react";
 
 import { ciOidcApi } from "@/lib/api/ci-oidc";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { QUERY_KEYS } from "@/lib/query-keys";
 import { mutationErrorToast } from "@/lib/error-utils";
 import type {
@@ -36,7 +37,6 @@ import type { Repository } from "@/types";
 
 import { PageHeader } from "@/components/common/page-header";
 import { StatusBadge } from "@/components/common/status-badge";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -82,6 +81,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 // ---------------------------------------------------------------------------
 // Provider type helpers
@@ -104,9 +105,6 @@ const CLAIM_PLACEHOLDER: Record<string, string> = {
   github: `{\n  "repository": "my-org/my-repo",\n  "ref": "refs/heads/main"\n}`,
   generic: `{\n  "sub": "system:serviceaccount:prod"\n}`,
 };
-
-const RESTRICTED_TO_ALL_HINT =
-  "Switching a restricted mapping back to all repositories is not supported yet (artifact-keeper#4198).";
 
 function ProviderTypeIcon({ type }: { type: string }) {
   if (type === "gitlab" || type === "github")
@@ -240,18 +238,11 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
   const queryClient = useQueryClient();
   const qKey = [...QUERY_KEYS.CI_OIDC_MAPPINGS, provider.id];
 
-  const { data: mappings, isLoading } = useQuery({
+  const { data: mappings, isLoading, error, refetch } = useQuery({
     queryKey: qKey,
     queryFn: () => ciOidcApi.listMappings(provider.id),
   });
 
-  const { data: repositoriesPage, isLoading: isLoadingRepositories } =
-    useRepositories({ page: 1, per_page: 500 });
-  const repositories = useMemo(
-    () => [...(repositoriesPage?.items ?? [])].sort((a, b) => a.key.localeCompare(b.key)),
-    [repositoriesPage?.items],
-  );
-  const totalRepos = repositoriesPage?.pagination.total ?? 0;
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<CiOidcIdentityMapping | null>(
@@ -259,6 +250,7 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
   );
   const [deleteTarget, setDeleteTarget] =
     useState<CiOidcIdentityMapping | null>(null);
+  const [pickedRepos, setPickedRepos] = useState<ReadonlyMap<string, Repository>>(new Map());
   const [form, setForm] = useState<MappingForm>(BLANK_MAPPING_FORM);
   const [filtersError, setFiltersError] = useState<string | null>(null);
 
@@ -360,12 +352,9 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
     });
   }
 
-  const selectedRepositories = useMemo(() => {
-    const byId = new Map<string, Repository>(
-      repositories.map((repo) => [repo.id, repo]),
-    );
-    return form.selected_repo_ids.map((id) => byId.get(id)).filter(Boolean) as Repository[];
-  }, [form.selected_repo_ids, repositories]);
+  // Names for the saved ids; the ones picked here are known already.
+  const savedRepos = useRepositoryLookup(editTarget?.allowed_repo_ids ?? []);
+  const repoKey = (id: string) => (pickedRepos.get(id) ?? savedRepos.get(id))?.key ?? id;
 
   function handleSubmit() {
     setFiltersError(null);
@@ -399,25 +388,18 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
       return;
     }
 
-    // Update: the backend treats an absent or null allowed_repo_ids as
-    // "unchanged" and stores [] as deny-all, so "All repositories" can only
-    // be kept (by omitting the field), never restored on a restricted
-    // mapping (artifact-keeper#4198).
-    if (form.repo_scope_mode === "all" && editTarget.allowed_repo_ids != null) {
-      setFiltersError(RESTRICTED_TO_ALL_HINT);
-      return;
-    }
+    // Update: a missing allowed_repo_ids means "unchanged", null removes the
+    // restriction (artifact-keeper#4198) and [] denies every repository.
     const req: UpdateCiOidcMappingRequest = {
       ...base,
       ...(form.repo_scope_mode === "selected" && {
         allowed_repo_ids: form.selected_repo_ids,
       }),
+      ...(form.repo_scope_mode === "all" &&
+        editTarget.allowed_repo_ids != null && { allowed_repo_ids: null }),
     };
     updateMutation.mutate({ id: editTarget.id, req });
   }
-
-  const cannotWidenToAll =
-    editTarget !== null && editTarget.allowed_repo_ids != null;
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
@@ -438,6 +420,8 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
         </div>
+      ) : error && !mappings?.length ? (
+        <ListError error={error} onRetry={refetch} />
       ) : mappings && mappings.length > 0 ? (
         <Table>
           <TableHeader>
@@ -601,80 +585,46 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all" disabled={cannotWidenToAll}>
-                    All repositories
-                  </SelectItem>
+                  <SelectItem value="all">All repositories</SelectItem>
                   <SelectItem value="selected">Selected repositories only</SelectItem>
                 </SelectContent>
               </Select>
-              {cannotWidenToAll && (
-                <p className="text-xs text-muted-foreground">
-                  {RESTRICTED_TO_ALL_HINT}
-                </p>
-              )}
 
               {form.repo_scope_mode === "selected" && (
                 <div className="space-y-2 rounded-md border p-3">
-                  {isLoadingRepositories ? (
-                    <div className="space-y-2">
-                      <Skeleton className="h-6 w-full" />
-                      <Skeleton className="h-6 w-full" />
+                  <RepositoryPicker
+                    aria-label="Repositories"
+                    placeholder="Select repositories..."
+                    value={new Set(form.selected_repo_ids)}
+                    getLabel={(r) => (r.name === r.key ? r.key : `${r.name} (${r.key})`)}
+                    onSelect={(r) => {
+                      if (!r) return;
+                      setPickedRepos((prev) => new Map(prev).set(r.id, r));
+                      toggleRepoSelection(r.id, !form.selected_repo_ids.includes(r.id));
+                    }}
+                  />
+
+                  {form.selected_repo_ids.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {form.selected_repo_ids.map((id) => (
+                        <Badge key={id} variant="secondary" className="gap-1 text-xs">
+                          {repoKey(id)}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${repoKey(id)}`}
+                            onClick={() => toggleRepoSelection(id, false)}
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </Badge>
+                      ))}
                     </div>
-                  ) : repositories.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      No repositories found.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
-                        {repositories.map((repo) => {
-                          const checked = form.selected_repo_ids.includes(repo.id);
-                          return (
-                            <label
-                              key={repo.id}
-                              className="flex items-start gap-2 rounded p-1.5 hover:bg-muted cursor-pointer"
-                            >
-                              <Checkbox
-                                checked={checked}
-                                onCheckedChange={(value) =>
-                                  toggleRepoSelection(repo.id, value === true)
-                                }
-                                className="mt-0.5"
-                              />
-                              <span className="min-w-0">
-                                <span className="block text-sm font-medium truncate">
-                                  {repo.name}
-                                </span>
-                                <span className="block text-xs text-muted-foreground font-mono truncate">
-                                  {repo.key}
-                                </span>
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-
-                      <ListTruncationNotice
-                        shown={repositories.length}
-                        total={totalRepos}
-                      />
-
-                      {selectedRepositories.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {selectedRepositories.map((repo) => (
-                            <Badge key={repo.id} variant="secondary" className="text-xs">
-                              {repo.key}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-
-                      <p className="text-xs text-muted-foreground">
-                        Pick the repositories this mapping may publish to.
-                        Leaving all unchecked will deny repository access.
-                      </p>
-                    </>
                   )}
+
+                  <p className="text-xs text-muted-foreground">
+                    Pick the repositories this mapping may publish to.
+                    Choosing none will deny repository access.
+                  </p>
                 </div>
               )}
             </div>
@@ -722,7 +672,7 @@ export default function CiOidcPage() {
   const [form, setForm] = useState<ProviderForm>(BLANK_PROVIDER_FORM);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  const { data: providers, isLoading } = useQuery({
+  const { data: providers, isLoading, error, refetch } = useQuery({
     queryKey: QUERY_KEYS.CI_OIDC,
     queryFn: ciOidcApi.list,
   });
@@ -801,7 +751,11 @@ const toggleMutation = useMutation({
     setForm((prev) => ({
       ...prev,
       provider_type: t,
-      issuer_url: prev.issuer_url || DEFAULT_ISSUER[t],
+      // Keep only what the user has typed, not the default of the previous type.
+      issuer_url:
+        !prev.issuer_url || prev.issuer_url === DEFAULT_ISSUER[prev.provider_type as CiOidcProviderType]
+          ? DEFAULT_ISSUER[t]
+          : prev.issuer_url,
     }));
   }
 
@@ -870,6 +824,8 @@ const toggleMutation = useMutation({
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
+          ) : error && !providers?.length ? (
+            <ListError error={error} onRetry={refetch} />
           ) : providers && providers.length > 0 ? (
             <div className="divide-y">
               {providers.map((p) => {

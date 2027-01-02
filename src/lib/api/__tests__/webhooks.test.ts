@@ -42,6 +42,7 @@ const SDK_WEBHOOK: SdkWebhookResponse = {
   headers: { Authorization: "Bearer xyz" },
   event_schema_version: "1",
   payload_template: "generic",
+  signing_mode: "hmac",
   last_triggered_at: "2026-05-01T00:00:00Z",
   created_at: "2026-04-01T00:00:00Z",
 };
@@ -103,20 +104,17 @@ describe("webhooksApi", () => {
     expect(out.items[0].last_triggered_at).toBeUndefined();
   });
 
-  it("list narrows unknown event values to fallback (#359)", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("list keeps an event the web does not know (#1489)", async () => {
     mockListWebhooks.mockResolvedValue({
       data: {
-        items: [{ ...SDK_WEBHOOK, events: ["something_new"] }],
+        items: [{ ...SDK_WEBHOOK, events: ["age_gate_reopened", "something_new"] }],
         total: 1,
       },
       error: undefined,
     });
     const { webhooksApi } = await import("../webhooks");
     const out = await webhooksApi.list();
-    expect(out.items[0].events).toEqual(["artifact_uploaded"]);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(out.items[0].events).toEqual(["age_gate_reopened", "something_new"]);
   });
 
   it("list keeps age gate events without narrowing (#701)", async () => {

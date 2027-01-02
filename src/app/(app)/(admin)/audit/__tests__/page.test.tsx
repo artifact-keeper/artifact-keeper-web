@@ -23,6 +23,8 @@ vi.mock("lucide-react", () => {
   };
   return {
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
     ScrollText: stub("ScrollText"),
     Download: stub("Download"),
     Loader2: stub("Loader2"),
@@ -35,7 +37,6 @@ const {
   mockInvalidateQueries,
   mockAuditList,
   mockAuditExport,
-  mockAdminListUsers,
   mockTriggerDownload,
   mockToast,
 } = vi.hoisted(() => ({
@@ -44,7 +45,6 @@ const {
   mockInvalidateQueries: vi.fn(),
   mockAuditList: vi.fn(),
   mockAuditExport: vi.fn(),
-  mockAdminListUsers: vi.fn(),
   mockTriggerDownload: vi.fn(),
   mockToast: {
     info: vi.fn(),
@@ -75,12 +75,6 @@ vi.mock("@/lib/api/audit", async (importOriginal) => {
     },
   };
 });
-
-vi.mock("@/lib/api/admin", () => ({
-  adminApi: {
-    listUsers: (...args: any[]) => mockAdminListUsers(...args),
-  },
-}));
 
 vi.mock("@/lib/download", () => ({
   triggerBrowserDownload: (...args: any[]) => mockTriggerDownload(...args),
@@ -187,16 +181,14 @@ const EVENT = {
   created_at: "2026-07-10T12:00:00Z",
 };
 
-/** Route the two useQuery calls (audit list / admin users) by query key. */
+/** Answer the audit list query. */
 function queryState({
-  audit = { data: undefined as unknown, isLoading: false, isError: false, isFetching: false },
-  users = [] as Array<{ id: string; username: string }>,
+  audit = { data: undefined, isLoading: false, isFetching: false },
+}: {
+  audit?: { data: unknown; isLoading: boolean; isFetching: boolean; error?: Error; refetch?: () => void };
 } = {}) {
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey?.[0] === "admin-audit-log") return audit;
-    if (opts.queryKey?.[0] === "admin-users") {
-      return { data: users, isLoading: false, isError: false };
-    }
     throw new Error(`Unexpected query key: ${JSON.stringify(opts.queryKey)}`);
   });
 }
@@ -223,15 +215,13 @@ describe("AuditLogPage", () => {
     expect(screen.queryByText(/apply filters/i)).not.toBeInTheDocument();
   });
 
-  it("renders audit events with resolved actor usernames", () => {
+  it("renders audit events with the actor username of the response (#1385)", () => {
     queryState({
       audit: {
-        data: { items: [EVENT], total: 1, page: 1, per_page: 50 },
+        data: { items: [{ ...EVENT, actor_username: "alice-admin" }], total: 1, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
-      users: [{ id: ACTOR_ID, username: "alice-admin" }],
     });
 
     render(<AuditLogPage />);
@@ -258,10 +248,8 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
-      users: [],
     });
 
     render(<AuditLogPage />);
@@ -276,7 +264,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -291,7 +278,8 @@ describe("AuditLogPage", () => {
       audit: {
         data: undefined,
         isLoading: false,
-        isError: true,
+        error: new Error("down"),
+        refetch: vi.fn(),
         isFetching: false,
       },
     });
@@ -306,7 +294,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -333,7 +320,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -371,7 +357,6 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [EVENT], total: 300, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -395,12 +380,10 @@ describe("AuditLogPage", () => {
       audit: {
         data: { items: [], total: 0, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
     mockAuditList.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 50 });
-    mockAdminListUsers.mockResolvedValue([]);
 
     render(<AuditLogPage />);
 
@@ -412,7 +395,7 @@ describe("AuditLogPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /apply filters/i }));
 
-    // Execute the captured queryFn / placeholderData for both queries the way
+    // Execute the captured queryFn / placeholderData the way
     // react-query would, and assert the audit call carries the applied
     // filters (dates converted to RFC 3339 bounds).
     const auditOpts = mockUseQuery.mock.calls
@@ -432,12 +415,6 @@ describe("AuditLogPage", () => {
       })
     );
     expect(auditOpts.placeholderData("previous")).toBe("previous");
-
-    const usersOpts = mockUseQuery.mock.calls
-      .map(([o]) => o)
-      .find((o) => o.queryKey?.[0] === "admin-users");
-    await usersOpts.queryFn();
-    expect(mockAdminListUsers).toHaveBeenCalled();
   });
 
   it("renders string details and truncates long payloads", () => {
@@ -455,7 +432,6 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -466,6 +442,25 @@ describe("AuditLogPage", () => {
     // The long payload preview is truncated to 80 chars with an ellipsis.
     const expectedPreview = `${JSON.stringify(longDetails).slice(0, 80)}…`;
     expect(screen.getByText(expectedPreview)).toBeInTheDocument();
+  });
+
+  it("shows a license refusal and keeps the original event on hover", () => {
+    const details = { path: "pkg.tgz", license_reason: "a package declares a prohibited license" };
+    queryState({
+      audit: {
+        data: {
+          items: [{ ...EVENT, action: "PROXY_SCAN_BLOCKED", details }],
+          total: 1,
+          page: 1,
+          per_page: 50,
+        },
+        isLoading: false,
+        isFetching: false,
+      },
+    });
+    render(<AuditLogPage />);
+    expect(screen.getByText("pkg.tgz blocked by license policy because a package declares a prohibited license"))
+      .toHaveAttribute("title", JSON.stringify(details, null, 2));
   });
 
   it("renders an allowlist change with the previous and current entry counts", () => {
@@ -492,7 +487,6 @@ describe("AuditLogPage", () => {
           per_page: 50,
         },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
     });
@@ -512,10 +506,8 @@ describe("AuditLogPage export", () => {
       audit: {
         data: { items: [EVENT], total, page: 1, per_page: 50 },
         isLoading: false,
-        isError: false,
         isFetching: false,
       },
-      users: [{ id: ACTOR_ID, username: "alice-admin" }],
     });
     render(<AuditLogPage />);
   }

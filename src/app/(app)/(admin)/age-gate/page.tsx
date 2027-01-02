@@ -5,7 +5,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useState, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Hourglass, RefreshCw, AlertCircle, AlertTriangle, Loader2 } from "lucide-react";
+import { Hourglass, RefreshCw, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -17,7 +17,7 @@ import {
   type AgeGateStatus,
 } from "@/lib/api/age-gate";
 import { adminApi } from "@/lib/api/admin";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 import { formatDate } from "@/lib/utils";
 
@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { DataTablePagination, useStepBackFromEmptyPage } from "@/components/common/data-table-pagination";
 import {
   Select,
   SelectTrigger,
@@ -43,6 +43,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { ListError } from "@/components/common/list-error";
 
 /** Colour the status control so a decided row still reads at a glance. */
 const STATUS_TRIGGER_CLASS: Record<string, string> = {
@@ -92,6 +93,9 @@ function describeTransition(from: string, to: AgeGateStatus): string {
       ? "This releases the version to any client that requests it. The review can be reopened later to withhold it again."
       : "The version stays withheld and clients requesting it keep getting the gate response.";
   }
+  if (from === to) {
+    return "This extends the approval to the newer file, which is then released to any client that requests it.";
+  }
   if (to === "pending") {
     return `This reverses the recorded ${from} decision and puts the version back behind the gate until someone decides it again.`;
   }
@@ -104,6 +108,8 @@ export default function AgeGatePage() {
   const queryClient = useQueryClient();
 
   const [statuses, setStatuses] = useState<AgeGateStatus[]>(["pending"]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(100);
   const [transition, setTransition] = useState<
     { review: AgeGateReview; target: AgeGateStatus } | null
   >(null);
@@ -119,7 +125,10 @@ export default function AgeGatePage() {
 
   // Reversing a recorded decision always requires a reason for the audit
   // log; deciding a pending review for the first time does not.
-  const reasonRequired = transition !== null && transition.review.status !== "pending";
+  const reasonRequired =
+    transition !== null &&
+    transition.review.status !== "pending" &&
+    transition.review.status !== transition.target;
   const reasonMissing = reasonRequired && reason.trim() === "";
 
   const statusKey = [...statuses].sort().join(",");
@@ -131,14 +140,20 @@ export default function AgeGatePage() {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ["age-gate-reviews", statusKey],
-    // Capped page without pagination; the truncation notice below surfaces it
-    // when the server's total exceeds what this one fetch returned.
-    queryFn: () => ageGateApi.listReviews({ statuses, perPage: 100 }),
+    queryKey: ["age-gate-reviews", statusKey, page, pageSize],
+    queryFn: () => ageGateApi.listReviews({ statuses, page, perPage: pageSize }),
     enabled: !!user?.is_admin && statuses.length > 0,
   });
 
   const rows = useMemo(() => reviewPage?.items ?? [], [reviewPage]);
+  // Deciding the last review of the last page empties it.
+  useStepBackFromEmptyPage({
+    empty: !isFetching && reviewPage !== undefined && rows.length === 0,
+    total: reviewPage?.total,
+    page,
+    pageSize,
+    onPageChange: setPage,
+  });
   const repositoryKeys = useMemo(() => [...new Set(rows.map((r) => r.repositoryKey))], [rows]);
 
   const { data: repoConfigs } = useQuery({
@@ -173,6 +188,7 @@ export default function AgeGatePage() {
   };
 
   const toggleStatus = (status: AgeGateStatus, checked: boolean) => {
+    setPage(1);
     setStatuses((current) =>
       checked
         ? AGE_GATE_STATUSES.filter((s) => s === status || current.includes(s))
@@ -273,15 +289,12 @@ export default function AgeGatePage() {
       )}
 
       {statuses.length > 0 && !isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load the age gate queue</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load the age gate queue"
+          error={error}
+          onRetry={refetch}
+          stale={rows.length > 0}
+        />
       )}
 
       {statuses.length > 0 && !isLoading && !isError && rows.length === 0 && (
@@ -292,7 +305,7 @@ export default function AgeGatePage() {
         </div>
       )}
 
-      {statuses.length > 0 && !isLoading && !isError && rows.length > 0 && (
+      {statuses.length > 0 && !isLoading && rows.length > 0 && (
         <div className="overflow-x-auto rounded-md border">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left">
@@ -376,6 +389,23 @@ export default function AgeGatePage() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {/* A select does not report a choice of its current value. */}
+                    {r.status === "approved" && r.newerFileWaiting && (
+                      <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+                        <p>A newer file is waiting for approval.</p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Approve ${r.packageName} again`}
+                          onClick={() => {
+                            setReason("");
+                            setTransition({ review: r, target: "approved" });
+                          }}
+                        >
+                          Approve again
+                        </Button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -384,7 +414,19 @@ export default function AgeGatePage() {
         </div>
       )}
 
-      <ListTruncationNotice shown={rows.length} total={reviewPage?.total ?? 0} />
+      {(reviewPage?.total ?? 0) > pageSize && (
+        <DataTablePagination
+          total={reviewPage?.total ?? 0}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPage(1);
+            setPageSize(size);
+          }}
+          itemLabel="reviews"
+        />
+      )}
 
       <Dialog open={transition !== null} onOpenChange={(o) => { if (!o) closeDialog(); }}>
         <DialogContent>

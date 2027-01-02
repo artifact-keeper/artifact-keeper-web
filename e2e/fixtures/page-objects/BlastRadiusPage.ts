@@ -19,7 +19,7 @@ export class BlastRadiusPage {
     this.analyzeButton = page.getByRole('button', { name: /analyze/i });
     this.inputError = page.locator('#blast-radius-input-error');
     this.anonymousBadge = page.getByText(/anonymous downloads present/i);
-    this.summaryTiles = page.getByText('Affected artifacts', { exact: true });
+    this.summaryTiles = page.getByText('Downloaded affected artifacts', { exact: true });
     this.tables = page.getByRole('table');
   }
 

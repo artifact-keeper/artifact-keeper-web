@@ -1,5 +1,12 @@
-import { getActiveInstanceBaseUrl, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@/lib/sdk-client';
 import {
+  getActiveInstanceBaseUrl,
+  CSRF_HEADER_NAME,
+  CSRF_HEADER_VALUE,
+  goToPasswordChange,
+  renewSession,
+} from '@/lib/sdk-client';
+import {
+  bodyMessage,
   fetchWithOverloadRetry,
   isOverloadStatus,
   retryAfterSeconds,
@@ -82,15 +89,7 @@ export class ApiError extends Error {
  */
 export function apiErrorMessage(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(error.body);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== 'object') return null;
-  const message = (parsed as { message?: unknown }).message;
-  return typeof message === 'string' && message.length > 0 ? message : null;
+  return bodyMessage(error.body) ?? null;
 }
 
 /**
@@ -110,11 +109,28 @@ export function queryString(
 }
 
 /**
+ * `send`, and once more after a session refresh when the answer is a 401 for an
+ * expired access token, as the SDK client does (#1381). A 428 leads to the
+ * password form (#1408).
+ */
+export async function fetchWithSession(
+  url: string,
+  send: () => Promise<Response>,
+): Promise<Response> {
+  const sentAt = performance.now();
+  const response = await send();
+  if (response.status === 428) goToPasswordChange(url);
+  if (response.status !== 401) return response;
+  const body = await response.clone().text().catch(() => '');
+  return (await renewSession(url, body, sentAt)) ? send() : response;
+}
+
+/**
  * Shared fetch wrapper for API modules that don't use the generated SDK.
  * Adds base URL resolution, JSON headers, credentials, and error handling.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const baseUrl = getActiveInstanceBaseUrl();
+  const url = `${getActiveInstanceBaseUrl()}${path}`;
   const { headers: callerHeaders, ...rest } = init ?? {};
 
   // Build headers with defaults first so caller values take precedence.
@@ -129,14 +145,16 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   // GET and HEAD are retried after Retry-After while the backend sheds load
   // (#1281); mutations are sent once.
-  const response = await fetchWithOverloadRetry(
-    () =>
-      fetch(`${baseUrl}${path}`, {
-        credentials: 'include',
-        ...rest,
-        headers,
-      }),
-    { method: rest.method, signal: rest.signal },
+  const response = await fetchWithSession(url, () =>
+    fetchWithOverloadRetry(
+      () =>
+        fetch(url, {
+          credentials: 'include',
+          ...rest,
+          headers,
+        }),
+      { method: rest.method, signal: rest.signal },
+    ),
   );
   if (!response.ok) {
     const body = await response.text().catch(() => '');

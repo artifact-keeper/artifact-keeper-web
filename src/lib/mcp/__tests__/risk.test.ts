@@ -36,7 +36,6 @@ const health = (p: Partial<McpHealthPackage>[]) => healthOf(p, { status: "warnin
 
 const TRIGGERS: Record<McpRiskSignalId, McpRiskInput> = {
   runs_locally: quiet({ server: server({ packages: [pkg()] }) }),
-  open_policy: quiet({ server: server({ packages: [remotePkg] }), policy: "open" }),
   not_mirrored: quiet({ server: server({ packages: [remotePkg, remotePkg] }), pins: [pin()] }),
   cve_critical: quiet({ health: health([{ critical: 1 }]) }),
   cve_high: quiet({ health: health([{ high: 1 }]) }),
@@ -81,16 +80,6 @@ describe("riskSignals (table-driven over MCP_RISK_WEIGHTS)", () => {
 });
 
 describe("individual signal rules", () => {
-  it("open_policy wins over not_mirrored", () => {
-    const both = quiet({ server: server({ packages: [remotePkg, remotePkg] }), policy: "open", pins: [] });
-    expect(ids(both)).toContain("open_policy");
-    expect(ids(both)).not.toContain("not_mirrored");
-  });
-
-  it("open policy without packages raises neither", () => {
-    expect(ids(quiet({ policy: "open", pins: [] }))).toEqual([]);
-  });
-
   it("not_mirrored needs pins loaded and fewer pins than packages", () => {
     expect(ids(quiet({ server: server({ packages: [remotePkg] }) }))).not.toContain("not_mirrored");
     expect(ids(quiet({ server: server({ packages: [remotePkg] }), pins: [pin()] }))).not.toContain("not_mirrored");

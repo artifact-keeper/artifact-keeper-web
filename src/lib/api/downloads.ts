@@ -187,6 +187,14 @@ export function buildDownloadsQueryString(query: DownloadsQuery): string {
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
+/** Whether the server will read the text as a complete IPv4 or IPv6 address (#1439). */
+export function isValidIp(value: string): boolean {
+  if (value.includes(":")) {
+    return /^[0-9a-f:.]+$/i.test(value) && z.ipv6().safeParse(value).success;
+  }
+  return z.ipv4().safeParse(value).success;
+}
+
 /** Expand a textual IPv6 address into its 8 hextets, or null if malformed. */
 function expandIpv6(ip: string): string[] | null {
   const halves = ip.split("::");

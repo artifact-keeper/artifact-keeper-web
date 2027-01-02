@@ -184,6 +184,14 @@ describe("FileViewer", () => {
 
   // ---- Image renderer ----
 
+  it("encodes the path in the download URL (#1403)", () => {
+    renderFileViewer({ fileName: "logo#1.png", filePath: "assets/logo#1.png" });
+    expect(screen.getByRole("img")).toHaveAttribute(
+      "src",
+      "/api/v1/repositories/my-repo/download/assets/logo%231.png",
+    );
+  });
+
   it("renders an img tag with the download URL for image files", () => {
     // Image files skip fetch entirely, so getContent should not be called
     renderFileViewer({
@@ -464,6 +472,22 @@ describe("FileViewer", () => {
     expect(downloadLink).toHaveAttribute(
       "href",
       "/api/v1/repositories/npm-local/download/package/lib/index.js"
+    );
+  });
+
+  it("links the download to the format route when one is given (#1330)", () => {
+    (treeApi.getContent as Mock).mockReturnValue(new Promise(() => {}));
+
+    renderFileViewer({
+      repositoryKey: "npm-remote",
+      filePath: "is-odd/-/is-odd-3.0.1.tgz",
+      fileName: "is-odd-3.0.1.tgz",
+      downloadPath: "/npm/npm-remote/is-odd/-/is-odd-3.0.1.tgz",
+    });
+
+    expect(screen.getByRole("link", { name: /download .+/i })).toHaveAttribute(
+      "href",
+      "/npm/npm-remote/is-odd/-/is-odd-3.0.1.tgz"
     );
   });
 });

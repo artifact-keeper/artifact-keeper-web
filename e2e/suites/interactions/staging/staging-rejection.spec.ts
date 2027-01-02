@@ -122,7 +122,7 @@ test.describe('Staging Rejection Workflow', () => {
     expect(hasStagingBadge || hasSearch).toBeTruthy();
   });
 
-  test('artifacts tab shows table with policy status column', async ({ page }) => {
+  test('artifacts tab shows table with status column', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Staging' })).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(2000);
 
@@ -137,11 +137,11 @@ test.describe('Staging Rejection Workflow', () => {
     await repoItems.first().click();
     await page.waitForTimeout(1000);
 
-    // The artifacts table should have a Policy Status column
-    const policyStatusHeader = page.getByText(/policy status/i);
+    // The artifacts table should have a Status column
+    const statusHeader = page.getByRole('columnheader', { name: 'Status' });
     const emptyState = page.getByText(/no artifacts in this staging/i);
 
-    const hasHeader = await policyStatusHeader.first().isVisible({ timeout: 5000 }).catch(() => false);
+    const hasHeader = await statusHeader.first().isVisible({ timeout: 5000 }).catch(() => false);
     const hasEmpty = await emptyState.first().isVisible({ timeout: 5000 }).catch(() => false);
 
     // Either table headers or empty state should show

@@ -55,7 +55,7 @@ export function McpServerCard({
   const source = sourceKind(entry);
   const sourceMeta = akSourceMeta(entry);
   const secrets = secretsOf(server);
-  const risk = assessRisk({ server, status, source, policy: sourceMeta?.packagePolicy });
+  const risk = assessRisk({ server, status, source });
   const signals = risk.signals.filter((s) => !CARD_HIDDEN_SIGNALS.has(s.id));
 
   return (

@@ -196,7 +196,8 @@ export interface ReleaseTargetInfo {
  */
 export interface AgePolicyPayload {
   enabled: boolean;
-  duration_minutes: number;
+  /** Omit to leave the stored duration unchanged. */
+  duration_minutes?: number;
 }
 
 /**
@@ -327,6 +328,7 @@ const REPO_FORMATS = new Set<RepositoryFormat>([
   'cran',
   'vagrant',
   'opkg',
+  'pacman',
   'p2',
   'bazel',
   'protobuf',
@@ -583,8 +585,13 @@ export const repositoriesApi = {
 
   // Virtual repository member management
   listMembers: async (repoKey: string): Promise<VirtualMembersResponse> => {
-    const data = await unwrap(listVirtualMembers({ path: { key: repoKey } }));
-    return adaptVirtualMembersList(assertData(data, 'repositoriesApi.listMembers'));
+    const request = listVirtualMembers({ path: { key: repoKey } });
+    const data = await unwrap(request);
+    const { response } = await request;
+    return {
+      ...adaptVirtualMembersList(assertData(data, 'repositoriesApi.listMembers')),
+      notice: response?.headers.get('X-AK-Virtual-Members-Notice') ?? undefined,
+    };
   },
 
   addMember: async (repoKey: string, memberKey: string, priority?: number): Promise<VirtualRepoMember> => {
@@ -681,8 +688,8 @@ export const repositoriesApi = {
    * repository update endpoint. Uses `apiFetch` rather than the SDK because
    * those fields are not in the generated `UpdateRepositoryRequest` yet.
    *
-   * When `enabled` is false, the duration is still sent so the stored value is
-   * preserved and re-enabling does not lose the previously configured window.
+   * When `enabled` is false, callers send the stored duration back, so that
+   * re-enabling does not lose the previously configured window.
    *
    * Backend 1.10.0 (artifact-keeper#3647) answers 400 when `enabled` is true on
    * a `remote` or `virtual` repository; from 1.11.0 (artifact-keeper#4264)

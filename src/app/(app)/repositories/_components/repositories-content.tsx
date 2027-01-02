@@ -119,6 +119,14 @@ export function RepositoriesContent() {
   const pluginFormats = useMemo(() => wasmPluginFormats(formatHandlers), [formatHandlers]);
   const formatGroups = formatGroupsFor(backendSupportsMcp(formatHandlers));
 
+  const selectKey = useCallback((key: string) => {
+    setSelectedKey(key);
+    // Sync to URL without navigation
+    const url = new URL(globalThis.window.location.href);
+    url.searchParams.set("selected", key);
+    globalThis.window.history.replaceState(null, "", url.toString());
+  }, []);
+
   // --- mutations ---
 
   const invalidateAllRepoQueries = () => invalidateGroup(queryClient, "repositories");
@@ -168,18 +176,24 @@ export function RepositoriesContent() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ key, data: d }: { key: string; data: Partial<CreateRepositoryRequest> }) =>
-      repositoriesApi.update(key, d),
+    mutationFn: async ({ key, data: d, upstreamAuth }: {
+      key: string;
+      data: Partial<CreateRepositoryRequest>;
+      upstreamAuth?: UpstreamAuthPayload;
+    }) => {
+      // Credentials first: the update may rename the repository, and if they
+      // are refused the dialog stays open with nothing else changed.
+      if (upstreamAuth) await repositoriesApi.updateUpstreamAuth(key, upstreamAuth);
+      return repositoriesApi.update(key, d);
+    },
     onSuccess: (updatedRepo, { key: originalKey }) => {
       invalidateAllRepoQueries();
       setEditOpen(false);
       setDialogRepo(null);
+      setUpstreamAuthStatus({ state: "idle" });
       // If the key was renamed, update the selected key and URL
       if (updatedRepo.key !== originalKey && selectedKey === originalKey) {
-        setSelectedKey(updatedRepo.key);
-        const url = new URL(globalThis.window.location.href);
-        url.searchParams.set("selected", updatedRepo.key);
-        globalThis.window.history.replaceState(null, "", url.toString());
+        selectKey(updatedRepo.key);
       }
       toast.success("Repository updated");
     },
@@ -240,15 +254,24 @@ export function RepositoriesContent() {
       // result (e.g. two consecutive successes).
       setUpstreamAuthStatus({ state: "idle" });
     },
-    onSuccess: () => {
+    onSuccess: (_, { key, payload }) => {
       invalidateAllRepoQueries();
       const message = "Upstream authentication updated";
       toast.success(message);
+      // The dialog may show another repository by now.
+      if (dialogRepo?.key !== key) return;
       setUpstreamAuthStatus({ state: "success", message });
+      // The dialog edits a copy taken when it opened, so bring it up to date.
+      setDialogRepo({
+        ...dialogRepo,
+        upstream_auth_configured: payload.auth_type !== "none",
+        upstream_auth_type: payload.auth_type === "none" ? undefined : payload.auth_type,
+      });
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, { key }) => {
       const message = toUserMessage(err, "Failed to update upstream authentication");
       toast.error(message);
+      if (dialogRepo?.key !== key) return;
       setUpstreamAuthStatus({ state: "error", message });
     },
   });
@@ -259,14 +282,10 @@ export function RepositoriesContent() {
       if (isMobile) {
         router.push(`/repositories/${repo.key}`);
       } else {
-        setSelectedKey(repo.key);
-        // Sync to URL without navigation
-        const url = new URL(globalThis.window.location.href);
-        url.searchParams.set("selected", repo.key);
-        globalThis.window.history.replaceState(null, "", url.toString());
+        selectKey(repo.key);
       }
     },
-    [isMobile, router]
+    [isMobile, router, selectKey]
   );
 
   const handleEdit = useCallback((repo: Repository) => {
@@ -332,12 +351,17 @@ export function RepositoriesContent() {
         !r.name.toLowerCase().includes(q)
     );
 
-    // Extra repos fetched from other pages (only artifact-matched)
-    const extras = extraRepos ?? [];
+    // Extra repos fetched from other pages (only artifact-matched). They are
+    // loaded one by one, so the list's filters have to be applied here (#1446).
+    const extras = (extraRepos ?? []).filter(
+      (r) =>
+        (formatFilter === "__all__" || r.format === formatFilter) &&
+        (typeFilter === "__all__" || r.repo_type === typeFilter)
+    );
 
     // Artifact-matched repos first, then name-matched
     return [...artifactOnlyMatched, ...extras, ...nameMatched];
-  }, [searchQuery, items, artifactMatchMap, extraRepos]);
+  }, [searchQuery, items, artifactMatchMap, extraRepos, formatFilter, typeFilter]);
 
   // Auto-select first repo on desktop when none selected
   const autoSelectedKey = !isMobile && !selectedKey && filtered.length > 0 && !isLoading
@@ -501,7 +525,7 @@ export function RepositoriesContent() {
   return (
     <div className="space-y-4">
       {/* Page header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Repositories</h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -551,7 +575,7 @@ export function RepositoriesContent() {
           <ResizableHandle withHandle />
           <ResizablePanel defaultSize="70%" minSize="55%">
             {effectiveSelectedKey ? (
-              <RepoDetailPanel repoKey={effectiveSelectedKey} />
+              <RepoDetailPanel repoKey={effectiveSelectedKey} onRenamed={selectKey} />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                 <Package className="size-12 mb-3 opacity-30" />
@@ -580,7 +604,7 @@ export function RepositoriesContent() {
           }
         }}
         editRepo={dialogRepo}
-        onEditSubmit={(key, d) => updateMutation.mutate({ key, data: d })}
+        onEditSubmit={(key, d, upstreamAuth) => updateMutation.mutate({ key, data: d, upstreamAuth })}
         editPending={updateMutation.isPending}
         onUpstreamAuthUpdate={(key, payload) => upstreamAuthMutation.mutate({ key, payload })}
         upstreamAuthPending={upstreamAuthMutation.isPending}
@@ -593,7 +617,6 @@ export function RepositoriesContent() {
         deleteRepo={dialogRepo}
         onDeleteConfirm={(key) => deleteMutation.mutate(key)}
         deletePending={deleteMutation.isPending}
-        availableRepos={items}
         pluginFormats={pluginFormats}
       />
     </div>

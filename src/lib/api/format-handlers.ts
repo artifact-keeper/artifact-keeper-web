@@ -52,6 +52,8 @@ export type ScanOnProxySupport = 'enforced' | 'accepted' | 'unsupported';
 export interface FormatTestResult {
   valid: boolean;
   parse_error: string | null;
+  /** Why the content was refused although the path could be parsed (#1490). */
+  validation_error: string | null;
 }
 
 export interface TestFormatInput {
@@ -89,7 +91,11 @@ function repositoryTypes(sdk: FormatHandlerResponse): Pick<FormatHandler, 'repos
 }
 
 function adaptTest(sdk: TestFormatResponse): FormatTestResult {
-  return { valid: sdk.valid, parse_error: sdk.parse_error ?? null };
+  return {
+    valid: sdk.valid,
+    parse_error: sdk.parse_error ?? null,
+    validation_error: sdk.validation_error ?? null,
+  };
 }
 
 export const formatHandlersApi = {

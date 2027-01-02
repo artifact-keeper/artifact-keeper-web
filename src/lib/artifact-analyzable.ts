@@ -20,6 +20,9 @@ export const ANALYZABLE_DISABLED_REASON =
   "SBOM generation and on-demand scans are available only for artifacts hosted in this registry. " +
   PROXY_SCAN_AVAILABILITY_NOTE;
 
+/** What to tell a user who may not start a scan: the server accepts one only from an administrator. */
+export const SCAN_NEEDS_ADMIN = "An administrator can start a security scan.";
+
 /**
  * Whether SBOM generation and security scanning are supported for an artifact.
  *

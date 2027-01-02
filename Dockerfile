@@ -180,9 +180,11 @@ ENV NODE_ENV=production \
 COPY --from=build --chown=root:root --chmod=555 /app/public ./public
 COPY --from=build --chown=root:root --chmod=555 /app/.next/standalone ./
 COPY --from=build --chown=root:root --chmod=555 /app/.next/static ./.next/static
+COPY --from=build --chown=root:root --chmod=555 /app/src/server/keep-alive.mjs ./keep-alive.mjs
 
 USER 1001
 
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+# Idle keep-alive connections stay open 75 s, KEEP_ALIVE_TIMEOUT (milliseconds) overrides it
+CMD ["node", "--import", "./keep-alive.mjs", "server.js"]

@@ -16,7 +16,7 @@ import { DEFAULT_UPSTREAM_URLS } from "../_lib/default-upstream-urls";
 import type { UpstreamMode } from "@/lib/upstream-mode";
 import { useRpmRepodataCapabilities } from "@/hooks/use-rpm-repodata-capabilities";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useAllRepositories, useRepositories } from "@/hooks/use-repositories";
 import {
   backendSupportsMcp,
   hasMcpConfig,
@@ -110,13 +110,23 @@ export function quotaToBytes(value: string, unit: QuotaUnit): number | null {
   return Math.round(num * (unit === "GB" ? BYTES_PER_GB : BYTES_PER_MB));
 }
 
-/** Convert bytes to a human-friendly value and unit. Prefers GB when evenly divisible. */
+/**
+ * Convert bytes to a human-friendly value and unit. Prefers GB when evenly
+ * divisible. Any other value is shown in MB with as many decimals as it takes
+ * for `quotaToBytes` to return the same bytes, so an untouched quota is never
+ * sent back changed (#1482).
+ */
 export function bytesToQuota(bytes: number | undefined | null): { value: string; unit: QuotaUnit } {
   if (!bytes || bytes <= 0) return { value: "", unit: "GB" };
   if (bytes >= BYTES_PER_GB && bytes % BYTES_PER_GB === 0) {
     return { value: String(bytes / BYTES_PER_GB), unit: "GB" };
   }
-  return { value: String(Math.round(bytes / BYTES_PER_MB)), unit: "MB" };
+  const mb = bytes / BYTES_PER_MB;
+  let value = mb.toFixed(0);
+  for (let digits = 1; digits <= 7 && quotaToBytes(value, "MB") !== bytes; digits++) {
+    value = mb.toFixed(digits);
+  }
+  return { value, unit: "MB" };
 }
 
 interface RepoDialogsProps {
@@ -127,7 +137,7 @@ interface RepoDialogsProps {
   editOpen: boolean;
   onEditOpenChange: (open: boolean) => void;
   editRepo: Repository | null;
-  onEditSubmit: (key: string, data: { key?: string; name: string; description: string; visibility?: RepositoryVisibility; quota_bytes?: number }) => void;
+  onEditSubmit: (key: string, data: { key?: string; name: string; description: string; visibility?: RepositoryVisibility; quota_bytes?: number | null }, upstreamAuth?: UpstreamAuthPayload) => void;
   editPending: boolean;
   onUpstreamAuthUpdate?: (key: string, payload: UpstreamAuthPayload) => void;
   upstreamAuthPending?: boolean;
@@ -144,8 +154,6 @@ interface RepoDialogsProps {
   deleteRepo: Repository | null;
   onDeleteConfirm: (key: string) => void;
   deletePending: boolean;
-  // Available repos for virtual repo member selection
-  availableRepos?: Repository[];
   /**
    * Enabled WASM plugin format handlers offered as custom layouts in the
    * create dialog's format selector (#591). Empty/omitted when no plugins
@@ -172,7 +180,6 @@ export function RepoDialogs({
   deleteRepo,
   onDeleteConfirm,
   deletePending,
-  availableRepos = [],
   pluginFormats = [],
 }: RepoDialogsProps) {
   // Create form state
@@ -245,9 +252,6 @@ export function RepoDialogs({
   const mcpTypes = mcpCreatableRepoTypes(mcpRepoTypeSupport(formatHandlers));
   const isMcp = isMcpFormat(createForm.format);
   const [mcpConfig, setMcpConfig] = useState<McpConfigValue>(EMPTY_MCP_CONFIG);
-  // Candidate backing repositories across every format, not the list page's
-  // filtered page of results.
-  const { data: allRepos } = useRepositories({ per_page: 1000 }, { enabled: createOpen && isMcp });
   const formatOptions = useMemo(
     () => SORTED_FORMAT_OPTIONS.filter((o) => mcpSupported || !isMcpFormat(o.value)),
     [mcpSupported],
@@ -286,6 +290,13 @@ export function RepoDialogs({
     EMPTY_AWS_UPSTREAM_AUTH,
   );
   const [removeAuthConfirm, setRemoveAuthConfirm] = useState(false);
+  const resetEditAuth = () => {
+    setEditAuthMode("view");
+    setEditAuthType("none");
+    setEditAuthUsername("");
+    setEditAuthPassword("");
+    setEditAuthAws(EMPTY_AWS_UPSTREAM_AUTH);
+  };
 
   // The upstream-auth form as one value, so the completeness check and the
   // request builder read the same inputs.
@@ -331,23 +342,36 @@ export function RepoDialogs({
   const editQuotaValue = editQuotaOverrides.value ?? editQuotaDefaults.value;
   const editQuotaUnit = editQuotaOverrides.unit ?? editQuotaDefaults.unit;
 
-  // Key validation - check if key is already taken
-  const keyTaken = useMemo(() => {
-    if (!createForm.key || createForm.key.length < 2) {
-      return false;
-    }
-    return availableRepos.some(
-      (r) => r.key.toLowerCase() === createForm.key.toLowerCase()
-    );
-  }, [createForm.key, availableRepos]);
+  // Key validation - ask the backend whether the key is already taken. The
+  // page's own list is filtered and paged, so it cannot answer that (#1442).
+  // One page of matches is read: should a very short key have more than that,
+  // the backend still refuses the duplicate on Create.
+  const [keyToCheck, setKeyToCheck] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyToCheck(createForm.key), 300);
+    return () => clearTimeout(timer);
+  }, [createForm.key]);
+  const { data: keyMatches } = useRepositories(
+    { q: keyToCheck, per_page: 100 },
+    { enabled: createOpen && keyToCheck.length >= 2 },
+  );
+  const keyTaken =
+    createForm.key.length >= 2 &&
+    !!keyMatches?.items.some((r) => r.key.toLowerCase() === createForm.key.toLowerCase());
 
-  // Filter repos that can be members (local and remote, same format)
+  // Repos that can be members (local and remote, same format), from every
+  // page. A plugin layout's key is no format the list can be filtered by.
+  const membersSupported = FORMAT_OPTIONS.some((o) => o.value === createForm.format);
+  const memberCandidates = useAllRepositories(
+    { format: createForm.format },
+    { enabled: createOpen && createForm.repo_type === "virtual" && membersSupported },
+  );
   const eligibleMembers = useMemo(() => {
-    return availableRepos.filter(
+    return (memberCandidates.data ?? []).filter(
       (r) => (r.repo_type === "local" || r.repo_type === "remote") &&
              r.format === createForm.format
     );
-  }, [availableRepos, createForm.format]);
+  }, [memberCandidates.data, createForm.format]);
 
   // Edit form state — derived from editRepo, with local overrides
   const editFormDefaults = useMemo(() => ({
@@ -404,6 +428,34 @@ export function RepoDialogs({
     // resetCreateForm only sets local state via stable setters; safe to omit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createOpen]);
+
+  // Reset the edit form whenever the dialog is closed. Cancel and a successful
+  // save close it from the parent, without Radix's onOpenChange, so a reset
+  // there would leave the edits and credentials of this repository for the next.
+  useEffect(() => {
+    if (!editOpen) {
+      // Deliberate: same as above, a programmatic close gives no event.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEditFormOverrides({});
+      setEditQuotaOverrides({});
+      resetEditAuth();
+      setRemoveAuthConfirm(false);
+    }
+    // resetEditAuth only sets local state via stable setters; safe to omit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editOpen]);
+
+  // Stored credentials leave the form, so Save Changes does not send them a
+  // second time (#1443).
+  useEffect(() => {
+    if (upstreamAuthStatus.state === "success") {
+      // Deliberate: the parent's mutation reports its outcome only as a prop.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      resetEditAuth();
+    }
+    // As above, resetEditAuth is safe to omit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upstreamAuthStatus.state]);
 
   // Build member_repos array from selected keys
   const buildMemberRepos = (): VirtualRepoMemberInput[] => {
@@ -476,8 +528,11 @@ export function RepoDialogs({
               // matches the selected format so other formats send nothing.
               if (hasRpmTrustedKeyConfig(createForm.format)) {
                 Object.assign(submitData, buildRpmConfigFields(rpmConfig));
-              } else if (hasDebianConfig(createForm.format)) {
-                Object.assign(submitData, buildDebianConfigFields(debianConfig));
+              } else if (hasDebianConfig(createForm.format, createForm.repo_type)) {
+                Object.assign(
+                  submitData,
+                  buildDebianConfigFields(debianConfig, createForm.repo_type),
+                );
               } else if (
                 hasNpmScopePolicy(createForm.format, createForm.repo_type) &&
                 hasNpmScopePolicyInput(npmScopePolicy)
@@ -739,7 +794,13 @@ export function RepoDialogs({
             {createForm.repo_type === "virtual" && (
               <div className="space-y-2">
                 <Label>Member Repositories</Label>
-                {eligibleMembers.length === 0 ? (
+                {memberCandidates.isLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading repositories...</p>
+                ) : memberCandidates.isError ? (
+                  <p role="alert" className="text-sm text-red-500">
+                    {toUserMessage(memberCandidates.error, "Failed to load repositories")}
+                  </p>
+                ) : eligibleMembers.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     No {createForm.format} local or remote repositories available. Create some first.
                   </p>
@@ -806,11 +867,12 @@ export function RepoDialogs({
             )}
 
             {/* Advanced Debian/APT config (#2407/#2460/#2489/#2459) */}
-            {hasDebianConfig(createForm.format) && (
+            {hasDebianConfig(createForm.format, createForm.repo_type) && (
               <div className="space-y-3 border-t pt-4">
                 <Label>Debian / APT Configuration</Label>
                 <DebianConfigFields
                   idPrefix="create"
+                  repoType={createForm.repo_type}
                   value={debianConfig}
                   onChange={setDebianConfig}
                 />
@@ -838,7 +900,6 @@ export function RepoDialogs({
                   repoType={createForm.repo_type}
                   value={mcpConfig}
                   onChange={setMcpConfig}
-                  repositories={allRepos?.items ?? []}
                   visibleKeys={mcpCreateKeys(createForm.repo_type)}
                   canLock={isInstanceAdmin}
                   offerOfficialPreset
@@ -902,18 +963,7 @@ export function RepoDialogs({
       </Dialog>
 
       {/* -- Edit Repository Dialog -- */}
-      <Dialog open={editOpen} onOpenChange={(open) => {
-        if (!open) {
-          setEditFormOverrides({});
-          setEditQuotaOverrides({});
-          setEditAuthMode("view");
-          setEditAuthType("none");
-          setEditAuthUsername("");
-          setEditAuthPassword("");
-          setRemoveAuthConfirm(false);
-        }
-        onEditOpenChange(open);
-      }}>
+      <Dialog open={editOpen} onOpenChange={onEditOpenChange}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Edit Repository: {editRepo?.key}</DialogTitle>
@@ -927,15 +977,32 @@ export function RepoDialogs({
               e.preventDefault();
               if (editRepo) {
                 const { key: formKey, visibility, ...rest } = editForm;
-                onEditSubmit(editRepo.key, {
+                // An open authentication section is saved too (#1393), except
+                // for "None" on a repository that has no credentials.
+                const saveAuth =
+                  editRepo.repo_type === "remote" &&
+                  editAuthMode === "edit" &&
+                  (editAuthType !== "none" || editRepo.upstream_auth_configured);
+                const quotaBytes = quotaToBytes(editQuotaValue, editQuotaUnit);
+                const data = {
                   ...rest,
                   ...(editKeyChanged ? { key: formKey } : {}),
                   // Only when changed: resending an unchanged `public` while
                   // guest access is disabled makes the backend coerce the
                   // repository to `private` on an unrelated edit.
                   ...(visibility !== resolveVisibility(editRepo) ? { visibility } : {}),
-                  quota_bytes: quotaToBytes(editQuotaValue, editQuotaUnit) ?? undefined,
-                });
+                  // `null` removes the quota (#1401).
+                  ...(quotaBytes !== (editRepo.quota_bytes || null) ? { quota_bytes: quotaBytes } : {}),
+                };
+                if (saveAuth) {
+                  onEditSubmit(
+                    editRepo.key,
+                    data,
+                    buildUpstreamAuthPayload(editAuthType, editAuthFormValue),
+                  );
+                } else {
+                  onEditSubmit(editRepo.key, data);
+                }
               }
             }}
           >
@@ -1023,12 +1090,12 @@ export function RepoDialogs({
               </p>
             </div>
 
-            {/* Upstream authentication for remote repos (saved separately from main form) */}
+            {/* Upstream authentication for remote repos (own endpoint, also saved by Save Changes) */}
             {editRepo?.repo_type === "remote" && (
               <div className="space-y-3 border-t pt-4">
                 <Label>Upstream Authentication</Label>
                 <p className="text-xs text-muted-foreground">
-                  Credentials are stored encrypted and saved separately from other repository settings.
+                  Credentials are stored encrypted. Save them here, or together with the other settings.
                 </p>
 
                 {/*
@@ -1202,13 +1269,7 @@ export function RepoDialogs({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          setEditAuthMode("view");
-                          setEditAuthType("none");
-                          setEditAuthUsername("");
-                          setEditAuthPassword("");
-                          setEditAuthAws(EMPTY_AWS_UPSTREAM_AUTH);
-                        }}
+                        onClick={resetEditAuth}
                       >
                         Cancel
                       </Button>

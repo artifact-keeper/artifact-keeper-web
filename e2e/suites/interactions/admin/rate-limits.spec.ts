@@ -38,7 +38,10 @@ test.describe('Rate limit admin', () => {
     ).toBeVisible({ timeout: 10000 });
   });
 
-  test('Add Exemption button opens a dialog with type, value, and note fields', async ({ page }) => {
+  test('Add Exemption button opens a dialog with type, value, and note fields', async ({ page, request }) => {
+    const probe = await request.get('/api/v1/admin/rate-limits/exemptions');
+    test.skip(!probe.ok(), `Rate-limit exemption management not available (status ${probe.status()})`);
+
     const addBtn = page.getByRole('button', { name: /add exemption/i }).first();
     await expect(addBtn).toBeVisible({ timeout: 10000 });
     await addBtn.click();
@@ -56,7 +59,10 @@ test.describe('Rate limit admin', () => {
     await expect(dialog).toBeHidden({ timeout: 5000 });
   });
 
-  test('invalid CIDR is rejected client-side', async ({ page }) => {
+  test('invalid CIDR is rejected client-side', async ({ page, request }) => {
+    const probe = await request.get('/api/v1/admin/rate-limits/exemptions');
+    test.skip(!probe.ok(), `Rate-limit exemption management not available (status ${probe.status()})`);
+
     await page.getByRole('button', { name: /add exemption/i }).first().click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 10000 });

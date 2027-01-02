@@ -9,10 +9,11 @@ vi.mock("@/providers/auth-provider", () => ({
 }));
 
 const mockUseQuery = vi.hoisted(() => vi.fn());
+const mockInvalidate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: any) => mockUseQuery(opts),
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -143,6 +144,19 @@ describe("AnalyticsPage local/remote accounting", () => {
 
   afterEach(cleanup);
 
+  it("names the start of the growth period (artifact-keeper#7703)", async () => {
+    await renderPage();
+    const card = screen.getByText("Growth").closest("[data-slot=card]")!;
+    expect(card.textContent).toContain("Since 2026-04-01");
+  });
+
+  it("reloads every query of the page with Refresh (#1436)", async () => {
+    await renderPage();
+    const used = new Set(mockUseQuery.mock.calls.map(([opts]) => opts.queryKey[0]));
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(new Set(mockInvalidate.mock.calls.map(([arg]) => arg.queryKey[0]))).toEqual(used);
+  });
+
   it("counts proxy storage once in the stat card and its breakdown", async () => {
     await renderPage();
 
@@ -258,5 +272,53 @@ describe("AnalyticsPage local/remote accounting", () => {
     await renderPage();
 
     expect(screen.getByText("Access Denied")).toBeDefined();
+  });
+
+  it("names the 30 days that the server returns by default (#1437)", async () => {
+    await renderPage();
+    expect(screen.getByText(/Daily snapshots of total storage usage in the last 30 days\./)).toBeTruthy();
+    expect(screen.getByText("Daily download counts in the last 30 days.")).toBeTruthy();
+    expect(screen.queryByText(/selected period/)).toBeNull();
+  });
+
+  describe("stale artifacts", () => {
+    function withStale(count: number) {
+      const stale = Array.from({ length: count }, (_, i) => ({
+        artifact_id: `a${i}`,
+        repository_key: "libs",
+        name: `old-${i}.jar`,
+        path: `old-${i}.jar`,
+        size_bytes: 1,
+        created_at: "2025-01-01",
+        last_downloaded_at: null,
+        days_since_download: 400,
+        download_count: 0,
+      }));
+      mockUseQuery.mockImplementation(({ queryKey }: any) => ({
+        data: queryKey[0] === "analytics-stale" ? stale : queryData(queryKey[0]),
+        isLoading: false,
+      }));
+    }
+
+    it("does not claim that every artifact was downloaded when the list is empty (#1435)", async () => {
+      withStale(0);
+      await renderPage();
+      expect(screen.getByText(/No artifact has gone 90 days without a download\./)).toBeTruthy();
+      expect(screen.queryByText(/have been downloaded/)).toBeNull();
+    });
+
+    it("does not present the row limit as the number of stale artifacts (#1362)", async () => {
+      withStale(50);
+      await renderPage();
+      expect(screen.getByText("50+")).toBeTruthy();
+      expect(screen.getByText(/The list shows the 50 largest\./)).toBeTruthy();
+    });
+
+    it("shows the exact number below the limit (#1362)", async () => {
+      withStale(49);
+      await renderPage();
+      expect(screen.getByText("49")).toBeTruthy();
+      expect(screen.queryByText(/50 largest/)).toBeNull();
+    });
   });
 });

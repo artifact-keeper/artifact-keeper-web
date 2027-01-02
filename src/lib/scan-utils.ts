@@ -1,6 +1,28 @@
 /**
  * Shared scan status utilities used by both the scan list and scan detail pages.
  */
+import { toast } from "sonner";
+import type { TriggerScanRequest, TriggerScanResponse } from "@/types/security";
+
+/**
+ * Report a scan request. With nothing queued, for example because a scan of
+ * the artifact is already running, the server's message says why. For a whole
+ * repository it only repeats the zero, so the reason is given here (#1461).
+ */
+export function toastScanTriggered(
+  res: TriggerScanResponse,
+  request?: TriggerScanRequest,
+): void {
+  if (res.artifacts_queued === 0) {
+    toast.info(
+      request?.repository_id
+        ? "Nothing was queued: this repository has no stored artifacts to scan. Cached files of a remote repository are not part of a repository scan."
+        : res.message,
+    );
+    return;
+  }
+  toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
+}
 
 /**
  * Whether a scan status means findings data should not be trusted.
@@ -19,6 +41,11 @@ export function isScanIncomplete(status: string): boolean {
  */
 export function isScanFailed(status: string): boolean {
   return status === "failed" || status === "error";
+}
+
+/** Whether the scan has not ended yet, so its row will still change. */
+export function isScanInProgress(status: string): boolean {
+  return status === "pending" || status === "running";
 }
 
 /**

@@ -80,10 +80,7 @@ const EXPECTED_POLICY: LifecyclePolicy = {
   updated_at: "2026-05-01T00:00:00Z",
 };
 
-// `bytes_matched` is on the wire from backend 1.10.0 (artifact-keeper#2024)
-// but is not in the pinned SDK's PolicyExecutionResult type yet, so the
-// fixture declares it alongside the generated shape.
-const SDK_EXECUTION_RESULT: SdkPolicyExecutionResult & { bytes_matched: number } = {
+const SDK_EXECUTION_RESULT: SdkPolicyExecutionResult = {
   policy_id: "p1",
   policy_name: "cleanup",
   dry_run: false,
@@ -92,6 +89,7 @@ const SDK_EXECUTION_RESULT: SdkPolicyExecutionResult & { bytes_matched: number }
   bytes_matched: 1024,
   bytes_freed: 1024,
   errors: [],
+  proxy_cache: { bytes_freed: 0, bytes_matched: 0, entries_matched: 0, entries_removed: 0 },
 };
 
 const EXPECTED_EXECUTION_RESULT: PolicyExecutionResult = {
@@ -103,6 +101,7 @@ const EXPECTED_EXECUTION_RESULT: PolicyExecutionResult = {
   bytes_matched: 1024,
   bytes_freed: 1024,
   errors: [],
+  proxy_cache: { bytes_freed: 0, bytes_matched: 0, entries_matched: 0, entries_removed: 0 },
 };
 
 describe("lifecycleApi", () => {
@@ -294,6 +293,15 @@ describe("lifecycleApi", () => {
     mockExecute.mockResolvedValue({ data: SDK_EXECUTION_RESULT, error: undefined });
     const mod = await import("../lifecycle");
     expect(await mod.lifecycleApi.execute("p1")).toEqual(EXPECTED_EXECUTION_RESULT);
+  });
+
+  it("execute keeps the proxy cache part of the result (#1375)", async () => {
+    const proxy_cache = {
+      entries_matched: 2, entries_removed: 1, bytes_matched: 20, bytes_freed: 10, skipped_reason: null,
+    };
+    mockExecute.mockResolvedValue({ data: { ...EXPECTED_EXECUTION_RESULT, proxy_cache }, error: undefined });
+    const mod = await import("../lifecycle");
+    expect((await mod.lifecycleApi.execute("p1")).proxy_cache).toEqual(proxy_cache);
   });
 
   it("execute throws on error", async () => {
@@ -585,6 +593,26 @@ describe("withExclusions", () => {
         { versions: ["latest"], version_patterns: [] }
       )
     ).toEqual({ days: 30, exclude: { versions: ["latest"] } });
+  });
+
+  it("keeps exclude.labels when the editor holds versions (#7223)", async () => {
+    const mod = await import("../lifecycle");
+    expect(
+      mod.withExclusions(
+        { days: 14, exclude: { labels: { retain: "true" }, version_patterns: ["^old"] } },
+        { versions: ["latest"], version_patterns: [] }
+      )
+    ).toEqual({ days: 14, exclude: { labels: { retain: "true" }, versions: ["latest"] } });
+  });
+
+  it("replaces a stored versions list when the editor holds only patterns", async () => {
+    const mod = await import("../lifecycle");
+    expect(
+      mod.withExclusions(
+        { days: 14, exclude: { labels: { retain: "true" }, versions: ["old"] } },
+        { versions: [], version_patterns: ["^v1"] }
+      )
+    ).toEqual({ days: 14, exclude: { labels: { retain: "true" }, version_patterns: ["^v1"] } });
   });
 
   it("leaves a hand-written exclude block alone when the editor is empty", async () => {

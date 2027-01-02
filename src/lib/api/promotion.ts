@@ -36,6 +36,8 @@ import type {
   PromotionHistoryStatus,
   PromotionGateResult,
   PromotionScanState,
+  LastPromotion,
+  StagingArtifact,
 } from '@/types/promotion';
 import type {
   Repository,
@@ -98,11 +100,17 @@ function adaptArtifact(sdk: SdkArtifactResponse): Artifact {
   };
 }
 
-function adaptArtifactList(
+function adaptStagingArtifactList(
   sdk: SdkArtifactListResponse,
-): PaginatedResponse<Artifact> {
+): PaginatedResponse<StagingArtifact> {
   return {
-    items: sdk.items.map(adaptArtifact),
+    items: sdk.items.map((item) => ({
+      ...adaptArtifact(item),
+      // Not in the generated SDK yet (artifact-keeper#1758).
+      last_promotion:
+        (item as SdkArtifactResponse & { last_promotion?: LastPromotion | null })
+          .last_promotion ?? undefined,
+    })),
     pagination: sdk.pagination,
   };
 }
@@ -304,29 +312,16 @@ export const promotionApi = {
     params?: {
       page?: number;
       per_page?: number;
-      path_prefix?: string;
+      /** Matches anywhere in the name or path, ignoring case. */
+      q?: string;
     },
-  ): Promise<PaginatedResponse<Artifact>> => {
+  ): Promise<PaginatedResponse<StagingArtifact>> => {
     const data = await unwrap(sdkListArtifacts({
       path: { key: repoKey },
       query: params,
     }));
-    return adaptArtifactList(
+    return adaptStagingArtifactList(
       assertData(data, 'promotionApi.listStagingArtifacts'),
-    );
-  },
-
-  /**
-   * List local (release) repositories that can be promotion targets
-   */
-  listReleaseRepos: async (params?: {
-    format?: string;
-  }): Promise<PaginatedResponse<Repository>> => {
-    const data = await unwrap(sdkListRepositories({
-      query: { ...params, type: 'local', per_page: 100 },
-    }));
-    return adaptRepositoryList(
-      assertData(data, 'promotionApi.listReleaseRepos'),
     );
   },
 
@@ -382,6 +377,33 @@ export const promotionApi = {
     return adaptPromotionHistory(
       assertData(data, 'promotionApi.getPromotionHistory'),
     );
+  },
+
+  /**
+   * The content that stands rejected in a staging repository, as
+   * `<artifact id>:<sha256>`. A rejection applies to the bytes it was made on
+   * and lapses when others are uploaded over them, so it counts only with
+   * their checksum. Backends before 1.13.9 record none, and do not refuse the
+   * promotion either (artifact-keeper#7654).
+   */
+  listRejectedContent: async (repoKey: string): Promise<Set<string>> => {
+    const rejected = new Set<string>();
+    let totalPages = 1;
+    for (let page = 1; page <= totalPages; page++) {
+      const history = await promotionApi.getPromotionHistory(repoKey, {
+        page,
+        per_page: 100,
+        status: 'rejected',
+      });
+      for (const entry of history.items) {
+        const { rejected_checksum_sha256: checksum } = (entry.policy_result ?? {}) as {
+          rejected_checksum_sha256?: string;
+        };
+        if (checksum) rejected.add(`${entry.artifact_id}:${checksum}`);
+      }
+      totalPages = history.pagination.total_pages;
+    }
+    return rejected;
   },
 
   /**

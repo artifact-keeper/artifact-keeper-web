@@ -15,7 +15,7 @@ interface StatCardProps {
   icon: LucideIcon;
   label: string;
   value: string | number;
-  description?: string;
+  description?: ReactNode;
   color?: "default" | "blue" | "green" | "yellow" | "red" | "purple";
   onClick?: () => void;
   /**
@@ -27,6 +27,8 @@ interface StatCardProps {
   className?: string;
   /** Hover tooltip content. */
   tooltip?: ReactNode;
+  /** The value is not known, as when its request failed: shows "-" instead of a zero */
+  unavailable?: boolean;
 }
 
 const colorMap = {
@@ -50,25 +52,29 @@ const bgColorMap = {
 export function StatCard({
   icon: Icon,
   label,
-  value,
+  value: knownValue,
   description,
-  color = "default",
+  color: knownColor = "default",
   onClick,
   href,
   className,
   tooltip,
+  unavailable = false,
 }: StatCardProps) {
+  const value = unavailable ? "-" : knownValue;
+  const color = unavailable ? "default" : knownColor;
   const interactive = !!onClick || !!href;
   const card = (
     <Card
       className={cn(
-        "transition-all duration-200",
+        "@container transition-all duration-200",
         interactive && "cursor-pointer hover:shadow-md hover:-translate-y-0.5",
         className
       )}
       onClick={onClick}
     >
-      <CardContent className="flex items-center gap-4">
+      {/* In a narrow card the label gets a line of its own, or it would break inside words */}
+      <CardContent className="flex items-center gap-4 @max-[13rem]:flex-col @max-[13rem]:items-start @max-[13rem]:gap-3">
         <div
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-xl",
@@ -77,8 +83,8 @@ export function StatCard({
         >
           <Icon className={cn("size-5", colorMap[color])} />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground truncate">{label}</p>
+        <div className="min-w-0 flex-1 @max-[13rem]:w-full">
+          <p className="text-sm text-muted-foreground break-words">{label}</p>
           <p className="text-2xl font-semibold tracking-tight">{value}</p>
           {description && (
             <p className="text-xs text-muted-foreground mt-0.5 truncate">

@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { peersApi } from "@/lib/api/replication";
 import type { PeerInstance, PeerConnection } from "@/lib/api/replication";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { useAuth } from "@/providers/auth-provider";
 import { formatBytes } from "@/lib/utils";
 import { useRepositories } from "@/hooks/use-repositories";
 import { refreshReplicationDashboard } from "./_lib/refresh";
@@ -84,13 +85,34 @@ type ReplicationModeOption = "push" | "pull" | "mirror" | "none";
 
 // -- page --
 
+/**
+ * The server answers the peer list with an empty one for everybody but an
+ * administrator, so do not present that as "no peers" (#1472).
+ */
 export default function ReplicationPage() {
+  const { user } = useAuth();
+  if (!user?.is_admin) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Replication Dashboard" />
+        <EmptyState
+          icon={Server}
+          title="Peers are visible to administrators only"
+          description="Ask an administrator if you need to know which peers exist."
+        />
+      </div>
+    );
+  }
+  return <ReplicationContent />;
+}
+
+function ReplicationContent() {
   const queryClient = useQueryClient();
   const [selectedPeerId, setSelectedPeerId] = useState<string>("__none__");
   const [topologyPeerId, setTopologyPeerId] = useState<string>("__none__");
   const [repoModes, setRepoModes] = useState<Record<string, ReplicationModeOption>>({});
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["peers"],
     queryFn: () => peersApi.list({ per_page: 100 }),
   });
@@ -102,14 +124,22 @@ export default function ReplicationPage() {
   const totalCacheSize = peers.reduce((a, p) => a + p.cache_size_bytes, 0);
 
   // Subscriptions tab queries
-  const { data: reposData } = useRepositories({ per_page: 200 });
+  const { data: reposData, error: reposError, refetch: refetchRepos } = useRepositories({ per_page: 200 });
   const repositories = reposData?.items ?? [];
 
-  const { data: assignedSubs = [], isFetching: subsFetching } = useQuery({
+  const {
+    data: loadedSubs,
+    isFetching: subsFetching,
+    error: subsError,
+    refetch: refetchSubs,
+  } = useQuery({
     queryKey: ["peer-repos", selectedPeerId],
     queryFn: () => peersApi.getRepositories(selectedPeerId),
     enabled: selectedPeerId !== "__none__",
   });
+  const assignedSubs = loadedSubs ?? [];
+  // Without the subscriptions every repository would look unassigned.
+  const subsMissing = !!subsError && !loadedSubs;
 
   // The endpoint lists every subscription row, sync on or off, so a repo counts
   // as "assigned" only while its sync is enabled. The mode is read from the API
@@ -127,6 +157,8 @@ export default function ReplicationPage() {
   const {
     data: connections = [],
     isLoading: connectionsLoading,
+    error: connectionsError,
+    refetch: refetchConnections,
     isFetching: connectionsFetching,
   } = useQuery({
     queryKey: ["peer-connections", topologyPeerId],
@@ -137,7 +169,7 @@ export default function ReplicationPage() {
   const peerMap = new Map(peers.map((p) => [p.id, p]));
 
   const assignMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       peerId,
       repoId,
       mode,
@@ -145,17 +177,32 @@ export default function ReplicationPage() {
       peerId: string;
       repoId: string;
       mode: ReplicationModeOption;
-    }) =>
-      peersApi.assignRepository(peerId, {
+    }) => {
+      // Saving replaces the stored schedule and filter, which can be set only
+      // over the API. Read them now and send them back. If that fails, the
+      // save fails too instead of dropping them (#1433).
+      const stored = (await peersApi.getRepositories(peerId)).find(
+        (s) => s.repository_id === repoId,
+      );
+      await peersApi.assignRepository(peerId, {
         repository_id: repoId,
         sync_enabled: mode !== "none",
         replication_mode: mode,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["peer-repos", selectedPeerId],
+        replication_schedule: stored?.replication_schedule ?? undefined,
+        replication_filter: stored?.replication_filter ?? undefined,
       });
+    },
+    onSuccess: async (_data, { peerId, repoId, mode }) => {
       toast.success("Replication settings updated");
+      await queryClient.invalidateQueries({ queryKey: ["peer-repos", peerId] });
+      // The reloaded row shows the saved mode, so drop the local pick unless it
+      // was changed again in the meantime (#1512).
+      setRepoModes((prev) => {
+        if (prev[repoId] !== mode) return prev;
+        const next = { ...prev };
+        delete next[repoId];
+        return next;
+      });
     },
     onError: mutationErrorToast("Failed to update replication settings"),
   });
@@ -396,7 +443,7 @@ export default function ReplicationPage() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total Peers</p>
-              <p className="text-2xl font-semibold">{peers.length}</p>
+              <p className="text-2xl font-semibold">{data ? peers.length : "-"}</p>
             </div>
             <Server className="size-8 text-muted-foreground/30" />
           </CardContent>
@@ -406,7 +453,7 @@ export default function ReplicationPage() {
             <div>
               <p className="text-sm text-muted-foreground">Online</p>
               <p className="text-2xl font-semibold text-emerald-600">
-                {onlineCount}
+                {data ? onlineCount : "-"}
               </p>
             </div>
             <Wifi className="size-8 text-emerald-200" />
@@ -417,7 +464,7 @@ export default function ReplicationPage() {
             <div>
               <p className="text-sm text-muted-foreground">Syncing</p>
               <p className="text-2xl font-semibold text-blue-600">
-                {syncingCount}
+                {data ? syncingCount : "-"}
               </p>
             </div>
             <Loader2 className="size-8 text-blue-200" />
@@ -457,6 +504,8 @@ export default function ReplicationPage() {
               icon={Server}
               title="No peers"
               description="Register peers from the Peers page to see them here."
+              error={error}
+              onRetry={refetch}
             />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -565,8 +614,10 @@ export default function ReplicationPage() {
           ) : (
             <DataTable
               columns={repoColumns}
-              data={repositories}
+              data={subsMissing ? [] : repositories}
               loading={isLoading}
+              error={subsError ?? reposError}
+              onRetry={subsError ? refetchSubs : refetchRepos}
               rowKey={(r) => r.id}
               emptyMessage="No repositories found."
             />
@@ -611,6 +662,8 @@ export default function ReplicationPage() {
               columns={connectionColumns}
               data={connections}
               loading={connectionsLoading}
+              error={connectionsError}
+              onRetry={refetchConnections}
               rowKey={(c) => c.id}
               emptyMessage="No connections found for this peer."
             />

@@ -21,7 +21,7 @@ export const EMPTY_PERMISSION_FILTERS: PermissionFilters = {
   action: "",
 };
 
-export const PRINCIPAL_TYPES: readonly PermissionPrincipalType[] = ["user", "group", "service_account"];
+export const PRINCIPAL_TYPES: readonly PermissionPrincipalType[] = ["user", "group", "service_account", "anonymous"];
 export const TARGET_TYPES: readonly PermissionTargetType[] = ["repository", "group", "artifact", "project"];
 export const ACTIONS: readonly PermissionAction[] = ["read", "write", "delete", "admin"];
 

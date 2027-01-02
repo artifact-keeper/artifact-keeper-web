@@ -92,21 +92,23 @@ describe("ExclusionsEditor", () => {
     });
   });
 
-  it("rejects an invalid regex client-side instead of sending it", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Harness onChange={onChange} />);
+  it.each(["(?i)^rc", "***=1.4.2"])(
+    "takes %s, which PostgreSQL knows and the browser does not (#1499)",
+    async (pattern) => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(<Harness onChange={onChange} />);
 
-    await user.type(patternInput(), "^v(\\d+");
-    await user.click(screen.getByRole("button", { name: "Add pattern" }));
+      await user.type(patternInput(), pattern);
+      await user.click(screen.getByRole("button", { name: "Add pattern" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Not a valid regular expression."
-    );
-    expect(onChange).not.toHaveBeenCalled();
-    // The typed value is kept so it can be corrected rather than retyped.
-    expect(patternInput()).toHaveValue("^v(\\d+");
-  });
+      expect(onChange).toHaveBeenCalledWith({
+        versions: [],
+        version_patterns: [pattern],
+      });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    }
+  );
 
   it("rejects a duplicate entry", async () => {
     const user = userEvent.setup();

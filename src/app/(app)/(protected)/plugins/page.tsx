@@ -75,6 +75,11 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
 import { unwrap } from "@/lib/sdk-utils";
+import {
+  applyConfigEdits,
+  configFields,
+  type PluginConfigResponse,
+} from "./_lib/config-fields";
 
 // -- types --
 
@@ -101,12 +106,6 @@ interface Plugin {
 interface PluginsResponse {
   items: Plugin[];
   total: number;
-}
-
-interface PluginConfig {
-  key: string;
-  value: string;
-  description?: string;
 }
 
 // -- constants --
@@ -136,10 +135,10 @@ const STATUS_COLORS: Record<string, "green" | "red" | "default"> = {
 export default function PluginsPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  // Plugin configuration read/write is admin-only on the backend
-  // (#2512 / AK-SEC-001). Gate the Configure affordance accordingly and lean
-  // on backend 403s for defense in depth.
-  const canConfigure = !!user?.is_admin;
+  // Plugin configuration (#2512 / AK-SEC-001) and every change to a plugin
+  // (#1472) are admin-only on the backend. Gate the buttons accordingly and
+  // lean on backend 403s for defense in depth.
+  const isAdmin = !!user?.is_admin;
 
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [installOpen, setInstallOpen] = useState(false);
@@ -153,7 +152,7 @@ export default function PluginsPage() {
   const [zipFile, setZipFile] = useState<File | null>(null);
 
   // -- queries --
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [
       "plugins",
       statusFilter === "__all__" ? undefined : statusFilter,
@@ -178,13 +177,15 @@ export default function PluginsPage() {
       const data = await unwrap(getPluginConfig({
         path: { id: configPlugin!.id },
       }));
-      return (data as any).items as PluginConfig[];
+      return data as any as PluginConfigResponse;
     },
     // Config is admin-only (#2512). Non-admins never trigger the request; the
     // Configure affordance is hidden for them, and a stale-admin 403 is handled
     // gracefully in the dialog below.
-    enabled: !!configPlugin && canConfigure,
+    enabled: !!configPlugin && isAdmin,
   });
+
+  const fields = pluginConfig ? configFields(pluginConfig) : [];
 
   const plugins = data?.items ?? [];
   const activeCount = plugins.filter((p) => p.status === "active").length;
@@ -233,7 +234,7 @@ export default function PluginsPage() {
       config,
     }: {
       id: string;
-      config: Record<string, string>;
+      config: Record<string, unknown>;
     }) => {
       await unwrap(updatePluginConfig({
         path: { id },
@@ -274,11 +275,9 @@ export default function PluginsPage() {
 
   const installZipMutation = useMutation({
     mutationFn: async (file: File) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      const data = await unwrap(installFromZip({
-        body: formData,
-      } as any));
+      // The SDK builds the multipart form from a plain object. A FormData has
+      // no properties to read, so it was sent empty (#1424).
+      const data = await unwrap(installFromZip({ body: { file } } as any));
       return data as any;
     },
     onSuccess: (data) => {
@@ -369,64 +368,66 @@ export default function PluginsPage() {
           className="flex items-center gap-1 justify-end"
           onClick={(e) => e.stopPropagation()}
         >
-          {canConfigure && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Configure ${p.name}`}
-                  onClick={() => {
-                    setConfigPlugin(p);
-                    setConfigValues({});
-                  }}
-                >
-                  <Settings className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Configure</TooltipContent>
-            </Tooltip>
+          {isAdmin && (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Configure ${p.name}`}
+                    onClick={() => {
+                      setConfigPlugin(p);
+                      setConfigValues({});
+                    }}
+                  >
+                    <Settings className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Configure</TooltipContent>
+              </Tooltip>
+              {p.status === "disabled" ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => enableMutation.mutate(p.id)}
+                    >
+                      <Play className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Enable</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => disableMutation.mutate(p.id)}
+                    >
+                      <Pause className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Disable</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => setUninstallId(p.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Uninstall</TooltipContent>
+              </Tooltip>
+            </>
           )}
-          {p.status === "disabled" ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => enableMutation.mutate(p.id)}
-                >
-                  <Play className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Enable</TooltipContent>
-            </Tooltip>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => disableMutation.mutate(p.id)}
-                >
-                  <Pause className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Disable</TooltipContent>
-            </Tooltip>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setUninstallId(p.id)}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Uninstall</TooltipContent>
-          </Tooltip>
         </div>
       ),
     },
@@ -455,10 +456,12 @@ export default function PluginsPage() {
               </TooltipTrigger>
               <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button onClick={() => setInstallOpen(true)}>
-              <Plus className="size-4" />
-              Install Plugin
-            </Button>
+            {isAdmin && (
+              <Button onClick={() => setInstallOpen(true)}>
+                <Plus className="size-4" />
+                Install Plugin
+              </Button>
+            )}
           </div>
         }
       />
@@ -469,7 +472,7 @@ export default function PluginsPage() {
           <CardContent className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total</p>
-              <p className="text-2xl font-semibold">{plugins.length}</p>
+              <p className="text-2xl font-semibold">{data ? plugins.length : "-"}</p>
             </div>
             <Puzzle className="size-8 text-muted-foreground/30" />
           </CardContent>
@@ -479,7 +482,7 @@ export default function PluginsPage() {
             <div>
               <p className="text-sm text-muted-foreground">Active</p>
               <p className="text-2xl font-semibold text-emerald-600">
-                {activeCount}
+                {data ? activeCount : "-"}
               </p>
             </div>
             <CheckCircle2 className="size-8 text-emerald-200" />
@@ -492,7 +495,7 @@ export default function PluginsPage() {
               <p
                 className={`text-2xl font-semibold ${errorCount > 0 ? "text-red-600" : ""}`}
               >
-                {errorCount}
+                {data ? errorCount : "-"}
               </p>
             </div>
             <XCircle
@@ -504,7 +507,7 @@ export default function PluginsPage() {
           <CardContent>
             <p className="text-sm text-muted-foreground">Disabled</p>
             <p className="text-2xl font-semibold">
-              {plugins.length - activeCount - errorCount}
+              {data ? plugins.length - activeCount - errorCount : "-"}
             </p>
           </CardContent>
         </Card>
@@ -535,16 +538,22 @@ export default function PluginsPage() {
       </div>
 
       {/* Table */}
-      {plugins.length === 0 && !isLoading ? (
+      {plugins.length === 0 && !isLoading && !error ? (
         <EmptyState
           icon={Puzzle}
           title="No plugins installed"
-          description="Install a plugin to extend Artifact Keeper with custom functionality."
+          description={
+            isAdmin
+              ? "Install a plugin to extend Artifact Keeper with custom functionality."
+              : "Plugins are installed by administrators."
+          }
           action={
-            <Button onClick={() => setInstallOpen(true)}>
-              <Plus className="size-4" />
-              Install Plugin
-            </Button>
+            isAdmin && (
+              <Button onClick={() => setInstallOpen(true)}>
+                <Plus className="size-4" />
+                Install Plugin
+              </Button>
+            )
           }
         />
       ) : (
@@ -552,6 +561,8 @@ export default function PluginsPage() {
           columns={columns}
           data={plugins}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(p) => p.id}
           emptyMessage="No plugins found."
         />
@@ -774,7 +785,7 @@ export default function PluginsPage() {
                   </div>
                 </TabsContent>
                 <TabsContent value="config" className="mt-4">
-                  {!canConfigure || (configIsError && isForbiddenError(configError)) ? (
+                  {!isAdmin || (configIsError && isForbiddenError(configError)) ? (
                     <p
                       className="text-sm text-muted-foreground py-8 text-center"
                       role="alert"
@@ -790,30 +801,24 @@ export default function PluginsPage() {
                     >
                       {toUserMessage(configError, "Failed to load configuration.")}
                     </p>
-                  ) : pluginConfig && pluginConfig.length > 0 ? (
+                  ) : pluginConfig && fields.length > 0 ? (
                     <form
                       className="space-y-4"
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (configPlugin) {
-                          const merged = pluginConfig.reduce(
-                            (acc, c) => ({
-                              ...acc,
-                              [c.key]:
-                                configValues[c.key] !== undefined
-                                  ? configValues[c.key]
-                                  : c.value,
-                            }),
-                            {} as Record<string, string>
-                          );
-                          saveConfigMutation.mutate({
-                            id: configPlugin.id,
-                            config: merged,
-                          });
+                          try {
+                            saveConfigMutation.mutate({
+                              id: configPlugin.id,
+                              config: applyConfigEdits(pluginConfig, fields, configValues),
+                            });
+                          } catch (error) {
+                            toast.error(toUserMessage(error, "Invalid configuration"));
+                          }
                         }
                       }}
                     >
-                      {pluginConfig.map((c) => (
+                      {fields.map((c) => (
                         <div key={c.key} className="space-y-2">
                           <Label htmlFor={`cfg-${c.key}`}>{c.key}</Label>
                           {c.description && (
@@ -823,7 +828,7 @@ export default function PluginsPage() {
                           )}
                           <Input
                             id={`cfg-${c.key}`}
-                            defaultValue={c.value}
+                            defaultValue={c.text}
                             onChange={(e) =>
                               setConfigValues((prev) => ({
                                 ...prev,

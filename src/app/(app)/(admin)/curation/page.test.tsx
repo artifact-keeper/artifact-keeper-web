@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { served, serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -24,16 +25,21 @@ interface MutationConfig {
 const mutationConfigs: MutationConfig[] = [];
 const mutateFns: Array<ReturnType<typeof vi.fn>> = [];
 const mockInvalidate = vi.fn();
-let reposData: unknown = { items: [] };
+let countsData: Record<string, number> | undefined;
 let packagesData: { data: unknown; isLoading?: boolean; isError?: boolean; error?: unknown } = {
   data: [],
   isLoading: false,
 };
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
-    const key = (opts.queryKey as string[])[0];
-    if (key === "repositories") return { data: reposData };
+    if (opts.queryKey[0] === "repository") {
+      const data = opts.enabled ? served.repositories.find((r) => r.key === opts.queryKey[1]) : undefined;
+      return { data, error: opts.enabled && !data ? new Error("Repository not found") : null, refetch: vi.fn() };
+    }
+    if (opts.queryKey[2] === "stats") return { data: countsData };
     // curation packages
     if (opts.enabled !== false) {
       try {
@@ -160,7 +166,8 @@ beforeEach(() => {
   mutateFns.length = 0;
   vi.clearAllMocks();
   isAdmin = true;
-  reposData = { items: [] };
+  serveRepositories([]);
+  countsData = undefined;
   packagesData = { data: [], isLoading: false };
   searchParams = new URLSearchParams();
 });
@@ -183,7 +190,7 @@ describe("CurationPage", () => {
   });
 
   it("lists MCP remotes beside staging repositories", () => {
-    reposData = MIXED;
+    serveRepositories(MIXED.items);
     render(<CurationPage />);
     const options = within(screen.getByLabelText("Curation repository")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toContain("staging-npm");
@@ -194,7 +201,7 @@ describe("CurationPage", () => {
 
   it("renders the MCP queue instead of the package queue for an MCP remote", async () => {
     const user = userEvent.setup();
-    reposData = MIXED;
+    serveRepositories(MIXED.items);
     render(<CurationPage />);
     await user.selectOptions(screen.getByLabelText("Curation repository"), "m1");
     expect(screen.getByTestId("mcp-queue")).toHaveTextContent("mcp-proxy");
@@ -204,7 +211,7 @@ describe("CurationPage", () => {
   });
 
   it("selects the repository named by ?repo=", () => {
-    reposData = MIXED;
+    serveRepositories(MIXED.items);
     searchParams = new URLSearchParams("repo=mcp-proxy");
     render(<CurationPage />);
     expect(screen.getByTestId("mcp-queue")).toHaveTextContent("mcp-proxy");
@@ -212,24 +219,31 @@ describe("CurationPage", () => {
   });
 
   it("ignores a ?repo= that is not curated", () => {
-    reposData = MIXED;
+    serveRepositories(MIXED.items);
     searchParams = new URLSearchParams("repo=local");
     render(<CurationPage />);
     expect(screen.getByText(/Select a staging repository or an MCP remote/i)).toBeInTheDocument();
   });
 
+  it("says so when the repository named by ?repo= cannot be loaded", () => {
+    serveRepositories(MIXED.items);
+    searchParams = new URLSearchParams("repo=gone");
+    render(<CurationPage />);
+    expect(screen.getByText("Couldn't load the repository gone")).toBeInTheDocument();
+  });
+
   it("shows the empty queue after selecting a repo", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     render(<CurationPage />);
     await selectRepo(user);
     expect(screen.getByText(/No pending packages/i)).toBeInTheDocument();
-    expect(api.listPackages).toHaveBeenCalledWith("r1", { status: "pending" });
+    expect(api.listPackages).toHaveBeenCalledWith("r1", { status: "pending", limit: 50, offset: 0 });
   });
 
   it("shows an error state with retry", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: undefined, isLoading: false, isError: true, error: new Error("x") };
     render(<CurationPage />);
     await selectRepo(user);
@@ -238,7 +252,7 @@ describe("CurationPage", () => {
 
   it("lists packages and approves / blocks per row", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: [PKG], isLoading: false };
     render(<CurationPage />);
     await selectRepo(user);
@@ -251,7 +265,7 @@ describe("CurationPage", () => {
 
   it("bulk-approves selected packages with a reason", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: [PKG], isLoading: false };
     render(<CurationPage />);
     await selectRepo(user);
@@ -265,7 +279,7 @@ describe("CurationPage", () => {
 
   it("disables bulk Confirm until a non-blank reason is entered", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: [PKG], isLoading: false };
     render(<CurationPage />);
     await selectRepo(user);
@@ -282,7 +296,7 @@ describe("CurationPage", () => {
 
   it("clears the reason when the bulk dialog is cancelled", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: [PKG], isLoading: false };
     render(<CurationPage />);
     await selectRepo(user);
@@ -299,7 +313,7 @@ describe("CurationPage", () => {
 
   it("select-all selects every row", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: [PKG, { ...PKG, id: "p2", name: "right-pad" }], isLoading: false };
     render(<CurationPage />);
     await selectRepo(user);
@@ -309,7 +323,7 @@ describe("CurationPage", () => {
 
   it("hides the Approve action on the approved queue", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     packagesData = { data: [PKG], isLoading: false };
     render(<CurationPage />);
     await selectRepo(user);
@@ -318,9 +332,39 @@ describe("CurationPage", () => {
     expect(screen.getByRole("button", { name: /Block left-pad/i })).toBeInTheDocument();
   });
 
+  it("lists packages flagged for review and offers both decisions (#1360)", async () => {
+    const user = userEvent.setup();
+    serveRepositories(STAGING.items);
+    packagesData = { data: [{ ...PKG, status: "review" }], isLoading: false };
+    render(<CurationPage />);
+    await selectRepo(user);
+    await user.selectOptions(screen.getByLabelText("Status filter"), "review");
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", expect.objectContaining({ status: "review" }));
+    expect(screen.getByRole("button", { name: /Approve left-pad/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Block left-pad/i })).toBeInTheDocument();
+  });
+
+  it("pages through the queue and shows the count of each status (#1374)", async () => {
+    const user = userEvent.setup();
+    serveRepositories(STAGING.items);
+    packagesData = { data: [PKG], isLoading: false };
+    countsData = { pending: 55, review: 3 };
+    render(<CurationPage />);
+    await selectRepo(user);
+    expect(screen.getByRole("option", { name: "review (3)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "blocked (0)" })).toBeInTheDocument();
+    expect(screen.getByText("1-50 of 55")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Select left-pad"));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", { status: "pending", limit: 50, offset: 50 });
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Status filter"), "review");
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", { status: "review", limit: 50, offset: 0 });
+  });
+
   it("re-evaluates the queue", async () => {
     const user = userEvent.setup();
-    reposData = STAGING;
+    serveRepositories(STAGING.items);
     render(<CurationPage />);
     await selectRepo(user);
     await user.click(screen.getByRole("button", { name: /Re-evaluate/i }));

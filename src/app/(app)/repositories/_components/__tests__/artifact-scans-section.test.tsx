@@ -7,6 +7,9 @@ import React from "react";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 const mockUseQuery = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
@@ -26,11 +29,16 @@ vi.mock("@/lib/api/dependency-track", () => ({
   dtApi: {},
 }));
 
-vi.mock("@/lib/error-utils", () => ({ mutationErrorToast: () => () => {} }));
+vi.mock("@/lib/error-utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/error-utils")>()),
+  mutationErrorToast: () => () => {},
+}));
 
 vi.mock("lucide-react", () => {
   const icon = () => null;
   return {
+    AlertCircle: icon,
+    RotateCcw: icon,
     ShieldAlert: icon,
     ShieldCheck: icon,
     AlertTriangle: icon,
@@ -44,10 +52,12 @@ vi.mock("lucide-react", () => {
     Activity: icon,
     // Scan-type glyphs, pulled in via ScanTypeBadge (#858).
     Boxes: icon,
+    BrainCircuit: icon,
     Bug: icon,
     ClipboardCheck: icon,
     Container: icon,
     FolderSearch: icon,
+    Plug: icon,
     Scale: icon,
     ScanLine: icon,
     Server: icon,
@@ -163,6 +173,19 @@ describe("ArtifactScansSection (#368)", () => {
     expect(
       screen.getByText(/Trigger a scan from the artifact actions menu/i),
     ).toBeDefined();
+  });
+
+  it("does not send a user without admin rights to a menu that has no scan action (#1476)", () => {
+    mockUseQuery.mockReturnValue({
+      data: { items: [], total: 0 },
+      isLoading: false,
+      isError: false,
+    });
+    auth.user.is_admin = false;
+    render(<ArtifactScansSection artifactId="a1" />);
+    auth.user.is_admin = true;
+    expect(screen.getByText("An administrator can start a security scan.")).toBeDefined();
+    expect(screen.queryByText(/artifact actions menu/i)).toBeNull();
   });
 
   it("shows the honest 'cannot be scanned' guidance for non-analyzable artifacts (#2292)", () => {
@@ -337,6 +360,38 @@ describe("ArtifactScansSection (#368)", () => {
     expect(screen.getByText("not assessed")).toBeDefined();
   });
 
+  it.each(["failed", "error", "running", "pending", "not_applicable"])(
+    "never shows zero findings for a scan with status %s (#1533)",
+    (status) => {
+      mockUseQuery.mockReturnValue({
+        data: {
+          items: [
+            {
+              id: "s1",
+              artifact_id: "a1",
+              repository_id: "r1",
+              scan_type: "grype",
+              status,
+              findings_count: 0,
+              critical_count: 0,
+              high_count: 0,
+              medium_count: 0,
+              low_count: 0,
+              info_count: 0,
+              created_at: "2026-05-01T00:00:00Z",
+            },
+          ],
+          total: 1,
+        },
+        isLoading: false,
+        isError: false,
+      });
+      render(<ArtifactScansSection artifactId="a1" />);
+      expect(screen.getByText("not assessed")).toBeDefined();
+      expect(screen.queryByText("0")).toBeNull();
+    },
+  );
+
   it("hides crit/high pills when those counts are zero", () => {
     mockUseQuery.mockReturnValue({
       data: {
@@ -424,10 +479,13 @@ describe("ArtifactScansSection (#368)", () => {
       total: 0,
     });
     render(<ArtifactScansSection artifactId="a1" />);
-    expect(capturedKey).toEqual(["security", "artifact-scans", "a1"]);
+    expect(capturedKey).toEqual(["security", "artifact-scans", "a1", 1]);
     // Invoke the queryFn so coverage hits the SDK call line, and verify
     // the artifactId is forwarded.
     await capturedFn?.();
-    expect(security.listArtifactScans).toHaveBeenCalledWith("a1");
+    expect(security.listArtifactScans).toHaveBeenCalledWith("a1", {
+      page: 1,
+      per_page: 20,
+    });
   });
 });

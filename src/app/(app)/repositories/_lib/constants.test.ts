@@ -46,6 +46,10 @@ describe('FORMAT_OPTIONS', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
+  it('offers Pacman in the Linux group (#1515)', () => {
+    expect(FORMAT_OPTIONS.filter((o) => o.group === 'Linux').map((o) => o.value)).toContain('pacman');
+  });
+
   // JupyterLab Extensions is a PyPI alias (artifact-keeper#3784) filed with the
   // other IDE extension formats (#833). The group drives the list-page filter;
   // the create dialog itself sorts formats alphabetically.
@@ -97,10 +101,12 @@ describe('1.6.0 format-specific config gating (#602)', () => {
     expect(hasRpmTrustedKeyConfig('npm')).toBe(false);
   });
 
-  it('hasDebianConfig only for debian', () => {
-    expect(hasDebianConfig('debian')).toBe(true);
-    expect(hasDebianConfig('rpm')).toBe(false);
-    expect(hasDebianConfig('generic')).toBe(false);
+  it('hasDebianConfig only for debian, and not for a virtual (#1415)', () => {
+    expect(hasDebianConfig('debian', 'local')).toBe(true);
+    expect(hasDebianConfig('rpm', 'local')).toBe(false);
+    expect(hasDebianConfig('generic', 'local')).toBe(false);
+    expect(hasDebianConfig('debian', 'remote')).toBe(true);
+    expect(hasDebianConfig('debian', 'virtual')).toBe(false);
   });
 
   it('hasNpmScopePolicy only for npm remote', () => {

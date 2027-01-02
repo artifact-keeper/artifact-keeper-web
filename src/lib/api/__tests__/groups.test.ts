@@ -95,6 +95,27 @@ describe("groupsApi", () => {
     await expect(groupsApi.get("g1")).rejects.toBe("not found");
   });
 
+  it("getDetail loads every page of members (#1405)", async () => {
+    const all = Array.from({ length: 205 }, (_, i) => ({
+      user_id: `u${i}`,
+      username: `user${i}`,
+      display_name: null,
+      joined_at: "2025-01-02",
+    }));
+    mockGetGroup.mockReset();
+    mockGetGroup.mockImplementation(async ({ query }) => ({
+      data: {
+        ...sdkGroupDetailFixture(),
+        members: all.slice(query.member_offset, query.member_offset + query.member_limit),
+      },
+      error: undefined,
+    }));
+    const { groupsApi } = await import("../groups");
+    const result = await groupsApi.getDetail("g1");
+    expect(result.members.map((m) => m.user_id)).toEqual(all.map((m) => m.user_id));
+    expect(mockGetGroup).toHaveBeenCalledTimes(2);
+  });
+
   it("getDetail returns group with members", async () => {
     mockGetGroup.mockResolvedValue({ data: sdkGroupDetailFixture(), error: undefined });
     const { groupsApi } = await import("../groups");

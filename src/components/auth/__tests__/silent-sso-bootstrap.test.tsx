@@ -37,12 +37,16 @@ const mockStartSilentSignIn = vi.fn();
 const mockHasAttempted = vi.fn();
 const mockMarkAttempted = vi.fn();
 const mockIsExcludedPath = vi.fn();
+const mockHold = vi.fn();
+const mockRelease = vi.fn();
 
 vi.mock("@/lib/silent-sso", () => ({
   startSilentSignIn: (...a: unknown[]) => mockStartSilentSignIn(...a),
   hasAttemptedSilentSso: () => mockHasAttempted(),
   markSilentSsoAttempted: () => mockMarkAttempted(),
   isSilentSsoExcludedPath: (p: string) => mockIsExcludedPath(p),
+  holdLoginRedirects: () => mockHold(),
+  releaseLoginRedirects: () => mockRelease(),
 }));
 
 import { SilentSsoBootstrap } from "../silent-sso-bootstrap";
@@ -168,6 +172,33 @@ describe("SilentSsoBootstrap", () => {
     await waitFor(() => expect(mockStartSilentSignIn).toHaveBeenCalled());
     // Nothing to assert beyond "no throw, renders nothing": the visitor
     // simply stays anonymous.
+  });
+
+  describe("redirects to /login (#1382)", () => {
+    it("are held from the first render until the browser leaves for the provider", async () => {
+      mockAuth.isLoading = true;
+      const { rerender } = render(<SilentSsoBootstrap />);
+      expect(mockHold).toHaveBeenCalled();
+
+      mockAuth = { ...mockAuth, isLoading: false };
+      rerender(<SilentSsoBootstrap />);
+      await waitFor(() => expect(mockStartSilentSignIn).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(mockRelease).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the preflight fails", () => mockStartSilentSignIn.mockResolvedValue(false)],
+      ["there is no OIDC provider", () => mockListProviders.mockResolvedValue([])],
+      ["the provider list fails", () => mockListProviders.mockRejectedValue(new Error("down"))],
+      ["silent SSO is off", () => { mockSystemConfig.config.auth.silent_sso_enabled = false; }],
+      ["someone is signed in", () => { mockAuth.user = { id: "u1" }; }],
+      ["it was tried before", () => mockHasAttempted.mockReturnValue(true)],
+    ])("are released when %s", async (_why, arrange) => {
+      arrange();
+      render(<SilentSsoBootstrap />);
+      await waitFor(() => expect(mockRelease).toHaveBeenCalled());
+    });
   });
 
   it("renders nothing", () => {

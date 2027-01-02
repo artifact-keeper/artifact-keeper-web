@@ -148,6 +148,26 @@ describe("permissionsApi", () => {
     ).toEqual(adaptedPermissionFixture({ actions: ["read", "write"] }));
   });
 
+  // #1355: the PUT replaces the whole rule, so a dropped field is a lost limit.
+  it("reads the rule conditions and sends them back on update", async () => {
+    const conditions = { allowed_cidrs: ["203.0.113.0/24"], future_condition: true };
+    mockUpdatePermission.mockResolvedValue({
+      data: sdkPermissionFixture({ conditions }),
+      error: undefined,
+    });
+    const { permissionsApi } = await import("../permissions");
+    const updated = await permissionsApi.update("perm1", {
+      principal_type: "user",
+      principal_id: "u1",
+      target_type: "repository",
+      target_id: "r1",
+      actions: ["read"],
+      conditions,
+    });
+    expect(updated.conditions).toEqual(conditions);
+    expect(mockUpdatePermission.mock.calls[0][0].body.conditions).toEqual(conditions);
+  });
+
   it("update throws on error", async () => {
     mockUpdatePermission.mockResolvedValue({ data: undefined, error: "fail" });
     const { permissionsApi } = await import("../permissions");
@@ -211,6 +231,27 @@ describe("permissionsApi", () => {
     expect(result.target_type).toBe("repository");
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unknown target_type/));
     warn.mockRestore();
+  });
+
+  it("keeps the anonymous principal type (#1420)", async () => {
+    mockListPermissions.mockResolvedValue({
+      data: {
+        items: [{
+          id: "p1",
+          principal_type: "anonymous",
+          principal_id: "00000000-0000-0000-0000-000000000000",
+          target_type: "repository",
+          target_id: "r1",
+          actions: ["read"],
+          created_at: "2025-01-01",
+          updated_at: "2025-01-01",
+        }],
+        pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+      },
+      error: undefined,
+    });
+    const { permissionsApi } = await import("../permissions");
+    expect((await permissionsApi.list()).items[0].principal_type).toBe("anonymous");
   });
 
   it("warns when narrowActions filters unknown values", async () => {

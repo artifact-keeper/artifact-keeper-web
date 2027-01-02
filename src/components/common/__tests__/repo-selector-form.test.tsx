@@ -627,3 +627,24 @@ describe("selectorHasFilters", () => {
     expect(selectorHasFilters({ match_pattern: "prod-*" })).toBe(true);
   });
 });
+
+describe("RepoSelectorForm label that is not added yet (#1392)", () => {
+  afterEach(() => cleanup());
+
+  it("reports it and says so until it is added", () => {
+    const onPending = vi.fn();
+    render(<RepoSelectorForm value={{}} onChange={vi.fn()} onPendingLabelChange={onPending} />);
+    expect(onPending).toHaveBeenLastCalledWith(false);
+
+    fireEvent.change(screen.getByPlaceholderText("key (e.g., env)"), { target: { value: "env" } });
+    expect(onPending).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole("status").textContent).toMatch(/not added yet/);
+
+    fireEvent.change(screen.getByPlaceholderText("value (e.g., production)"), {
+      target: { value: "production" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add label" }));
+    expect(onPending).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});

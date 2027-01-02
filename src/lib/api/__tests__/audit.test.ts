@@ -284,6 +284,19 @@ describe("auditActionOutcome", () => {
   });
 });
 
+// `AuditAction::outcome` of backend 1.13.11, every action that is not a success
+// and every success whose name ends like a refusal.
+describe("auditActionOutcome agrees with the backend (#1413)", () => {
+  it.each([
+    ["failure", ["LOGIN_FAILED", "BACKUP_FAILED", "RESTORE_FAILED", "DEVICE_AUTHORIZATION_FAILED", "DEVICE_TOKEN_REJECTED", "DEVICE_AUTHORIZATION_EXPIRED", "MCP_GATE_UNAVAILABLE", "MCP_NAMESPACE_PROOF_FAILED"]],
+    ["denied", ["PERMISSION_DENIED", "AGE_GATE_REJECTED", "PROMOTION_REFUSED", "PROMOTION_APPROVAL_DENIED", "ATTESTATION_REJECTED", "DEVICE_AUTHORIZATION_DENIED", "TOTP_ENROLLMENT_REQUIRED", "LOGIN_RATE_LIMITED", "PROXY_SCAN_BLOCKED", "MCP_SERVER_DOWNLOAD_REFUSED", "MCP_SERVER_REJECTED", "MCP_BUNDLE_SIGNATURE_REJECTED"]],
+    ["success", ["QUARANTINE_REJECTED", "PROMOTION_REJECTED", "ARTIFACT_PROMOTED"]],
+  ])("%s", async (outcome, actions) => {
+    const { auditActionOutcome } = await import("../audit");
+    for (const action of actions) expect([action, auditActionOutcome(action)]).toEqual([action, outcome]);
+  });
+});
+
 describe("auditItemToSiemRecord", () => {
   it("projects a user-actor row into the audit-event v1 envelope", async () => {
     const { auditItemToSiemRecord, AUDIT_EVENT_SCHEMA_VERSION } = await import(

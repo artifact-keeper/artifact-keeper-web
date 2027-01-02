@@ -111,6 +111,18 @@ describe("ageGateApi", () => {
     await expect(ageGateApi.listReviews()).rejects.toEqual({ status: 400 });
   });
 
+  it("listReviews counts completed days only (#1467)", async () => {
+    m.listReviews.mockResolvedValue({
+      data: {
+        items: [{ ...REVIEW, upstream_published_at: "2026-07-08T10:00:00Z", requested_at: "2026-07-15T00:00:00Z" }],
+        pagination: { page: 1, per_page: 20, total: 1 },
+      },
+      error: undefined,
+    });
+    const out = await ageGateApi.listReviews();
+    expect(out.items[0].ageDaysAtRequest).toBe(6);
+  });
+
   it("listReviews leaves ageDaysAtRequest null when the upstream publish date is unknown", async () => {
     m.listReviews.mockResolvedValue({
       data: { items: [{ ...REVIEW, upstream_published_at: null }], pagination: { page: 1, per_page: 20, total: 1 } },
@@ -233,6 +245,21 @@ describe("ageGateApi", () => {
     await expect(
       ageGateApi.changeReviewStatus({ ...LOCAL_REVIEW, status: "approved" }, "pending", "needs another look"),
     ).rejects.toThrow(/403/);
+  });
+
+  it("changeReviewStatus approves again while a newer file waits (#1377)", async () => {
+    m.listReviews.mockResolvedValue({
+      data: {
+        items: [{ ...REVIEW, status: "approved", newer_file_waiting: true }],
+        pagination: { page: 1, per_page: 20, total: 1 },
+      },
+      error: undefined,
+    });
+    m.approveReview.mockResolvedValue({ data: REVIEW, error: undefined });
+    const [review] = (await ageGateApi.listReviews()).items;
+    expect(review.newerFileWaiting).toBe(true);
+    await ageGateApi.changeReviewStatus(review, "approved", "");
+    expect(m.approveReview).toHaveBeenCalledWith({ path: { id: "rv1" }, body: { reason: null } });
   });
 
   it("changeReviewStatus refuses a no-op transition to the status already recorded", async () => {

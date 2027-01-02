@@ -21,7 +21,6 @@ import {
   type AuditLogItem,
   type AuditLogQuery,
 } from "@/lib/api/audit";
-import { adminApi } from "@/lib/api/admin";
 import { triggerBrowserDownload } from "@/lib/download";
 import { ALLOWLIST_AUDIT_ACTION, describeAllowlistAudit } from "@/lib/conda-allowlist";
 
@@ -38,6 +37,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ListError } from "@/components/common/list-error";
 
 export const AUDIT_LOG_QUERY_KEY = ["admin-audit-log"] as const;
 
@@ -86,6 +86,12 @@ function truncateId(id: string): string {
  */
 function describeAuditDetails(item: Pick<AuditLogItem, "action" | "details">): string | null {
   if (item.action === ALLOWLIST_AUDIT_ACTION) return describeAllowlistAudit(item.details);
+  const details = item.details;
+  if (item.action === "PROXY_SCAN_BLOCKED" && details && typeof details === "object"
+      && "license_reason" in details && typeof details.license_reason === "string") {
+    const file = "path" in details && typeof details.path === "string" ? details.path : "Download";
+    return `${file} blocked by license policy because ${details.license_reason}`;
+  }
   return null;
 }
 
@@ -124,7 +130,7 @@ export default function AuditLogPage() {
   );
 
   // -- queries --
-  const { data, isLoading, isError, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...AUDIT_LOG_QUERY_KEY, page, pageSize, applied],
     queryFn: () =>
       auditApi.list({ ...appliedQuery, page, per_page: pageSize }),
@@ -132,23 +138,6 @@ export default function AuditLogPage() {
     retry: false,
     placeholderData: (prev) => prev,
   });
-
-  // Resolve actor user ids to usernames for display. The audit response only
-  // carries the acting user's id (#2366); join against the admin user list
-  // client-side so the table shows a human-readable actor.
-  const { data: users } = useQuery({
-    queryKey: ["admin-users"],
-    queryFn: () => adminApi.listUsers(),
-    enabled: !!user?.is_admin,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const usernameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const u of users ?? []) map.set(u.id, u.username);
-    return map;
-  }, [users]);
 
   function applyFilters() {
     const uid = draft.user_id.trim();
@@ -234,9 +223,8 @@ export default function AuditLogPage() {
         if (!r.user_id) {
           return <span className="text-muted-foreground">system</span>;
         }
-        const username = usernameById.get(r.user_id);
-        return username ? (
-          <span title={r.user_id}>{username}</span>
+        return r.actor_username ? (
+          <span title={r.user_id}>{r.actor_username}</span>
         ) : (
           <span className="font-mono text-xs" title={r.user_id}>
             {truncateId(r.user_id)}
@@ -450,15 +438,18 @@ export default function AuditLogPage() {
       </div>
 
       {/* Data table */}
-      {isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Audit log unavailable</AlertTitle>
-          <AlertDescription>
-            Unable to load audit events. This server may not support the audit
-            query endpoint yet, or the request failed.
-          </AlertDescription>
-        </Alert>
-      ) : (
+      {error && (
+        <ListError
+          className="rounded-md border"
+          title="Audit log unavailable"
+          message="Unable to load audit events. This server may not support the audit query endpoint yet, or the request failed."
+          error={error}
+          onRetry={refetch}
+          stale={!!data}
+          onPreviousPage={page > 1 ? () => setPage(page - 1) : undefined}
+        />
+      )}
+      {(data || !error) && (
         <DataTable
           columns={columns}
           data={data?.items ?? []}

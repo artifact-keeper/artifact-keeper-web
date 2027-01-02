@@ -6,6 +6,7 @@ import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks -- all vi.mock calls are hoisted by vitest
@@ -26,10 +27,8 @@ vi.mock("@/lib/api/permissions", () => ({
   permissionsApi: mockPermissionsApi,
 }));
 
-const mockRepositoriesApi = { list: vi.fn() };
-vi.mock("@/lib/api/repositories", () => ({
-  repositoriesApi: mockRepositoriesApi,
-}));
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 
 const mockGroupsApi = { list: vi.fn() };
 vi.mock("@/lib/api/groups", () => ({
@@ -407,10 +406,7 @@ beforeEach(async () => {
     pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
   });
   mockServiceAccountsApi.list.mockResolvedValue(MOCK_SERVICE_ACCOUNTS);
-  mockRepositoriesApi.list.mockResolvedValue({
-    items: MOCK_REPOS,
-    pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
-  });
+  serveRepositories(MOCK_REPOS);
 
   const mod = await import("./page");
   PermissionsPage = mod.default;
@@ -1182,6 +1178,72 @@ describe("PermissionsPage", () => {
         target_id: "repo-1",
         actions: ["read", "write"],
       });
+    });
+
+    it("names an anonymous rule and does not offer to edit it (#1420)", async () => {
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [
+          {
+            ...PERM_1,
+            principal_type: "anonymous",
+            principal_id: "00000000-0000-0000-0000-000000000000",
+            principal_name: undefined,
+            actions: ["read"],
+          },
+        ],
+        pagination: { page: 1, per_page: 1000, total: 1, total_pages: 1 },
+      });
+      renderPage();
+      expect(await screen.findByText("Anyone not signed in")).toBeTruthy();
+      expect(screen.queryByText(/00000000-/)).toBeNull();
+      const tooltips = Array.from(document.querySelectorAll(".tooltip-text"), (t) => t.textContent);
+      expect(tooltips).toContain("Delete");
+      expect(tooltips).not.toContain("Edit");
+    });
+
+    it("shows the rule's conditions and keeps them on save (#1355)", async () => {
+      const conditions = {
+        allowed_cidrs: ["203.0.113.0/24", "10.0.0.0/8"],
+        mcp_namespace_issuer: "https://issuer.example.com",
+      };
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [{ ...PERM_1, conditions }],
+        pagination: { page: 1, per_page: 1000, total: 1, total_pages: 1 },
+      });
+      const user = userEvent.setup();
+      mockPermissionsApi.update.mockResolvedValue(PERM_1);
+      renderPage();
+      await waitForTableLoaded();
+      // In the list as well (#1523).
+      expect(screen.getByText("Only from 203.0.113.0/24, 10.0.0.0/8")).toBeTruthy();
+
+      await user.click(findActionButton("Edit"));
+      expect(await screen.findByText("allowed_cidrs: 203.0.113.0/24, 10.0.0.0/8")).toBeTruthy();
+      expect(screen.getByText("mcp_namespace_issuer: https://issuer.example.com")).toBeTruthy();
+
+      await user.click(document.getElementById("action-delete")!);
+      await user.click(screen.getByText("Save Changes"));
+
+      await waitFor(() => {
+        expect(mockPermissionsApi.update).toHaveBeenCalledWith(
+          "perm-1",
+          expect.objectContaining({ actions: ["read", "write", "delete"], conditions }),
+        );
+      });
+    });
+
+    it("does not mention conditions for an unconditional rule", async () => {
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [{ ...PERM_1, conditions: {} }],
+        pagination: { page: 1, per_page: 1000, total: 1, total_pages: 1 },
+      });
+      const user = userEvent.setup();
+      renderPage();
+      await waitForTableLoaded();
+      expect(screen.queryByText(/Only from/)).toBeNull();
+      await user.click(findActionButton("Edit"));
+      await screen.findByText("Edit Permission");
+      expect(screen.queryByText("Conditions")).toBeNull();
     });
   });
 

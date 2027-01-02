@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { MaintenanceCard, formatDriftBytes } from "../maintenance-card";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // Radix Select/AlertDialog need these DOM APIs jsdom does not implement.
 beforeAll(() => {
@@ -33,16 +34,7 @@ vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => ({ user: currentUser.value }),
 }));
 
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: {
-      items: [
-        { id: "r1", key: "maven-local" },
-        { id: "r2", key: "npm-local" },
-      ],
-    },
-  }),
-}));
+vi.mock("@/components/common/repository-picker");
 
 const backfillStorageLedger = vi.fn();
 const backfillPackages = vi.fn();
@@ -225,12 +217,12 @@ describe("MaintenanceCard (#859)", () => {
   });
 
   it("scopes the package backfill to the picked repository", async () => {
+    serveRepositories([{ id: "r1", key: "maven-local" }, { id: "r2", key: "npm-local" }]);
     const user = userEvent.setup();
     backfillPackages.mockResolvedValue(PACKAGES_RESULT);
     renderCard();
 
-    await user.click(screen.getByRole("combobox", { name: /Repository/i }));
-    await user.click(await screen.findByRole("option", { name: "npm-local" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: /Repository/i }), "npm-local");
 
     await runAction(/Backfill Packages/i, /^Backfill$/);
 

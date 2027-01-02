@@ -27,8 +27,13 @@ describe("backing", () => {
     expect(links[1].children).toHaveLength(1);
   });
 
-  it("never reads a backing repository under the open policy", () => {
-    const links = packageLinks(SERVER, PINS, "open");
+  it("reads pins and served coordinates under the open policy as well (#1434)", () => {
+    expect(packageLinks(SERVER, PINS, "open")).toEqual(packageLinks(SERVER, PINS, "own-repos"));
+    expect(packageLinks(SERVER, undefined, "open").map((l) => l.repository)).toEqual(["npm-local", "docker-local"]);
+  });
+
+  it("does not read the publisher's URL as a backing repository when an open version has no pin", () => {
+    const links = packageLinks(SERVER, [], "open");
     expect(links.every((l) => !l.mirrored && l.repository === null)).toBe(true);
   });
 

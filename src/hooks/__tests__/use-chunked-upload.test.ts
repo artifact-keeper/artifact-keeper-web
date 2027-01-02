@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { sha256Blob } from "@/lib/sha256-stream";
 
 // ---------------------------------------------------------------------------
 // Mocks - declared before imports so vitest hoists them
@@ -34,6 +35,7 @@ vi.mock("react", () => ({
     refSlots.push(ref);
     return ref;
   }),
+  useEffect: vi.fn(),
   useCallback: vi.fn((fn: (...args: unknown[]) => unknown) => {
     callbackSlots.push(fn);
     return fn;
@@ -587,6 +589,7 @@ describe("useChunkedUpload", () => {
   it("resumes an existing session from localStorage", async () => {
     const savedData = {
       sessionId: "sess-resume",
+      checksum: await sha256Blob(createFile(2000)),
       savedAt: Date.now() - 1000,
     };
     localStorageData["upload-session-test-repo-test-file.bin"] =
@@ -634,6 +637,7 @@ describe("useChunkedUpload", () => {
   it("creates new session when saved session has mismatched size", async () => {
     const savedData = {
       sessionId: "sess-mismatch",
+      checksum: await sha256Blob(createFile(2000)),
       savedAt: Date.now() - 1000,
     };
     localStorageData["upload-session-test-repo-test-file.bin"] =

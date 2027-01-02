@@ -88,8 +88,18 @@ export const groupsApi = {
   },
 
   getDetail: async (groupId: string): Promise<GroupDetail> => {
-    const data = await unwrap(getGroup({ path: { id: groupId } }));
-    return adaptGroupDetail(assertData(data, 'groupsApi.getDetail'));
+    // The backend returns 50 members by default and at most 200 at once (#1405).
+    const limit = 200;
+    let detail: GroupDetail | undefined;
+    for (;;) {
+      const data = await unwrap(getGroup({
+        path: { id: groupId },
+        query: { member_limit: limit, member_offset: detail?.members.length ?? 0 },
+      }));
+      const page = adaptGroupDetail(assertData(data, 'groupsApi.getDetail'));
+      detail = { ...page, members: [...(detail?.members ?? []), ...page.members] };
+      if (page.members.length < limit) return detail;
+    }
   },
 
   create: async (input: CreateGroupRequest): Promise<Group> => {

@@ -5,6 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StagingArtifact } from "@/types/promotion";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -25,11 +26,10 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
 
-const mockListReleaseRepos = vi.fn();
+vi.mock("@/components/common/repository-picker");
 const mockPromoteBulk = vi.fn();
 vi.mock("@/lib/api/promotion", () => ({
   promotionApi: {
-    listReleaseRepos: (...args: unknown[]) => mockListReleaseRepos(...args),
     promoteBulk: (...args: unknown[]) => mockPromoteBulk(...args),
   },
 }));
@@ -41,8 +41,9 @@ vi.mock("@/lib/api/repositories", () => ({
   },
 }));
 
+const mockIsAdmin = { current: false };
 vi.mock("@/providers/auth-provider", () => ({
-  useAuth: () => ({ user: { is_admin: false } }),
+  useAuth: () => ({ user: { is_admin: mockIsAdmin.current } }),
 }));
 
 vi.mock("@/lib/error-utils", async () => {
@@ -63,14 +64,16 @@ const releaseRepo = {
   key: "maven-release",
   name: "Maven Release",
   format: "maven",
-  repo_type: "local",
+  repo_type: "local" as const,
   is_public: true,
   storage_used_bytes: 0,
   created_at: "2025-01-01",
   updated_at: "2025-01-01",
 };
 
-function renderDialog() {
+function renderDialog(
+  selectedArtifacts = [{ id: "a1", name: "art-1.0.0" } as StagingArtifact],
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -81,7 +84,7 @@ function renderDialog() {
         onOpenChange={() => {}}
         sourceRepoKey="stg"
         sourceRepoFormat="maven"
-        selectedArtifacts={[{ id: "a1", name: "art-1.0.0" } as StagingArtifact]}
+        selectedArtifacts={selectedArtifacts}
       />
     </QueryClientProvider>
   );
@@ -90,10 +93,7 @@ function renderDialog() {
 describe("PromotionDialog release-target linking (#658)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockListReleaseRepos.mockResolvedValue({
-      items: [releaseRepo],
-      pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
-    });
+    serveRepositories([releaseRepo, { ...releaseRepo, id: "npm-1", key: "npm-release", format: "npm" }]);
     mockPromoteBulk.mockResolvedValue({ promoted: 1, total: 1, failed: 0 });
   });
 
@@ -116,6 +116,13 @@ describe("PromotionDialog release-target linking (#658)", () => {
     );
   });
 
+  it("cannot promote an empty selection (#1511)", async () => {
+    mockGetReleaseTarget.mockResolvedValue(LINKED);
+    renderDialog([]);
+    await screen.findByText("Linked release target");
+    expect(screen.getByRole("button", { name: "Promote" })).toBeDisabled();
+  });
+
   it("falls back to the free picker when no target is linked", async () => {
     mockGetReleaseTarget.mockResolvedValue(UNLINKED);
     renderDialog();
@@ -123,8 +130,12 @@ describe("PromotionDialog release-target linking (#658)", () => {
     const combo = await screen.findByRole("combobox");
     expect(screen.queryByText("Linked release target")).not.toBeInTheDocument();
 
-    fireEvent.click(combo);
-    fireEvent.click(await screen.findByText(/maven-release \(Maven Release\)/));
+    // Only repositories of the source format are offered.
+    expect(Array.from((combo as HTMLSelectElement).options, (o) => o.text)).toEqual([
+      "",
+      "maven-release (Maven Release)",
+    ]);
+    fireEvent.change(combo, { target: { value: "maven-release" } });
     fireEvent.click(screen.getByRole("button", { name: "Promote" }));
 
     await waitFor(() =>
@@ -133,6 +144,107 @@ describe("PromotionDialog release-target linking (#658)", () => {
         expect.objectContaining({ target_repository: "maven-release" })
       )
     );
+  });
+});
+
+describe("PromotionDialog with a rejected artifact (artifact-keeper#7654)", () => {
+  const violating = {
+    id: "a1",
+    name: "art-1.0.0",
+    policy_status: "failing",
+    policy_result: {
+      passed: false,
+      action: "block",
+      violations: [{ rule: "cve", severity: "critical", message: "CVE-2026-0001" }],
+    },
+  } as unknown as StagingArtifact;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAdmin.current = true;
+    mockGetReleaseTarget.mockResolvedValue(LINKED);
+  });
+  afterEach(() => {
+    mockIsAdmin.current = false;
+  });
+
+  it("says that it will be refused and does not offer to skip the policy", async () => {
+    renderDialog([{ ...violating, policy_status: "rejected" }]);
+    expect(await screen.findByText(/1 of 1 selected was rejected/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Skip policy check/)).not.toBeInTheDocument();
+  });
+
+  it("still offers the override for policy violations alone", async () => {
+    renderDialog([violating]);
+    expect(await screen.findByLabelText(/Skip policy check/)).toBeInTheDocument();
+    expect(screen.queryByText(/rejected/)).not.toBeInTheDocument();
+  });
+});
+
+describe("PromotionDialog admin override after a refusal (#1432)", () => {
+  const item = (source: string, over: object) => ({
+    promoted: false,
+    source,
+    target: "rel/x",
+    policy_violations: [],
+    ...over,
+  });
+  const byRule = (rule: string) => ({
+    policy_violations: [{ rule, severity: "high", message: "no" }],
+  });
+  const artifacts = ["ok", "rule", "gate", "hold", "rejected", "marked"].map(
+    (id) => ({ id, name: id, policy_status: id === "marked" ? "rejected" : "pending" }) as StagingArtifact,
+  );
+  const results = [
+    item("stg/ok", { promoted: true }),
+    item("stg/rule", byRule("require-signature")),
+    item("stg/gate", { gate_results: [{ rule: "quality-gate", passed: false, reason: "grade F" }] }),
+    item("stg/hold", { message: "Artifact is quarantined" }),
+    item("stg/rejected", byRule("artifact-rejected")),
+    // the quality gate refuses before the rejection is looked at
+    item("stg/marked", { gate_results: [{ rule: "quality-gate", passed: false, reason: "grade F" }] }),
+  ];
+
+  async function promoteAndBeRefused() {
+    renderDialog(artifacts);
+    await screen.findByText("Linked release target");
+    fireEvent.click(screen.getByRole("button", { name: "Promote" }));
+    await screen.findByText("Promotion result");
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAdmin.current = true;
+    mockGetReleaseTarget.mockResolvedValue(LINKED);
+    mockPromoteBulk.mockResolvedValue({ total: 6, promoted: 1, failed: 5, results });
+  });
+  afterEach(() => {
+    mockIsAdmin.current = false;
+  });
+
+  it("repeats only what a policy refused, and only after the box is ticked", async () => {
+    await promoteAndBeRefused();
+    const again = screen.getByRole("button", { name: "Promote refused (2)" });
+    expect(again).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/Skip policy check/));
+    fireEvent.click(again);
+    await waitFor(() => expect(mockPromoteBulk).toHaveBeenCalledTimes(2));
+    expect(mockPromoteBulk.mock.calls[0][1].skip_policy_check).toBe(false);
+    expect(mockPromoteBulk.mock.calls[1]).toEqual([
+      "stg",
+      expect.objectContaining({
+        target_repository: "maven-release",
+        artifact_ids: ["rule", "gate"],
+        skip_policy_check: true,
+      }),
+    ]);
+  });
+
+  it("is not offered to anyone else", async () => {
+    mockIsAdmin.current = false;
+    await promoteAndBeRefused();
+    expect(screen.queryByLabelText(/Skip policy check/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Promote refused/ })).not.toBeInTheDocument();
   });
 });
 
@@ -245,7 +357,7 @@ describe("PromotionDialog gate results (conda walkthrough)", () => {
           ],
           gate_results: [
             { rule: "cve-severity-threshold", passed: false, reason: "Found 7 high; Found 1 critical" },
-            { rule: "license-compliance", passed: true, reason: "MIT allowed" },
+            { rule: "license-compliance", passed: true, reason: "no license is known" },
           ],
         },
       ],
@@ -256,7 +368,8 @@ describe("PromotionDialog gate results (conda walkthrough)", () => {
     expect(await screen.findByText(/Found 7 high; Found 1 critical/)).toBeInTheDocument();
     expect(screen.getByText("critical")).toBeInTheDocument();
     expect(screen.queryByTestId("promotion-violations")).toBeNull();
-    expect(screen.getByText("License allowed")).toBeInTheDocument();
+    // a passed rule does not mean that the license is allowed (artifact-keeper#7692)
+    expect(screen.getByText("License")).toBeInTheDocument();
   });
 });
 

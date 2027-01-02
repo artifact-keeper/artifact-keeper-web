@@ -63,6 +63,20 @@ export interface PolicyExecutionResult {
   bytes_matched: number | null;
   bytes_freed: number;
   errors: string[];
+  /**
+   * Cached files of remote repositories, counted separately from the fields
+   * above. `undefined` when the backend does not report them.
+   */
+  proxy_cache?: ProxyCacheResult;
+}
+
+export interface ProxyCacheResult {
+  entries_matched: number;
+  entries_removed: number;
+  bytes_matched: number;
+  bytes_freed: number;
+  /** Why the cache of a repository in scope was left alone. */
+  skipped_reason?: string | null;
 }
 
 /**

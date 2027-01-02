@@ -18,10 +18,11 @@ const GATE_LABELS: Record<string, string> = {
   "default-cve-policy": "Vulnerability scan (default policy)",
   "block-unscanned": "Scanned before promotion",
   "max-severity": "Vulnerability severity",
-  "license-compliance": "License allowed",
+  "license-compliance": "License",
   "max-artifact-age": "Artifact age",
   "min-staging-time": "Minimum time in staging",
   "policy-predicate": "Scan policy predicate",
+  "artifact-rejected": "Rejected by a reviewer",
 };
 
 export function gateLabel(rule: string): string {
@@ -42,6 +43,21 @@ export function promotionNeedsReview(result: BulkPromotionResponse): boolean {
           (!r.scan_state.verdict_carried || r.scan_state.acknowledgements_left_behind > 0)),
     )
   );
+}
+
+/**
+ * Whether an administrator may override this refusal with `skip_policy_check`:
+ * a quality gate, policy or promotion rule refused it. Other refusals (a hold,
+ * a missing approval, an existing file) name no rule and are not skipped, and
+ * a reviewer's rejection stands whatever the flag says.
+ */
+export function refusedByPolicy(result: PromotionResponse): boolean {
+  if (result.promoted) return false;
+  const rules = [
+    ...(result.gate_results ?? []).filter((g) => !g.passed),
+    ...result.policy_violations,
+  ].map((r) => r.rule);
+  return rules.length > 0 && !rules.includes("artifact-rejected");
 }
 
 function plural(count: number, noun: string): string {

@@ -69,7 +69,11 @@ const capturedAuthRef = { current: null as ReturnType<typeof useAuth> | null };
 
 function TestConsumer() {
   const auth = useAuth();
-  React.useEffect(() => {
+  // A layout effect runs in the same commit as the DOM update. A passive
+  // effect can run later, so a test that waited for the DOM could still call a
+  // method of the previous render, such as a retrySessionCheck that sees no
+  // busy session check and does nothing.
+  React.useLayoutEffect(() => {
     capturedAuthRef.current = auth;
   });
   return (
@@ -530,12 +534,6 @@ describe("AuthProvider", () => {
       expect(screen.getByTestId("authenticated").textContent).toBe("true");
       expect(screen.getByTestId("expires-at").textContent).toBe(expiresAt);
       expect(screen.getByTestId("must-change").textContent).toBe("true");
-      // capturedAuthRef is assigned in a passive effect, which can lag the
-      // DOM commit observed above. changePassword is the one context method
-      // that closes over `user` (and throws "Not authenticated" when a
-      // pre-auth closure is invoked), so also wait until the captured
-      // context itself comes from the authenticated render.
-      expect(capturedAuthRef.current?.isAuthenticated).toBe(true);
     });
 
     await act(async () => {
@@ -793,6 +791,27 @@ describe("AuthProvider", () => {
         configurable: true,
         value: originalLocation,
       });
+    });
+
+    it("goes to the login page with a notice after a password change (#1487)", async () => {
+      renderWithQuery(
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      );
+      await waitFor(() => expect(screen.getByTestId("authenticated").textContent).toBe("true"));
+
+      mockSdkChangePassword.mockResolvedValueOnce({ error: { message: "Too short" } });
+      await act(async () => {
+        await capturedAuthRef.current!.changePassword("old", "new").catch(() => {});
+      });
+      expect(mockAssign).not.toHaveBeenCalled();
+
+      mockSdkChangePassword.mockResolvedValueOnce({ error: null });
+      await act(async () => {
+        await capturedAuthRef.current!.changePassword("old", "new");
+      });
+      expect(mockAssign).toHaveBeenCalledWith("/login?password_changed=1");
     });
 
     async function signOut(): Promise<boolean> {

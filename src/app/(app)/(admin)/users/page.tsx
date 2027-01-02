@@ -14,6 +14,7 @@ import {
   Copy,
   Users,
   ShieldCheck,
+  ShieldOff,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -26,7 +27,9 @@ import {
 } from "@artifact-keeper/sdk";
 import { adminApi } from "@/lib/api/admin";
 import type { ApiKey } from "@/lib/api/profile";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { apiErrorMessage } from "@/lib/api/fetch";
+import { backendAtLeast, TOTP_RESET_MIN } from "@/lib/backend-version";
+import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { invalidateGroup } from "@/lib/query-keys";
 import { useAuth } from "@/providers/auth-provider";
 import type { User, CreateUserResponse } from "@/types";
@@ -55,6 +58,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AuthSourceBadge, getAuthProviderLabel } from "@/components/common/auth-source-badge";
+import { TokenExpiredBadge } from "@/components/common/token-expired-badge";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -101,6 +105,11 @@ const EMPTY_CREATE: CreateUserForm = {
 
 // -- page --
 
+/** The backend refuses a password reset for these: they have no local password. */
+function isExternalAccount(u: User): boolean {
+  return !!u.auth_provider && u.auth_provider !== "local";
+}
+
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -112,6 +121,7 @@ export default function UsersPage() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [tokensOpen, setTokensOpen] = useState(false);
   const [revokeTokenId, setRevokeTokenId] = useState<string | null>(null);
+  const [resetTotpUser, setResetTotpUser] = useState<User | null>(null);
 
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null);
@@ -139,7 +149,7 @@ export default function UsersPage() {
   // has to be server-side: this listing is paginated (#564), so dropping rows
   // from a page in the browser would leave `total` counting rows the page no
   // longer shows.
-  const { data: usersData, isLoading } = useQuery({
+  const { data: usersData, isLoading, error, refetch } = useQuery({
     queryKey: ["admin-users", page, pageSize],
     queryFn: () =>
       adminApi.listUsersPage({ page, perPage: pageSize, isServiceAccount: false }),
@@ -154,6 +164,13 @@ export default function UsersPage() {
     !!currentUser?.is_admin,
     (u) => u.username,
   );
+
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => adminApi.getHealth(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const canResetTotp = backendAtLeast(health?.version, TOTP_RESET_MIN);
 
   // -- mutations --
   const createMutation = useMutation({
@@ -258,6 +275,8 @@ export default function UsersPage() {
   const {
     data: userTokens,
     isLoading: tokensLoading,
+    error: tokensError,
+    refetch: refetchTokens,
   } = useQuery({
     queryKey: ["admin-user-tokens", selectedUser?.id],
     queryFn: () => adminApi.listUserTokens(selectedUser!.id),
@@ -276,6 +295,19 @@ export default function UsersPage() {
       setRevokeTokenId(null);
     },
     onError: mutationErrorToast("Failed to revoke token"),
+  });
+
+  const resetTotpMutation = useMutation({
+    mutationFn: (id: string) => adminApi.resetUserTotp(id),
+    onSuccess: () => {
+      toast.success("Two-factor authentication turned off");
+      setResetTotpUser(null);
+    },
+    onError: (err: unknown) => {
+      toast.error(
+        apiErrorMessage(err) ?? toUserMessage(err, "Failed to reset two-factor authentication")
+      );
+    },
   });
 
   // -- handlers --
@@ -424,18 +456,41 @@ export default function UsersPage() {
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Reset password for ${u.username}`}
-                onClick={() => handleResetPassword(u)}
-                disabled={isSelf(u)}
-              >
-                <KeyRound className="size-3.5" />
-              </Button>
+              {/* span wrapper so the tooltip also shows on the disabled button */}
+              <span className="inline-flex">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Reset password for ${u.username}`}
+                  onClick={() => handleResetPassword(u)}
+                  disabled={isSelf(u) || isExternalAccount(u)}
+                >
+                  <KeyRound className="size-3.5" />
+                </Button>
+              </span>
             </TooltipTrigger>
-            <TooltipContent>Reset Password</TooltipContent>
+            <TooltipContent>
+              {isExternalAccount(u)
+                ? "The password is managed by the identity provider"
+                : "Reset Password"}
+            </TooltipContent>
           </Tooltip>
+          {canResetTotp && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Reset 2FA for ${u.username}`}
+                  onClick={() => setResetTotpUser(u)}
+                  disabled={isSelf(u)}
+                >
+                  <ShieldOff className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Reset 2FA</TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -504,7 +559,7 @@ export default function UsersPage() {
         }
       />
 
-      {!isLoading && totalUsers === 0 ? (
+      {!isLoading && !error && totalUsers === 0 ? (
         <EmptyState
           icon={Users}
           title="No users yet"
@@ -530,6 +585,8 @@ export default function UsersPage() {
           }}
           pageSizeOptions={[20, 50, 100]}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           emptyMessage="No users found."
           rowKey={(u) => u.id}
         />
@@ -846,6 +903,22 @@ export default function UsersPage() {
         }}
       />
 
+      {/* Reset 2FA Confirm */}
+      <ConfirmDialog
+        open={!!resetTotpUser}
+        onOpenChange={(o) => {
+          if (!o) setResetTotpUser(null);
+        }}
+        title="Reset Two-Factor Authentication"
+        description={`This turns off two-factor authentication for "${resetTotpUser?.username}", deletes the backup codes and signs the user out everywhere. The user can set it up again after the next sign-in.`}
+        confirmText="Reset 2FA"
+        danger
+        loading={resetTotpMutation.isPending}
+        onConfirm={() => {
+          if (resetTotpUser) resetTotpMutation.mutate(resetTotpUser.id);
+        }}
+      />
+
       {/* User Tokens Dialog */}
       <Dialog
         open={tokensOpen}
@@ -876,6 +949,8 @@ export default function UsersPage() {
                 icon={Key}
                 title="No tokens"
                 description="This user has no API tokens."
+                error={tokensError}
+                onRetry={refetchTokens}
               />
             ) : (
               <div className="divide-y">
@@ -892,6 +967,7 @@ export default function UsersPage() {
                         <code className="rounded bg-muted px-1.5 py-0.5 text-xs shrink-0">
                           {token.key_prefix}...
                         </code>
+                        <TokenExpiredBadge expiresAt={token.expires_at} />
                       </div>
                       <TokenScopeBadges scopes={token.scopes} />
                       <div className="flex gap-4 text-xs text-muted-foreground">

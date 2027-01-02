@@ -73,6 +73,8 @@ describe("searchApi", () => {
         type: "package",
         repository_key: "npm-public",
         created_at: "2025-01-01",
+        quarantine_status: "quarantined",
+        quarantine_until: "2099-01-01T00:00:00Z",
       };
       const response = {
         items: [sdkItem],
@@ -106,9 +108,8 @@ describe("searchApi", () => {
             format: undefined,
             version: undefined,
             size_bytes: undefined,
-            is_quarantined: undefined,
-            quarantine_until: undefined,
-            quarantine_reason: undefined,
+            quarantine_status: "quarantined",
+            quarantine_until: "2099-01-01T00:00:00Z",
             created_at: "2025-01-01",
             highlights: undefined,
           },
@@ -137,13 +138,16 @@ describe("searchApi", () => {
 
   describe("checksumSearch", () => {
     it("calls SDK with checksum and algorithm", async () => {
-      // ChecksumArtifact (subset of full Artifact).
       const sdkArtifact = {
         id: "a1",
         name: "react.tgz",
         path: "react/react.tgz",
         repository_key: "npm",
         size_bytes: 100,
+        checksum_sha256: "abc123",
+        content_type: "application/gzip",
+        download_count: 7,
+        created_at: "2026-12-01T08:30:00Z",
       };
       mockChecksumSearch.mockResolvedValue({
         data: { artifacts: [sdkArtifact] },
@@ -169,10 +173,11 @@ describe("searchApi", () => {
           name: "react.tgz",
           version: undefined,
           size_bytes: 100,
-          checksum_sha256: "",
-          content_type: "",
-          download_count: 0,
-          created_at: "",
+          // Dropped by the adapter before #1450.
+          checksum_sha256: "abc123",
+          content_type: "application/gzip",
+          download_count: 7,
+          created_at: "2026-12-01T08:30:00Z",
         },
       ]);
     });

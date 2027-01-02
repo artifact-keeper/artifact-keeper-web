@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -158,8 +158,8 @@ vi.mock("@/components/ui/select", () => ({
 }));
 
 vi.mock("@/components/common/stat-card", () => ({
-  StatCard: ({ label, value, description }: any) => (
-    <div data-testid="stat-card">
+  StatCard: ({ label, value, description, color }: any) => (
+    <div data-testid="stat-card" data-color={color}>
       <span>{label}</span>
       <span data-testid="stat-value">{String(value)}</span>
       {description && <span>{description}</span>}
@@ -529,8 +529,8 @@ describe("BlastRadiusPage", () => {
     render(<BlastRadiusPage />);
 
     // Summary tiles
-    expect(screen.getByText("Affected artifacts")).toBeInTheDocument();
-    expect(screen.getByText("Affected repos")).toBeInTheDocument();
+    expect(screen.getByText("Downloaded affected artifacts")).toBeInTheDocument();
+    expect(screen.getByText("Repos with such downloads")).toBeInTheDocument();
     // "Downloaders" is both a tile label and a section heading.
     expect(screen.getAllByText("Downloaders").length).toBe(2);
     expect(screen.getByText("Distinct IPs")).toBeInTheDocument();
@@ -549,6 +549,65 @@ describe("BlastRadiusPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/restricted \(explicit acl\)/i)).toBeInTheDocument();
     expect(screen.getByText(/restricted \(roles\)/i)).toBeInTheDocument();
+  });
+
+  it("does not show a green zero while a repository holds the artifact (#1388)", () => {
+    searchParamsState.value = "cve=CVE-2021-44228";
+    queryState({
+      data: {
+        ...REPORT,
+        summary: {
+          affected_artifact_count: 0,
+          affected_repo_count: 0,
+          downloader_user_count: 0,
+          anonymous_download_present: false,
+          distinct_ip_count: 0,
+          total_download_count: 0,
+        },
+        downloaders: [],
+        total_downloaders: 0,
+      },
+    });
+    render(<BlastRadiusPage />);
+    for (const label of [
+      "Downloaded affected artifacts",
+      "Repos with such downloads",
+    ]) {
+      expect(screen.getByText(label).parentElement).toHaveAttribute("data-color", "blue");
+    }
+  });
+
+  describe("cached remote files (#1353)", () => {
+    const PROXY = {
+      coverage: "included",
+      affected_digest_count: 11,
+      affected_repo_count: 12,
+      download_count: 13,
+      downloader_user_count: 14,
+      anonymous_download_present: false,
+    };
+    const section = (proxy_exposure?: object) => {
+      searchParamsState.value = "cve=CVE-2021-44228";
+      queryState({ data: { ...REPORT, proxy_exposure } });
+      render(<BlastRadiusPage />);
+      return within(screen.getByRole("region", { name: "Cached remote files" }));
+    };
+
+    it("shows the exposure the server reports", () => {
+      const values = section(PROXY)
+        .getAllByTestId("stat-value")
+        .map((e) => e.textContent);
+      expect(values).toEqual(["11", "12", "14", "13"]);
+    });
+
+    it.each([
+      ["an older server", undefined, /^unknown\./i],
+      ["an artifact report", { ...PROXY, coverage: "not_applicable" }, /^not part of a report/i],
+    ])("shows no numbers for %s", (_, exposure, text) => {
+      const s = section(exposure);
+      expect(s.getByText(text)).toBeInTheDocument();
+      expect(s.queryByTestId("stat-value")).toBeNull();
+    });
   });
 
   it("renders downloaders with anonymous and unknown-user fallbacks", () => {
@@ -606,11 +665,14 @@ describe("BlastRadiusPage", () => {
     render(<BlastRadiusPage />);
 
     expect(
-      screen.getByText(/no repositories hold an affected artifact/i)
+      screen.getByText(/^no hosted repository holds an affected artifact\.$/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/no downloads of affected artifacts recorded/i)
     ).toBeInTheDocument();
+    // Without a repository the access query never runs; no endless spinner (#1455).
+    expect(screen.getByText(/there is no access to list/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("icon-Loader2")).toBeNull();
     expect(
       screen.queryByText(/anonymous downloads present/i)
     ).not.toBeInTheDocument();

@@ -11,6 +11,7 @@ import type {
   CiOidcProvider,
   CiOidcIdentityMapping,
 } from "@/types/ci-oidc";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -37,10 +38,8 @@ vi.mock("@/lib/api/ci-oidc", () => ({
   ciOidcApi: mockCiOidcApi,
 }));
 
-const mockUseRepositories = vi.fn();
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: (...args: unknown[]) => mockUseRepositories(...args),
-}));
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -150,6 +149,8 @@ const MOCK_PROVIDER: CiOidcProvider = {
   audience: "artifact-keeper",
   is_enabled: true,
   mapping_count: 1,
+  key_source: "discovery",
+  token_ttl_secs: 3600,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };
@@ -166,13 +167,10 @@ const MOCK_MAPPING: CiOidcIdentityMapping = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-const MOCK_REPOSITORIES = {
-  items: [
-    { id: "r1", key: "docker-local", name: "Docker Local" },
-    { id: "r2", key: "maven-local", name: "Maven Local" },
-  ],
-  pagination: { page: 1, per_page: 500, total: 2, total_pages: 1 },
-};
+const MOCK_REPOSITORIES = [
+  { id: "r1", key: "docker-local", name: "Docker Local" },
+  { id: "r2", key: "maven-local", name: "Maven Local" },
+];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -207,10 +205,7 @@ describe("CiOidcPage", () => {
     vi.clearAllMocks();
     mockCiOidcApi.list.mockResolvedValue([MOCK_PROVIDER]);
     mockCiOidcApi.listMappings.mockResolvedValue([MOCK_MAPPING]);
-    mockUseRepositories.mockReturnValue({
-      data: MOCK_REPOSITORIES,
-      isLoading: false,
-    });
+    serveRepositories(MOCK_REPOSITORIES);
 
     const mod = await import("../page");
     CiOidcPage = mod.default;
@@ -461,9 +456,29 @@ describe("CiOidcPage", () => {
       await screen.findByRole("button", { name: `Edit mapping ${mapping.name}` }),
     );
     await screen.findByText("Edit Identity Mapping");
-    const selects = screen.getAllByRole("combobox");
-    return { user, repoScopeSelect: selects[selects.length - 1] as HTMLSelectElement };
+    const scope = screen.getByRole("option", { name: /^All repositories/ }).closest("select")!;
+    return { user, repoScopeSelect: scope };
   }
+
+  it("changes a prefilled issuer with the provider type, but keeps a typed one (#1484)", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(await screen.findByRole("button", { name: /Add Provider/i }));
+    const issuer = (await screen.findByLabelText(/Issuer URL/i)) as HTMLInputElement;
+    const type = screen.getAllByRole("combobox")[0];
+    const choose = (value: string) => fireEvent.change(type, { target: { value } });
+
+    choose("github");
+    choose("gitlab");
+    expect(issuer.value).toBe("https://gitlab.com");
+    choose("github");
+    expect(issuer.value).toBe("https://token.actions.githubusercontent.com");
+
+    await user.clear(issuer);
+    await user.type(issuer, "https://git.example.com");
+    choose("gitlab");
+    expect(issuer.value).toBe("https://git.example.com");
+  });
 
   it("omits allowed_repo_ids when renaming an unrestricted mapping", async () => {
     const { user, repoScopeSelect } = await openMappingEdit({
@@ -490,32 +505,21 @@ describe("CiOidcPage", () => {
     expect(body).not.toHaveProperty("allowed_repo_ids");
   });
 
-  it("does not let a restricted mapping switch back to all repositories", async () => {
+  it("removes the restriction when a mapping is set back to all repositories (#1492)", async () => {
     const { user, repoScopeSelect } = await openMappingEdit(MOCK_MAPPING);
-
-    const allOption = screen.getByRole("option", {
-      name: "All repositories",
-    }) as HTMLOptionElement;
-    expect(allOption.disabled).toBe(true);
-    expect(
-      screen.getByText(/not supported yet \(artifact-keeper#4198\)/),
-    ).toBeTruthy();
-
-    // Even if the value is forced, nothing is sent to the server.
     fireEvent.change(repoScopeSelect, { target: { value: "all" } });
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
-    expect(mockCiOidcApi.updateMapping).not.toHaveBeenCalled();
-    expect(
-      screen.getAllByText(/not supported yet \(artifact-keeper#4198\)/),
-    ).toHaveLength(2);
+
+    await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalled());
+    expect(mockCiOidcApi.updateMapping.mock.calls[0][2]).toHaveProperty("allowed_repo_ids", null);
   });
 
   it("sends the selected repository ids in selected mode, including an empty list", async () => {
     const { user } = await openMappingEdit(MOCK_MAPPING);
 
-    const checkboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(checkboxes.map((c) => c.checked)).toEqual([true, false]);
-    await user.click(checkboxes[1]);
+    expect(screen.getByRole("button", { name: "Remove docker-local" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Repositories" }), { target: { value: "r2" } });
+    expect(screen.getByRole("button", { name: "Remove maven-local" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
 
     await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalledTimes(1));
@@ -527,7 +531,7 @@ describe("CiOidcPage", () => {
       await screen.findByRole("button", { name: "Edit mapping Prod Deployment" }),
     );
     await screen.findByText("Edit Identity Mapping");
-    await user.click((screen.getAllByRole("checkbox") as HTMLInputElement[])[0]);
+    await user.click(screen.getByRole("button", { name: "Remove docker-local" }));
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
 
     await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalledTimes(2));

@@ -1,3 +1,4 @@
+import { offContract } from "../../../../contract/off-contract";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/sdk-client", () => ({}));
@@ -29,14 +30,15 @@ describe("settingsApi", () => {
   // Password policy tests (existing)
   // -------------------------------------------------------------------------
 
-  it("getPasswordPolicy returns defaults when server has no policy fields", async () => {
+  it("getPasswordPolicy returns null when the server reports no policy (#1379)", async () => {
+    offContract("older backend");
     mockGetSettings.mockResolvedValue({
       data: { storage_backend: "fs", storage_path: "/data" },
       error: undefined,
     });
     const mod = await import("../settings");
     const policy = await mod.settingsApi.getPasswordPolicy();
-    expect(policy).toEqual(mod.settingsApi.DEFAULT_PASSWORD_POLICY);
+    expect(policy).toBeNull();
   });
 
   it("getPasswordPolicy extracts nested password_policy object", async () => {
@@ -55,10 +57,10 @@ describe("settingsApi", () => {
     });
     const mod = await import("../settings");
     const policy = await mod.settingsApi.getPasswordPolicy();
-    expect(policy.min_length).toBe(12);
-    expect(policy.require_uppercase).toBe(false);
-    expect(policy.require_special).toBe(true);
-    expect(policy.history_count).toBe(10);
+    expect(policy?.min_length).toBe(12);
+    expect(policy?.require_uppercase).toBe(false);
+    expect(policy?.require_special).toBe(true);
+    expect(policy?.history_count).toBe(10);
   });
 
   it("getPasswordPolicy reads flat password_min_length field", async () => {
@@ -68,7 +70,8 @@ describe("settingsApi", () => {
     });
     const mod = await import("../settings");
     const policy = await mod.settingsApi.getPasswordPolicy();
-    expect(policy.min_length).toBe(16);
+    // Nothing is filled in for the rules the server did not mention (#1379).
+    expect(policy).toEqual({ min_length: 16 });
   });
 
   it("getPasswordPolicy reads flat password_history_count field", async () => {
@@ -78,7 +81,7 @@ describe("settingsApi", () => {
     });
     const mod = await import("../settings");
     const policy = await mod.settingsApi.getPasswordPolicy();
-    expect(policy.history_count).toBe(3);
+    expect(policy?.history_count).toBe(3);
   });
 
   it("getPasswordPolicy throws on SDK error (#347)", async () => {
@@ -129,7 +132,7 @@ describe("settingsApi", () => {
     });
     const mod = await import("../settings");
     const policy = await mod.settingsApi.getPasswordPolicy();
-    expect(policy.min_length).toBe(20);
+    expect(policy?.min_length).toBe(20);
   });
 
   // -------------------------------------------------------------------------
@@ -421,7 +424,7 @@ describe("settingsApi", () => {
     expect(all.storageSettings.storage_backend).toBe("s3");
     expect(all.storageSettings.storage_path).toBe("/data/storage");
     expect(all.storageSettings.max_upload_size_bytes).toBe(1_073_741_824);
-    expect(all.passwordPolicy.min_length).toBe(12);
+    expect(all.passwordPolicy?.min_length).toBe(12);
     expect(all.smtpConfig.host).toBe("mail.example.com");
     expect(all.smtpConfig.tls_mode).toBe("tls");
     expect(all.environment).toBe("staging");

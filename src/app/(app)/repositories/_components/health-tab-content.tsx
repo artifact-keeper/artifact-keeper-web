@@ -8,6 +8,8 @@ import { HealthBadge, UNRATED_EXPLANATION } from "@/components/health-badge";
 
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ListError } from "@/components/common/list-error";
+import { isNotFoundError } from "@/lib/error-utils";
 
 interface HealthTabContentProps {
   artifact: Artifact;
@@ -16,7 +18,9 @@ interface HealthTabContentProps {
 const SCORE_COMPONENTS = [
   {
     key: "security_score" as const,
-    label: "Security",
+    label: "Repository security",
+    // The server takes this value from the repository, not from the file (#1391).
+    note: "The security score of the whole repository. For this file's own findings see the Security tab.",
     weight: "40%",
     icon: ShieldCheck,
     color: "text-emerald-600 dark:text-emerald-400",
@@ -53,7 +57,7 @@ const SCORE_COMPONENTS = [
 ];
 
 export function HealthTabContent({ artifact }: HealthTabContentProps) {
-  const { data: health, isLoading, error } = useQuery({
+  const { data: health, isLoading, error, refetch } = useQuery({
     queryKey: ["artifact-health", artifact.id],
     queryFn: () => qualityGatesApi.getArtifactHealth(artifact.id),
     retry: false,
@@ -71,7 +75,11 @@ export function HealthTabContent({ artifact }: HealthTabContentProps) {
     );
   }
 
-  if (error || !health) {
+  if (error && !health && !isNotFoundError(error)) {
+    return <ListError title="Couldn't load the health data" error={error} onRetry={refetch} />;
+  }
+
+  if (!health) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
         <HeartPulse className="size-8 mb-2 opacity-40" />
@@ -174,6 +182,9 @@ export function HealthTabContent({ artifact }: HealthTabContentProps) {
                 value={value ?? 0}
                 className={`h-2 ${comp.progressColor}`}
               />
+              {"note" in comp && (
+                <p className="text-xs text-muted-foreground">{comp.note}</p>
+              )}
             </div>
           );
         })}

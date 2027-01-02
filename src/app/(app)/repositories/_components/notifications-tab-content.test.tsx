@@ -672,8 +672,8 @@ describe("NotificationsTabContent", () => {
   // WEBHOOK_EVENTS constant
   // -----------------------------------------------------------------------
 
-  it("exports WEBHOOK_EVENTS with 12 event types", () => {
-    expect(WEBHOOK_EVENTS).toHaveLength(12);
+  it("exports WEBHOOK_EVENTS with 13 event types", () => {
+    expect(WEBHOOK_EVENTS).toHaveLength(13);
     expect(WEBHOOK_EVENTS.map((e) => e.value)).toContain("artifact_uploaded");
     expect(WEBHOOK_EVENTS.map((e) => e.value)).toContain("build_completed");
     expect(WEBHOOK_EVENTS.map((e) => e.value)).toContain("repository_deleted");
@@ -697,7 +697,7 @@ describe("NotificationsTabContent", () => {
       isLoading: false,
     };
     render(<NotificationsTabContent repositoryId="repo-456" />);
-    expect(mockList).toHaveBeenCalledWith({ repository_id: "repo-456" });
+    expect(mockList).toHaveBeenCalledWith({ repository_id: "repo-456", page: 1, per_page: 20 });
   });
 
   // -----------------------------------------------------------------------

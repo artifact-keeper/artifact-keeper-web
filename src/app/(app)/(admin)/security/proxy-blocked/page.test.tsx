@@ -214,6 +214,20 @@ describe("ProxyBlockedPage", () => {
     });
   });
 
+  it.each([
+    [19, "+16 more"],
+    [20, "+17 or more"],
+  ])("with %i advisories says %s (#1462)", async (sent, text) => {
+    const cve_ids = Array.from({ length: sent }, (_, i) => `CVE-2024-${1000 + i}`);
+    api.list.mockResolvedValue({
+      items: [{ ...ITEM, cve_ids }],
+      pagination: PAGINATION,
+      would_block_summary: null,
+    });
+    renderPage();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it("passes the repository and severity filters on", async () => {
     renderPage();
     await screen.findByText("x-1.0.whl");

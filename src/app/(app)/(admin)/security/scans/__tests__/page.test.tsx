@@ -9,13 +9,11 @@ const {
   mockUseMutation,
   mockRouterPush,
   mockListScans,
-  mockUseRepositories,
 } = vi.hoisted(() => ({
   mockUseQuery: vi.fn(),
   mockUseMutation: vi.fn(),
   mockRouterPush: vi.fn(),
   mockListScans: vi.fn(),
-  mockUseRepositories: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -29,15 +27,12 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@/lib/sdk-client", () => ({}));
-vi.mock("@artifact-keeper/sdk", () => ({ listScanConfigs: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api/security", () => ({
   securityApi: { listScans: mockListScans, triggerScan: vi.fn() },
 }));
 vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: { list: vi.fn() } }));
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: (...args: unknown[]) => mockUseRepositories(...args),
-}));
+vi.mock("@/components/common/repository-picker");
 
 // lucide-react is left real: these icons render as plain SVG in jsdom and
 // nothing here asserts on them.
@@ -183,13 +178,13 @@ function scan(over: Record<string, unknown> = {}) {
 
 let lastStatusSent: string | undefined;
 
-function setup(items: unknown[], total = items.length, isError = false) {
+function setup(items: unknown[] | undefined, total = items?.length ?? 0, isError = false) {
   lastStatusSent = undefined;
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey[1] === "scans") {
       lastStatusSent = opts.queryKey[4];
       return {
-        data: { items, total },
+        data: items && { items, total },
         isLoading: false,
         isFetching: false,
         isError,
@@ -204,7 +199,6 @@ describe("SecurityScansPage not_applicable rows", () => {
   beforeEach(() => {
     mockUseQuery.mockReset();
     mockUseMutation.mockReturnValue({ mutate: vi.fn(), isPending: false });
-    mockUseRepositories.mockReturnValue({ data: { items: [] } });
     mockRouterPush.mockReset();
   });
   afterEach(cleanup);
@@ -287,10 +281,18 @@ describe("SecurityScansPage not_applicable rows", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no notice and no rows when the listing failed", () => {
-    setup([scan({ id: "na", status: "not_applicable" })], 1, true);
+  it("shows the error and neither a notice nor an empty table when the listing failed", () => {
+    setup(undefined, 0, true);
     render(<SecurityScansPage />);
-    expect(screen.getByTestId("empty")).toBeInTheDocument();
+    expect(screen.getByTestId("scans-error")).toHaveTextContent("bad status");
+    expect(screen.queryByTestId("scans-table")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps the rows when only a refresh failed (#1384)", () => {
+    setup([scan({ id: "old" })], 1, true);
+    render(<SecurityScansPage />);
+    expect(screen.getByTestId("scans-error")).toHaveTextContent("Couldn't refresh");
+    expect(screen.getByTestId("row-old")).toBeInTheDocument();
   });
 });

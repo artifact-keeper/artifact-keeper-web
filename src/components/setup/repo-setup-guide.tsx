@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+
 import type { Repository, RepositoryType } from "@/types";
 
 import {
@@ -9,6 +11,9 @@ import {
   TabsContent,
 } from "@/components/ui/tabs";
 import { CopyButton } from "@/components/common/copy-button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { signingApi } from "@/lib/api/signing";
+import { useAuth } from "@/providers/auth-provider";
 import { repodataRootExample } from "@/lib/rpm-repodata";
 import { resolveVisibility } from "@/lib/repo-visibility";
 import { isRemoteMcpRepo, mcpRegistryBaseUrl } from "@/lib/mcp/format";
@@ -20,6 +25,8 @@ export interface SetupStep {
   /** Omitted for a plain note (e.g. a feature that is unavailable for this repo type). */
   code?: string;
   description?: string;
+  /** An upload, or its preparation: shown only where the server accepts it (#1454). */
+  publish?: boolean;
 }
 
 /** A single client variant for a repository format (e.g. Maven vs. Gradle for a
@@ -86,7 +93,7 @@ function getJvmClientVariants(repoKey: string): SetupClientVariant[] {
     code: `${gradleId}Username=YOUR_USERNAME
 ${gradleId}Password=YOUR_TOKEN`,
   };
-  const gradlePublish: SetupStep = { title: "Publish artifacts", code: "gradle publish" };
+  const gradlePublish: SetupStep = { title: "Publish artifacts", code: "gradle publish", publish: true };
 
   return [
     {
@@ -120,7 +127,7 @@ ${gradleId}Password=YOUR_TOKEN`,
   <version>1.0.0</version>
 </dependency>`,
         },
-        { title: "Deploy artifacts", code: "mvn deploy" },
+        { title: "Deploy artifacts", code: "mvn deploy", publish: true },
       ],
     },
     {
@@ -187,7 +194,7 @@ password=YOUR_TOKEN`,
 resolvers += "${repoKey}" at "${repoUrl}"
 libraryDependencies += "com.example" %% "your-artifact" % "1.0.0"`,
         },
-        { title: "Publish artifacts", code: "sbt publish" },
+        { title: "Publish artifacts", code: "sbt publish", publish: true },
       ],
     },
   ];
@@ -269,7 +276,7 @@ npmRegistries:
           code: npmCliConfig,
         },
         { title: "Install a package", code: `npm install ${installExample}` },
-        { title: "Publish a package", code: `npm publish --registry ${registryUrl}` },
+        { title: "Publish a package", code: `npm publish --registry ${registryUrl}`, publish: true },
       ],
     },
     {
@@ -282,7 +289,7 @@ npmRegistries:
           code: yarnrcConfig,
         },
         { title: "Install a package", code: `yarn add ${installExample}` },
-        { title: "Publish a package", code: "yarn npm publish" },
+        { title: "Publish a package", code: "yarn npm publish", publish: true },
       ],
     },
     {
@@ -295,7 +302,7 @@ npmRegistries:
           code: npmrcConfig,
         },
         { title: "Install a package", code: `pnpm add ${installExample}` },
-        { title: "Publish a package", code: `pnpm publish --registry ${registryUrl}` },
+        { title: "Publish a package", code: `pnpm publish --registry ${registryUrl}`, publish: true },
       ],
     },
     {
@@ -308,7 +315,7 @@ npmRegistries:
           code: npmrcConfig,
         },
         { title: "Install a package", code: `bun add ${installExample}` },
-        { title: "Publish a package", code: `bun publish --registry ${registryUrl}` },
+        { title: "Publish a package", code: `bun publish --registry ${registryUrl}`, publish: true },
       ],
     },
   ];
@@ -401,6 +408,7 @@ poetry config http-basic.${repoKey} __token__ YOUR_TOKEN`,
         },
         {
           title: "Publish a package",
+          publish: true,
           code: `poetry publish --repository ${repoKey}`,
         },
       ],
@@ -448,6 +456,7 @@ verify_ssl = true`,
       steps: [
         {
           title: "Configure repository",
+          publish: true,
           description:
             "Add to ~/.pypirc. Use `__token__` as the username for an access token; otherwise use your login:",
           code: `[distutils]
@@ -461,6 +470,7 @@ password = YOUR_TOKEN`,
         },
         {
           title: "Upload a distribution",
+          publish: true,
           code: `twine upload --repository ${repoKey} dist/*`,
         },
       ],
@@ -776,18 +786,21 @@ function getMcpClientVariants(repo: Repository): SetupClientVariant[] {
     },
   ];
 
-  const policyStep: SetupStep =
-    repo.mcp_package_policy === "open"
-      ? {
-          title: "Open catalog",
-          description:
-            "This repository's package policy is open: packages[] is stored and served as published, and nothing is resolved or gated.",
-        }
-      : {
-          title: "Publish the package first",
-          description:
-            "Under the own-repos package policy every package must already be in Artifact Keeper: publish (or pull through a Remote) your package to Artifact Keeper first, then publish the server.json. A refused publish answers 422 with one line naming the entry and the fix: mcp_external_registry (no backing repository for the registryType, mcpb included, or a registryBaseUrl or image host outside this instance), mcp_package_not_found (that exact version, tag or digest is not in the backing repository; pull it through first), mcp_package_version_unpinned (an npm, PyPI, NuGet or Cargo entry without version), mcp_oci_floating_tag (:latest or no tag), mcp_oci_legacy_fields (version, registryBaseUrl or fileSha256 on an OCI entry) and mcp_oci_not_an_image.",
-        };
+  // Both policies resolve and gate every package. `open` only accepts one that
+  // names another registry as well.
+  const open = repo.mcp_package_policy === "open";
+  const policyStep: SetupStep = {
+    title: "Publish the package first",
+    description: `Every package must already be in Artifact Keeper: publish (or pull through a Remote) your package to Artifact Keeper first, then publish the server.json. ${
+      open
+        ? "This repository's package policy is open: an entry may also name another registry. The package is still looked up by name and version in the backing repository, served from there and gated, so the same name has to mean the same package."
+        : "The package policy of this repository is own-repos: an entry may not name another registry."
+    } A refused publish answers 422 with one line naming the entry and the fix: mcp_external_registry (no backing repository for the registryType, mcpb included, or ${
+      open
+        ? "another registry than the upstream of the Remote that holds the package"
+        : "a registryBaseUrl or image host outside this instance"
+    }), mcp_package_not_found (that exact version, tag or digest is not in the backing repository; pull it through first), mcp_package_version_unpinned (an npm, PyPI, NuGet or Cargo entry without version), mcp_oci_floating_tag (:latest or no tag), mcp_oci_legacy_fields (version, registryBaseUrl or fileSha256 on an OCI entry) and mcp_oci_not_an_image.`,
+  };
 
   const publishVariant: SetupClientVariant = isRemoteMcpRepo(repo)
     ? {
@@ -865,8 +878,47 @@ mcp-publisher publish`,
 
 /** Generate repo-specific setup content based on format. JVM, npm, PyPI, and
  *  conda formats return a set of client variants (rendered as tabs); all other
- *  formats return a flat list of steps. */
-export function getRepoSetupContent(repo: Repository): RepoSetupContent {
+ *  formats return a flat list of steps. `aptSigned` says whether a Debian
+ *  repository has a signing key; leave it out when that is not known. */
+export function getRepoSetupContent(repo: Repository, aptSigned?: boolean): RepoSetupContent {
+  const content = getAllSetupContent(repo, aptSigned);
+  if (acceptsPublish(repo)) return content;
+  if (content.kind === "steps") {
+    return { kind: "steps", steps: replacePublishSteps(content.steps, repo) };
+  }
+  return {
+    ...content,
+    variants: content.variants.map((v) => {
+      // The Publish tab of an agent plugin or MCP repository is about nothing
+      // else. A remote MCP repository has an Approvals tab under this key.
+      const steps = v.label === "Publish" ? v.steps.map((s) => ({ ...s, publish: true })) : v.steps;
+      return { ...v, steps: replacePublishSteps(steps, repo) };
+    }),
+  };
+}
+
+/**
+ * The server answers an upload to a remote repository with 405 and to a
+ * virtual one with 400. The exception is an npm virtual repository, which
+ * passes a publish on to its first hosted member that the user may write.
+ */
+function acceptsPublish(repo: Repository): boolean {
+  if (repo.repo_type === "virtual") return ["npm", "yarn", "pnpm"].includes(repo.format);
+  return repo.repo_type !== "remote";
+}
+
+/** Put one note in the place of the publish steps. */
+function replacePublishSteps(steps: SetupStep[], repo: Repository): SetupStep[] {
+  const first = steps.findIndex((s) => s.publish);
+  if (first < 0) return steps;
+  const note: SetupStep = {
+    title: "Publish to a hosted repository",
+    description: `This ${repo.repo_type} repository refuses uploads. Publish to a local or staging repository instead and follow the setup guide of that repository.`,
+  };
+  return steps.flatMap((s, i) => (i === first ? [note] : s.publish ? [] : [s]));
+}
+
+function getAllSetupContent(repo: Repository, aptSigned?: boolean): RepoSetupContent {
   if (repo.format === "maven" || repo.format === "gradle" || repo.format === "sbt") {
     return {
       kind: "variants",
@@ -905,11 +957,81 @@ export function getRepoSetupContent(repo: Repository): RepoSetupContent {
   if (repo.format === "mcp") {
     return { kind: "variants", variants: getMcpClientVariants(repo), defaultKey: "vscode" };
   }
-  return { kind: "steps", steps: getRepoSetupSteps(repo) };
+  return { kind: "steps", steps: getRepoSetupSteps(repo, aptSigned) };
+}
+
+/**
+ * apt refuses a repository without a signature it can check. A remote
+ * repository passes the signed Release of its upstream on unchanged. Any other
+ * has a signature only if a key is set up (`signed`, undefined if not known).
+ */
+function getAptSetupSteps(repo: Repository, signed?: boolean): SetupStep[] {
+  const url = `${REGISTRY_URL}/debian/${repo.key}`;
+  const isPublic = resolveVisibility(repo) === "public";
+  const isRemote = repo.repo_type === "remote";
+  const unsigned = !isRemote && signed === false;
+  const keyring = isRemote
+    ? "/usr/share/keyrings/debian-archive-keyring.gpg"
+    : "/etc/apt/keyrings/artifact-keeper.gpg.asc";
+  const upstreamKeyNote =
+    repo.repo_type === "virtual"
+      ? " An index that comes from a remote member is signed by its upstream, so apt needs the key of that upstream instead."
+      : "";
+
+  const steps: SetupStep[] = [];
+  if (!isPublic) {
+    steps.push({
+      title: "Give apt your credentials",
+      description:
+        "This repository is not public. Create /etc/apt/auth.conf.d/artifact-keeper.conf, readable by root only (chmod 600), with this line:",
+      code: `machine ${url}/ login YOUR_USERNAME password YOUR_TOKEN`,
+    });
+  }
+  if (isRemote) {
+    steps.push({
+      title: "Use the signing key of the upstream",
+      description: `This repository passes on the index that its upstream signed, so apt needs the key of the upstream. The steps below use the key of the Debian archive, which Debian installs with the package debian-archive-keyring. For another upstream, put in the path of its key.`,
+    });
+  } else if (unsigned) {
+    steps.push({
+      title: "This repository has no signing key",
+      description: `apt refuses a repository without a signature. An administrator can add a GPG key under Repository Signing in the Settings tab of this repository; this page then shows how to install it.${upstreamKeyNote} The steps below work without a key, but they switch the signature check of apt off for this repository: apt then installs, with root rights, whatever it is sent, and cannot notice a package that was changed on the way or on the server. Use them only for a test.`,
+    });
+  } else {
+    steps.push({
+      title: "Add repository signing key",
+      description: `The download fails with error 404 if no signing key is set up for this repository. apt then refuses the repository until an administrator adds one.${upstreamKeyNote}`,
+      code: `sudo mkdir -m 0755 -p /etc/apt/keyrings
+sudo curl -fL ${isPublic ? "" : "-u YOUR_USERNAME:YOUR_TOKEN "}-o ${keyring} ${url}/gpg-key.asc`,
+    });
+  }
+  const noCheck = unsigned ? " This switches the signature check off." : "";
+  return [
+    ...steps,
+    {
+      title: "Add APT repository (single-line, old)",
+      description: `Add to /etc/apt/sources.list.d/artifact-keeper.list:${noCheck}`,
+      code: `deb [${unsigned ? "trusted=yes" : `signed-by=${keyring}`}] ${url}/ stable main`,
+    },
+    {
+      title: "Add APT repository (DEB822, modern)",
+      description: `Instead of the single line, add to /etc/apt/sources.list.d/artifact-keeper.sources:${noCheck}`,
+      code: `Types: deb
+URIs: ${url}
+Suites: stable
+Components: main
+${unsigned ? "Trusted: yes" : `Signed-By: ${keyring}`}`,
+    },
+    {
+      title: "Update and install",
+      code: `sudo apt update
+sudo apt install <package-name>`,
+    },
+  ];
 }
 
 /** Generate repo-specific setup steps for non-JVM formats. */
-function getRepoSetupSteps(repo: Repository): SetupStep[] {
+function getRepoSetupSteps(repo: Repository, aptSigned?: boolean): SetupStep[] {
   const repoKey = repo.key;
 
   switch (repo.format) {
@@ -962,10 +1084,12 @@ mise install --locked`,
         },
         {
           title: "Tag an image",
+          publish: true,
           code: `docker tag my-image:latest ${REGISTRY_HOST}/${repoKey}/my-image:latest`,
         },
         {
           title: "Push an image",
+          publish: true,
           code: `docker push ${REGISTRY_HOST}/${repoKey}/my-image:latest`,
         },
         {
@@ -983,6 +1107,7 @@ mise install --locked`,
         },
         {
           title: "Upload an image",
+          publish: true,
           code: `curl -X PUT -u admin:password \\
   -H "Content-Type: application/x-xz" \\
   --data-binary @image.tar.xz \\
@@ -1008,6 +1133,7 @@ token = "YOUR_TOKEN"`,
         },
         {
           title: "Publish a crate",
+          publish: true,
           code: `cargo publish --registry ${repoKey}`,
         },
         {
@@ -1018,7 +1144,8 @@ my-crate = { version = "0.1", registry = "${repoKey}" }`,
         },
       ];
     case "helm":
-    case "helm_oci":
+      // The index and the ChartMuseum upload. The backend refuses an OCI push
+      // to this format (artifact-keeper#3150).
       return [
         {
           title: "Add Helm repository",
@@ -1027,11 +1154,32 @@ helm repo update`,
         },
         {
           title: "Push a chart",
-          code: `helm push my-chart-0.1.0.tgz oci://${REGISTRY_HOST}/${repoKey}/`,
+          publish: true,
+          description: "helm push works only with Helm OCI repositories. Upload the packaged chart here:",
+          code: `curl --fail-with-body -u YOUR_USERNAME:YOUR_TOKEN \\
+  -F "chart=@my-chart-0.1.0.tgz" \\
+  ${REGISTRY_URL}/helm/${repoKey}/api/charts`,
         },
         {
           title: "Install a chart",
           code: `helm install my-release ${repoKey}/my-chart`,
+        },
+      ];
+    case "helm_oci":
+      // No `helm repo add`: the backend serves no index.yaml for this format.
+      return [
+        {
+          title: "Login to registry",
+          code: `helm registry login ${REGISTRY_HOST}`,
+        },
+        {
+          title: "Push a chart",
+          publish: true,
+          code: `helm push my-chart-0.1.0.tgz oci://${REGISTRY_HOST}/${repoKey}/`,
+        },
+        {
+          title: "Install a chart",
+          code: `helm install my-release oci://${REGISTRY_HOST}/${repoKey}/my-chart --version 0.1.0`,
         },
       ];
     case "nuget":
@@ -1043,6 +1191,7 @@ helm repo update`,
         },
         {
           title: "Push a package",
+          publish: true,
           code: `dotnet nuget push MyPackage.1.0.0.nupkg --source ${repoKey} --api-key YOUR_TOKEN`,
         },
         {
@@ -1076,6 +1225,7 @@ helm repo update`,
         },
         {
           title: "Publish a package",
+          publish: true,
           code: `dart pub publish`,
         },
       ];
@@ -1100,36 +1250,12 @@ export GONOSUMCHECK=*`,
         },
         {
           title: "Push a gem",
+          publish: true,
           code: `gem push my-gem-0.1.0.gem --host ${REGISTRY_URL}/gems/${repoKey}/`,
         },
       ];
     case "debian":
-      return [
-        {
-          title: "Add repository signing key",
-          code: `sudo mkdir -m 0755 -p /etc/apt/keyrings
-sudo curl -Lo /etc/apt/keyrings/artifact-keeper.gpg.asc ${REGISTRY_URL}/debian/${repoKey}/gpg-key.asc`,
-        },
-        {
-          title: "Add APT repository (single-line, old)",
-          description: "Add to /etc/apt/sources.list.d/artifact-keeper.list:",
-          code: `deb [signed-by=/etc/apt/keyrings/artifact-keeper.gpg.asc] ${REGISTRY_URL}/debian/${repoKey}/ stable main`,
-        },
-        {
-          title: "Add APT repository (DEB822, modern)",
-          description: "Add to /etc/apt/sources.list.d/artifact-keeper.sources:",
-          code: `Types: deb
-URIs: ${REGISTRY_URL}/debian/${repoKey}
-Suites: stable
-Components: main
-Signed-By: /etc/apt/keyrings/artifact-keeper.gpg.asc`,
-        },
-        {
-          title: "Update and install",
-          code: `sudo apt update
-sudo apt install <package-name>`,
-        },
-      ];
+      return getAptSetupSteps(repo, aptSigned);
     case "rpm":
       if ((repo.repodata_depth ?? 0) > 0) {
         const depth = repo.repodata_depth ?? 0;
@@ -1218,6 +1344,52 @@ gpgcheck=0`,
           code: `apk add <package-name>`,
         },
       ];
+    case "pacman": {
+      if (repo.repo_type === "remote" || repo.repo_type === "virtual") {
+        return [
+          {
+            title: "pacman needs a hosted repository",
+            description: `The server serves pacman packages from local and staging repositories only. This ${repo.repo_type} repository answers pacman with an error.`,
+          },
+        ];
+      }
+      const isPublic = resolveVisibility(repo) === "public";
+      const url = `${REGISTRY_URL}/pacman/${repoKey}`;
+      const serverUrl = isPublic ? url : url.replace("://", "://YOUR_USERNAME:YOUR_TOKEN@");
+      const curlAuth = isPublic ? "" : "-u YOUR_USERNAME:YOUR_TOKEN ";
+      const packageFile = "my-package-1.0.0-1-x86_64.pkg.tar.zst";
+      const upload = `curl --fail-with-body -H "Authorization: Bearer YOUR_TOKEN" \\\n  -T`;
+      return [
+        {
+          title: "Trust the signing key of the repository",
+          description:
+            "Only for a repository with a signing key, which signs the package database. The download fails with error 404 if there is none: skip this step then. The second command shows the key ID to put into the last one.",
+          code: `curl -fL ${curlAuth}-o artifact-keeper.asc ${url}/gpg-key.asc
+gpg --show-keys artifact-keeper.asc
+sudo pacman-key --add artifact-keeper.asc
+sudo pacman-key --lsign-key <key-id>`,
+        },
+        {
+          title: "Add the repository",
+          description: `Add to /etc/pacman.conf. ${isPublic ? "" : "This repository is not public, so the address carries your credentials (percent-encode any @ or : in them). Every user of the machine can read this file, so use a token that can only read. "}With this SigLevel, pacman refuses a package without a signature. Import the public key of whoever signs your packages with pacman-key as well. SigLevel = Optional would accept packages without a signature: pacman then installs them with root rights and cannot notice that one was changed.`,
+          code: `[${repoKey}]
+SigLevel = Required DatabaseOptional
+Server = ${serverUrl}/$arch`,
+        },
+        {
+          title: "Upload a package",
+          publish: true,
+          description:
+            "Keep the file name that makepkg gave the package; the server refuses any other. Upload the package first, then its signature (makepkg --sign).",
+          code: `${upload} ${packageFile} ${url}/${packageFile}
+${upload} ${packageFile}.sig ${url}/${packageFile}.sig`,
+        },
+        {
+          title: "Install a package",
+          code: "sudo pacman -Syu <package-name>",
+        },
+      ];
+    }
     case "vscode": {
       // The gateway serves the VSCodium/code-server gallery-service contract
       // under /vscode/<repoKey>/... ; official VS Code additionally exposes
@@ -1350,6 +1522,7 @@ buf dep update`,
       return [
         {
           title: "Upload an artifact",
+          publish: true,
           code: `curl -X PUT -H "Authorization: Bearer YOUR_TOKEN" \\
   -T ./my-file.tar.gz \\
   ${REGISTRY_URL}/api/v1/repositories/${repoKey}/artifacts/my-file.tar.gz`,
@@ -1412,8 +1585,27 @@ export function StepsList({ steps }: { steps: SetupStep[] }) {
  *  tabs (JVM/npm/PyPI) or a flat step list. Used by the Setup page and the
  *  per-repo Setup tab (#560). */
 export function RepoSetupGuide({ repo }: { repo: Repository }) {
-  const content = getRepoSetupContent(repo);
+  if (repo.format === "debian" && repo.repo_type !== "remote") {
+    return <AptSetupGuide repo={repo} />;
+  }
+  return <SetupContent content={getRepoSetupContent(repo)} />;
+}
 
+/** Asks the server whether the repository has a key that apt can use. */
+function AptSetupGuide({ repo }: { repo: Repository }) {
+  // The signing settings need a session, the guide of a public repository does not.
+  const { isAuthenticated } = useAuth();
+  const { data, isLoading } = useQuery({
+    queryKey: ["signing-config", repo.id],
+    queryFn: () => signingApi.getRepoConfig(repo.id),
+    enabled: isAuthenticated,
+  });
+  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  const signed = data && !!(data.sign_metadata && data.key?.is_active && data.key.key_type === "gpg");
+  return <SetupContent content={getRepoSetupContent(repo, signed)} />;
+}
+
+function SetupContent({ content }: { content: RepoSetupContent }) {
   if (content.kind === "variants") {
     return (
       <Tabs defaultValue={content.defaultKey}>

@@ -50,6 +50,10 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 // The trust-policy card has its own query and its own test.
+// Has a query of its own, which the shared answer below would fail as well
+vi.mock("./signing-repositories-panel", () => ({
+  SigningRepositoriesPanel: () => null,
+}));
 vi.mock("./_components/attestation-policy-card", () => ({
   AttestationPolicyCard: () => <div data-stub="attestation-policy-card" />,
 }));
@@ -220,5 +224,12 @@ describe("SigningPage", () => {
     expect(api.rotateKey).toHaveBeenCalledWith("k1");
     expect(api.revokeKey).toHaveBeenCalledWith("k1");
     expect(api.deleteKey).toHaveBeenCalledWith("k1");
+  });
+  it("offers neither Rotate nor Revoke for an inactive key (#1509)", () => {
+    queryResponse = { data: [{ ...KEY, is_active: false }], isLoading: false };
+    render(<SigningPage />);
+    expect(screen.getByRole("button", { name: `Delete ${KEY.name}` })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Rotate ${KEY.name}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Revoke ${KEY.name}` })).not.toBeInTheDocument();
   });
 });

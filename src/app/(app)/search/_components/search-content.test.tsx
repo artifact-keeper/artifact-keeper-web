@@ -3,23 +3,44 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
 
 const mockPush = vi.fn();
-const mockReplace = vi.fn();
-const mockSearchParams = new URLSearchParams();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  useSearchParams: () => mockSearchParams,
-}));
+// A working router: the page reads the search it shows from the URL.
+const { url, mockReplace } = vi.hoisted(() => {
+  const url = { params: new URLSearchParams(), listeners: new Set<() => void>() };
+  const mockReplace = vi.fn((href: string) => {
+    url.params = new URL(href, "http://localhost").searchParams;
+    url.listeners.forEach((notify) => notify());
+  });
+  return { url, mockReplace };
+});
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useRouter: () => ({ push: mockPush, replace: mockReplace }),
+    useSearchParams: () =>
+      useSyncExternalStore(
+        (notify) => {
+          url.listeners.add(notify);
+          return () => url.listeners.delete(notify);
+        },
+        () => url.params
+      ),
+  };
+});
 
 let useQueryResponses: Record<string, any> = {};
 let useQueryCallIndex = 0;
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: (opts: any) => {
     useQueryCallIndex++;
     const keyStr = opts.queryKey[0];
@@ -49,12 +70,6 @@ vi.mock("@/lib/api/artifacts", () => ({
   },
 }));
 
-vi.mock("@/lib/api/repositories", () => ({
-  repositoriesApi: {
-    list: vi.fn(),
-  },
-}));
-
 vi.mock("@/lib/utils", () => ({
   formatBytes: (bytes: number) => `${bytes} B`,
   formatDate: (date: string) => date,
@@ -72,18 +87,19 @@ vi.mock("lucide-react", () => {
     Download: stub("Download"),
     LayoutGrid: stub("LayoutGrid"),
     LayoutList: stub("LayoutList"),
-    Plus: stub("Plus"),
-    Trash2: stub("Trash2"),
     Loader2: stub("Loader2"),
     Hash: stub("Hash"),
     Package: stub("Package"),
-    Tag: stub("Tag"),
     FileSearch: stub("FileSearch"),
     ChevronLeft: stub("ChevronLeft"),
     ChevronRight: stub("ChevronRight"),
     ArrowDownWideNarrow: stub("ArrowDownWideNarrow"),
     ArrowUpWideNarrow: stub("ArrowUpWideNarrow"),
     X: stub("X"),
+    AlertCircle: stub("AlertCircle"),
+    RefreshCw: stub("RefreshCw"),
+    ShieldAlert: stub("ShieldAlert"),
+    ShieldX: stub("ShieldX"),
   };
 });
 
@@ -161,6 +177,7 @@ vi.mock("@/components/ui/table", () => ({
 // Import component under test
 // ---------------------------------------------------------------------------
 
+import { searchApi } from "@/lib/api/search";
 import { SearchContent } from "./search-content";
 
 // ---------------------------------------------------------------------------
@@ -196,18 +213,13 @@ describe("SearchContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useQueryCallIndex = 0;
+    serveRepositories([
+      { id: "1", key: "npm-local", name: "NPM Local" },
+      { id: "2", key: "maven-central", name: "Maven Central" },
+    ]);
+    url.params = new URLSearchParams();
 
     useQueryResponses = {
-      "repositories": {
-        data: {
-          items: [
-            { id: "1", key: "npm-local", name: "NPM Local" },
-            { id: "2", key: "maven-central", name: "Maven Central" },
-          ],
-        },
-        isLoading: false,
-        isFetching: false,
-      },
       "advanced-search": { data: undefined, isLoading: false, isFetching: false },
     };
   });
@@ -224,10 +236,10 @@ describe("SearchContent", () => {
     expect(screen.getByText(/search across all repositories/i)).toBeInTheDocument();
   });
 
-  it("renders all four search tabs", () => {
+  it("offers no property search, which no 1.13 backend supports (#1368)", () => {
     render(<SearchContent />);
     expect(screen.getByTestId("tab-package")).toBeInTheDocument();
-    expect(screen.getByTestId("tab-property")).toBeInTheDocument();
+    expect(screen.queryByTestId("tab-property")).not.toBeInTheDocument();
     expect(screen.getByTestId("tab-gavc")).toBeInTheDocument();
     expect(screen.getByTestId("tab-checksum")).toBeInTheDocument();
   });
@@ -256,13 +268,6 @@ describe("SearchContent", () => {
 
   // ---- Tab switching ----
 
-  it("switches to property tab when clicked", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-    expect(screen.getByText("Property Key")).toBeInTheDocument();
-    expect(screen.getByText("Property Value")).toBeInTheDocument();
-  });
-
   it("switches to GAVC tab when clicked", () => {
     render(<SearchContent />);
     fireEvent.click(screen.getByTestId("tab-gavc"));
@@ -275,35 +280,6 @@ describe("SearchContent", () => {
     fireEvent.click(screen.getByTestId("tab-checksum"));
     expect(screen.getByText("Checksum Value")).toBeInTheDocument();
     expect(screen.getByText("Algorithm")).toBeInTheDocument();
-  });
-
-  // ---- Property filter management ----
-
-  it("adds a property filter row when Add filter is clicked", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    const addBtn = screen.getByText("Add filter");
-    fireEvent.click(addBtn);
-
-    // Should now have 2 Property Key labels
-    const keyLabels = screen.getAllByText("Property Key");
-    expect(keyLabels).toHaveLength(2);
-  });
-
-  it("removes a property filter when remove button is clicked", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    // Add a second filter
-    fireEvent.click(screen.getByText("Add filter"));
-    expect(screen.getAllByText("Property Key")).toHaveLength(2);
-
-    // Click the first remove button (trash icon)
-    const removeButtons = screen.getAllByLabelText("Remove filter");
-    fireEvent.click(removeButtons[0]);
-
-    expect(screen.getAllByText("Property Key")).toHaveLength(1);
   });
 
   // ---- Search triggering ----
@@ -415,6 +391,26 @@ describe("SearchContent", () => {
       expect.stringContaining("/api/v1/repositories/npm-local/download/"),
       "_blank"
     );
+  });
+
+  it("opens a proxied npm file of a Remote on the npm route (#1330)", () => {
+    const mockOpen = vi.fn();
+    vi.stubGlobal("open", mockOpen);
+    serveRepositories([{ id: "1", key: "npm-local", format: "npm", repo_type: "remote" }]);
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: [{ ...sampleResults[0], path: "react/-/react-18.2.0.tgz" }],
+        pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+
+    fireEvent.click(screen.getByText("Search"));
+    fireEvent.click(screen.getByLabelText("Download react"));
+
+    expect(mockOpen).toHaveBeenCalledWith("/npm/npm-local/react/-/react-18.2.0.tgz", "_blank");
   });
 
   // ---- Result navigation ----
@@ -645,21 +641,6 @@ describe("SearchContent", () => {
     expect(dashes.length).toBeGreaterThanOrEqual(1);
   });
 
-  // ---- Property filter updates ----
-
-  it("updates property filter key and value inputs", () => {
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    const keyInput = screen.getByPlaceholderText("e.g., build.number");
-    fireEvent.change(keyInput, { target: { value: "build.number" } });
-    expect(keyInput).toHaveValue("build.number");
-
-    const valueInput = screen.getByPlaceholderText("e.g., 42");
-    fireEvent.change(valueInput, { target: { value: "99" } });
-    expect(valueInput).toHaveValue("99");
-  });
-
   // ---- GAVC all fields ----
 
   it("accepts input in GAVC version and classifier fields", () => {
@@ -675,13 +656,37 @@ describe("SearchContent", () => {
     expect(classifierInput).toHaveValue("sources");
   });
 
+  it("sends the Group ID as a path and unlocks the file fields with a full GAV (#1366)", () => {
+    render(<SearchContent />);
+    fireEvent.click(screen.getByTestId("tab-gavc"));
+    const fill = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    fill("Group ID", "com.example");
+    fireEvent.click(screen.getByText("Search"));
+    expect(searchApi.advancedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ path: "com/example", query: undefined, format: "maven" })
+    );
+    expect(screen.getByLabelText("Extension")).toBeDisabled();
+    expect(screen.getByLabelText("Classifier")).toBeDisabled();
+
+    fill("Artifact ID", "demo");
+    fill("Version", "1.0.0");
+    expect(screen.getByLabelText("Classifier")).toBeEnabled();
+    fill("Extension", "jar");
+    fireEvent.click(screen.getByText("Search"));
+    expect(searchApi.advancedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ path: "com/example/demo/1.0.0/demo-1.0.0.jar" })
+    );
+  });
+
   // ---- Package version input ----
 
   it("accepts input in package version field", () => {
     render(<SearchContent />);
-    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0, ^2.0");
-    fireEvent.change(versionInput, { target: { value: "^16.0" } });
-    expect(versionInput).toHaveValue("^16.0");
+    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0");
+    fireEvent.change(versionInput, { target: { value: "16.0.0" } });
+    expect(versionInput).toHaveValue("16.0.0");
   });
 
   // ---- Enter key in all tabs ----
@@ -694,23 +699,8 @@ describe("SearchContent", () => {
     };
     render(<SearchContent />);
 
-    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0, ^2.0");
+    const versionInput = screen.getByPlaceholderText("e.g., 1.0.0");
     fireEvent.keyDown(versionInput, { key: "Enter" });
-
-    expect(screen.getByText("Results")).toBeInTheDocument();
-  });
-
-  it("triggers search on Enter in property key field", () => {
-    useQueryResponses["advanced-search"] = {
-      data: { items: [], pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 } },
-      isLoading: false,
-      isFetching: false,
-    };
-    render(<SearchContent />);
-    fireEvent.click(screen.getByTestId("tab-property"));
-
-    const keyInput = screen.getByPlaceholderText("e.g., build.number");
-    fireEvent.keyDown(keyInput, { key: "Enter" });
 
     expect(screen.getByText("Results")).toBeInTheDocument();
   });
@@ -1076,5 +1066,123 @@ describe("SearchContent", () => {
     // Both results should still be visible (sorted differently)
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("beta")).toBeInTheDocument();
+  });
+
+  // ---- Error state ----
+
+  it("shows a failed search as an error with a retry, not as 0 results (#1369)", () => {
+    const refetch = vi.fn();
+    useQueryResponses["advanced-search"] = {
+      data: undefined,
+      isLoading: false,
+      isFetching: false,
+      isError: true,
+      error: { error: "search is down" },
+      refetch,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The search failed");
+    expect(screen.queryByText(/results found/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("search-results-announcement")).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByText("Retry"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call a request that waits for the network an empty result (#1369)", () => {
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The server could not be reached.");
+    expect(screen.queryByText(/results found/i)).not.toBeInTheDocument();
+  });
+
+  // ---- Quarantine badge ----
+
+  it.each(["List view", "Grid view"])("badges held and rejected results in %s (#1494)", (view) => {
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: [
+          { ...sampleResults[0], id: "held", quarantine_status: "quarantined" },
+          { ...sampleResults[0], id: "rejected", quarantine_status: "rejected" },
+          { ...sampleResults[0], id: "clear", quarantine_status: "not_quarantined" },
+        ],
+        pagination: { page: 1, per_page: 20, total: 3, total_pages: 1 },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+    fireEvent.click(screen.getByLabelText(view));
+
+    expect(screen.getAllByText("Quarantined")).toHaveLength(1);
+    expect(screen.getAllByText("Rejected")).toHaveLength(1);
+  });
+
+  // ---- Sorting and paging ----
+
+  it("returns to page 1 when the sort field or direction changes (#1452)", () => {
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: sampleResults,
+        pagination: { page: 1, per_page: 20, total: 50, total_pages: 3 },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+    const lastSearch = () => vi.mocked(searchApi.advancedSearch).mock.lastCall?.[0];
+
+    fireEvent.click(screen.getByText("Next"));
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    const sortSelect = screen
+      .getAllByTestId("mock-select")
+      .find((s) => s.querySelector('option[value="size_bytes"]'))!;
+    fireEvent.change(sortSelect, { target: { value: "size_bytes" } });
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(lastSearch()).toMatchObject({ page: 1, sort_by: "size_bytes", sort_order: "desc" });
+
+    fireEvent.click(screen.getByText("Next"));
+    fireEvent.click(screen.getByLabelText("Sort descending, switch to ascending"));
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(lastSearch()).toMatchObject({ page: 1, sort_by: "size_bytes", sort_order: "asc" });
+  });
+
+  // ---- Refine chips ----
+
+  it("shows no counts on the chips and drops a chip on a new search (#1367)", () => {
+    useQueryResponses["advanced-search"] = {
+      data: {
+        items: sampleResults,
+        pagination: { page: 1, per_page: 20, total: 2, total_pages: 1 },
+        facets: {
+          formats: [{ value: "maven", count: 155 }],
+          repositories: [{ value: "libs", count: 77 }],
+          content_types: [],
+        },
+      },
+      isLoading: false,
+      isFetching: false,
+    };
+    render(<SearchContent />);
+    fireEvent.click(screen.getByText("Search"));
+    const facets = within(screen.getByTestId("search-facets"));
+    const lastSearch = () => vi.mocked(searchApi.advancedSearch).mock.lastCall?.[0];
+
+    expect(facets.getByRole("button", { name: "maven" })).toBeInTheDocument();
+    expect(facets.getByRole("button", { name: "libs" })).toBeInTheDocument();
+    expect(screen.queryByText("155")).not.toBeInTheDocument();
+    expect(screen.queryByText("77")).not.toBeInTheDocument();
+
+    fireEvent.click(facets.getByRole("button", { name: "maven" }));
+    fireEvent.click(facets.getByRole("button", { name: "libs" }));
+    expect(lastSearch()).toMatchObject({ format: "maven", repository_key: "libs" });
+
+    fireEvent.click(screen.getByText("Search"));
+    expect(lastSearch()).toMatchObject({ format: undefined, repository_key: undefined });
   });
 });

@@ -49,7 +49,6 @@ import {
   FolderSearch,
   ClipboardCheck,
   Filter,
-  Gauge,
   ScrollText,
   Network,
   Crosshair,
@@ -64,7 +63,7 @@ import {
 } from "@/components/auth/require-capability";
 import { useFeatureFlags } from "@/providers/system-config-provider";
 import { adminApi } from "@/lib/api/admin";
-import { backendAtLeast, EXCEPTIONS_MIN } from "@/lib/backend-version";
+import { useExceptionsSupported } from "@/hooks/use-exceptions-supported";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { backendSupportsMcp } from "@/lib/mcp/format";
 import {
@@ -152,7 +151,8 @@ const adminItems: NavItem[] = [
   { title: "Users", href: "/users", icon: Users },
   { title: "Groups", href: "/groups", icon: UsersRound },
   { title: "Service Accounts", href: "/service-accounts", icon: Bot },
-  { title: "Rate Limits", href: "/rate-limits", icon: Gauge },
+  // No entry for /rate-limits: no released server has the endpoints that the
+  // page reads, so it could only show errors (#1470).
   { title: "Audit Log", href: "/audit", icon: ScrollText },
   { title: "Backups", href: "/backups", icon: HardDrive },
   { title: "SSO Providers", href: "/settings/sso", icon: KeyRound },
@@ -218,17 +218,19 @@ export function AppSidebar() {
   const mcpSupported = backendSupportsMcp(Array.isArray(formatHandlers) ? formatHandlers : undefined);
   // The exception queue needs backend EXCEPTIONS_MIN (artifact-keeper#5782,
   // #5783); an older one 404s every call, so its entries are hidden there.
-  const exceptionsSupported = backendAtLeast(health?.version, EXCEPTIONS_MIN);
+  const { supported: exceptionsSupported } = useExceptionsSupported();
   const visibleArtifactItems = artifactItems.filter(
     (item) =>
       (mcpSupported || item.href !== "/mcp-servers") &&
       (exceptionsSupported || item.href !== "/exceptions/request"),
   );
 
-  // For integration items, non-admin authenticated users don't see Migration
+  // These integration pages are admin-only and send everybody else to a 403
   const visibleIntegrationItems = isAdmin
     ? integrationItems
-    : integrationItems.filter((item) => item.href !== "/migration");
+    : integrationItems.filter(
+        (item) => !["/migration", "/sync-policies", "/format-handlers"].includes(item.href),
+      );
 
   // Hide scanner-dependent security entries when the backend reports no
   // scanner configured (#271). "Scan Results" needs Trivy or OpenSCAP;

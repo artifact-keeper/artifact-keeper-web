@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, within, fireEvent, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { render, screen, within, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RepoDialogs } from './repo-dialogs';
 import type { FormatHandler } from '@/lib/api/format-handlers';
 import type { RpmRepodataCapabilities } from '@/lib/rpm-repodata';
 import type { Repository } from '@/types';
+import { serveRepositories } from '@/hooks/__mocks__/served-repositories';
 import { MCP_OFFICIAL_NAMESPACE_GLOB, MCP_OFFICIAL_REGISTRY_URL } from '@/lib/mcp/format';
 
 // The dialog reads GET /api/v1/formats (to offer `mcp` only on a backend that
-// has it) and the repository list (MCP backing pickers) through hooks.
+// has it) and the repository list (virtual members) and the key check through hooks.
 const formatHandlersState = vi.hoisted(() => ({
   data: undefined as import('@/lib/api/format-handlers').FormatHandler[] | undefined,
 }));
@@ -19,9 +20,18 @@ vi.mock('@/hooks/use-format-handlers', () => ({
 }));
 const reposState = vi.hoisted(() => ({
   data: undefined as { items: import('@/types').Repository[] } | undefined,
+  membersLoading: false,
+  membersError: null as Error | null,
 }));
+vi.mock('@/components/common/repository-picker');
 vi.mock('@/hooks/use-repositories', () => ({
   useRepositories: () => reposState,
+  useAllRepositories: () => ({
+    data: reposState.data?.items,
+    isLoading: reposState.membersLoading,
+    isError: reposState.membersError !== null,
+    error: reposState.membersError,
+  }),
 }));
 
 const depthSupport = vi.hoisted(() => ({
@@ -119,6 +129,8 @@ beforeEach(() => {
   depthSupport.isLoading = false;
   formatHandlersState.data = undefined;
   reposState.data = undefined;
+  reposState.membersLoading = false;
+  reposState.membersError = null;
 });
 
 const defaultProps = {
@@ -138,7 +150,6 @@ const defaultProps = {
   deleteRepo: null,
   onDeleteConfirm: vi.fn(),
   deletePending: false,
-  availableRepos: [],
 };
 
 /**
@@ -156,6 +167,9 @@ function visibilitySelect(scope?: HTMLElement): HTMLSelectElement {
   if (!select) throw new Error('visibility select not rendered');
   return select as HTMLSelectElement;
 }
+
+// A tree that stays mounted after the last test can still render when the window is gone.
+afterEach(cleanup);
 
 describe('RepoDialogs - Repodata Depth', () => {
   beforeEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -361,30 +375,30 @@ describe('RepoDialogs - Create Dialog', () => {
 
   it('shows key-taken error when key matches existing repo', async () => {
     const user = userEvent.setup();
+    reposState.data = { items: [mockEditRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[mockEditRepo]}
       />
     );
     const dialog = screen.getByRole('dialog');
     const keyInput = within(dialog).getByPlaceholderText('my-repo');
     await user.type(keyInput, 'test-repo');
-    expect(within(dialog).getByText(/already taken/i)).toBeTruthy();
+    expect(await within(dialog).findByText(/already taken/i)).toBeTruthy();
   });
 
   it('disables submit when key is taken', async () => {
     const user = userEvent.setup();
+    reposState.data = { items: [mockEditRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[mockEditRepo]}
       />
     );
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByPlaceholderText('my-repo'), 'test-repo');
     const submit = within(dialog).getByRole('button', { name: /^create$/i });
-    expect(submit).toHaveProperty('disabled', true);
+    await waitFor(() => expect(submit).toHaveProperty('disabled', true));
   });
 
   it('calls onCreateOpenChange(false) when cancel is clicked', async () => {
@@ -426,12 +440,12 @@ describe('RepoDialogs - Create Dialog', () => {
   });
 
   it('shows virtual member selection when virtual type is selected', () => {
+    reposState.data = {
+      items: [{ ...mockEditRepo, key: 'local-1', name: 'Local 1', format: 'generic', repo_type: 'local' }],
+    };
     render(
       <RepoDialogs
         {...defaultProps}
-        availableRepos={[
-          { ...mockEditRepo, key: 'local-1', name: 'Local 1', format: 'generic', repo_type: 'local' },
-        ]}
       />
     );
 
@@ -1442,7 +1456,7 @@ describe('RepoDialogs - Storage Quota', () => {
     );
   });
 
-  it('sends undefined quota_bytes when edit quota is cleared', async () => {
+  it('sends a null quota_bytes when edit quota is cleared (#1401)', async () => {
     const onEditSubmit = vi.fn();
     const user = userEvent.setup();
     const repoWith5GB = {
@@ -1468,7 +1482,7 @@ describe('RepoDialogs - Storage Quota', () => {
 
     expect(onEditSubmit).toHaveBeenCalledTimes(1);
     const submitData = onEditSubmit.mock.calls[0][1];
-    expect(submitData.quota_bytes).toBeUndefined();
+    expect(submitData.quota_bytes).toBeNull();
   });
 });
 
@@ -1504,6 +1518,16 @@ describe('quotaToBytes and bytesToQuota', () => {
     expect(bytesToQuota(512 * 1048576)).toEqual({ value: '512', unit: 'MB' });
   });
 
+  it('bytesToQuota loses nothing of a quota that is not a whole number of MB (#1482)', async () => {
+    const { bytesToQuota, quotaToBytes } = await import('./repo-dialogs');
+    // 1.3 MB typed into the form is stored as 1363149 bytes.
+    expect(bytesToQuota(1363149)).toEqual({ value: '1.3', unit: 'MB' });
+    for (const bytes of [1, 1000, 1048577, 1500000000, 5_000_000_000, 99_999_999_999_999]) {
+      const { value, unit } = bytesToQuota(bytes);
+      expect(quotaToBytes(value, unit)).toBe(bytes);
+    }
+  });
+
   it('bytesToQuota returns empty for null/undefined/zero', async () => {
     const { bytesToQuota } = await import('./repo-dialogs');
     expect(bytesToQuota(null)).toEqual({ value: '', unit: 'GB' });
@@ -1536,11 +1560,11 @@ describe('RepoDialogs - Virtual Member Selection', () => {
       repo_type: 'remote' as const,
     };
 
+    reposState.data = { items: [localRepo, remoteRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo, remoteRepo]}
       />
     );
 
@@ -1897,11 +1921,11 @@ describe('RepoDialogs - Virtual Member Selection', () => {
       repo_type: 'remote' as const,
     };
 
+    reposState.data = { items: [localRepo, remoteRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo, remoteRepo]}
       />
     );
 
@@ -2139,10 +2163,125 @@ describe('RepoDialogs - Upstream Auth Edge Cases', () => {
   });
 });
 
+describe('RepoDialogs - edits do not reach the next repository (#1351, #1393)', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('opens with the stored values after the parent closed the dialog', async () => {
+    const onEditSubmit = vi.fn();
+    const user = userEvent.setup();
+    const dialogFor = (editRepo: typeof mockRemoteEditRepo | null) => (
+      <RepoDialogs
+        {...defaultProps}
+        createOpen={false}
+        editOpen={!!editRepo}
+        editRepo={editRepo}
+        onEditSubmit={onEditSubmit}
+      />
+    );
+    const { rerender } = render(dialogFor(mockRemoteEditRepo));
+
+    let dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'First' } });
+    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'text of a' } });
+    fireEvent.change(within(dialog).getByLabelText('Storage Quota'), { target: { value: '7' } });
+    fireEvent.change(visibilitySelect(dialog), { target: { value: 'internal' } });
+    await user.click(within(dialog).getByRole('button', { name: /^change$/i }));
+    await user.type(within(dialog).getByLabelText('Password'), crypto.randomUUID());
+
+    // Cancel and a successful save both close it like this, without onOpenChange.
+    rerender(dialogFor(null));
+    const next = {
+      ...mockRemoteEditRepo,
+      id: 'next',
+      key: 'next-repo',
+      name: 'Next Repo',
+      description: 'stored text',
+      visibility: 'private' as const,
+    };
+    rerender(dialogFor(next));
+
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: /save authentication/i })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: /^change$/i }));
+    expect((within(dialog).getByLabelText('Password') as HTMLInputElement).value).toBe('');
+    fireEvent.submit(within(dialog).getByLabelText('Name').closest('form')!);
+
+    const [key, data] = onEditSubmit.mock.calls[0];
+    expect(key).toBe('next-repo');
+    expect(data).toMatchObject({ name: 'Next Repo', description: 'stored text' });
+    expect(data.visibility).toBeUndefined();
+    expect(data.quota_bytes).toBeUndefined();
+  });
+});
+
+describe('RepoDialogs - Save Changes with an open authentication section (#1393)', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const unconfigured = {
+    ...mockRemoteEditRepo,
+    upstream_auth_configured: false,
+    upstream_auth_type: null,
+  };
+
+  function renderConfigure() {
+    const onEditSubmit = vi.fn();
+    render(
+      <RepoDialogs
+        {...defaultProps}
+        createOpen={false}
+        editOpen={true}
+        editRepo={unconfigured}
+        onEditSubmit={onEditSubmit}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /configure/i }));
+    return onEditSubmit;
+  }
+
+  it('submits the typed credentials with the other settings', () => {
+    const onEditSubmit = renderConfigure();
+    const selects = screen.getAllByTestId('mock-select');
+    fireEvent.change(selects[selects.length - 1], { target: { value: 'bearer' } });
+    fireEvent.change(screen.getByLabelText('Token'), { target: { value: 'my-token' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(onEditSubmit).toHaveBeenCalledWith(
+      'remote-repo',
+      expect.objectContaining({ name: 'Remote Repo' }),
+      { auth_type: 'bearer', password: 'my-token' }
+    );
+  });
+
+  it('submits no credentials when the section was opened but left at None', () => {
+    const onEditSubmit = renderConfigure();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    expect(onEditSubmit).toHaveBeenCalledWith('remote-repo', expect.anything());
+  });
+});
+
 describe('RepoDialogs - member-less virtual repo (#754)', () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('tells loading and failing apart from having no member candidates (#1442)', () => {
+    reposState.membersLoading = true;
+    const { rerender } = render(<RepoDialogs {...defaultProps} />);
+    fireEvent.change(screen.getAllByTestId('mock-select')[1], { target: { value: 'virtual' } });
+    expect(screen.getByText('Loading repositories...')).toBeTruthy();
+
+    reposState.membersLoading = false;
+    reposState.membersError = new Error('backend down');
+    rerender(<RepoDialogs {...defaultProps} />);
+    expect(screen.getByRole('alert').textContent).toBe('backend down');
+    expect(screen.queryByText(/local or remote repositories available/i)).toBeNull();
   });
 
   // The backend rejects an explicit empty member list, so creating a
@@ -2158,11 +2297,11 @@ describe('RepoDialogs - member-less virtual repo (#754)', () => {
       repo_type: 'local' as const,
     };
 
+    reposState.data = { items: [localRepo] };
     render(
       <RepoDialogs
         {...defaultProps}
         onCreateSubmit={onCreateSubmit}
-        availableRepos={[localRepo]}
       />
     );
 
@@ -2242,7 +2381,7 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(submitData.trusted_gpg_key).toBeUndefined();
   });
 
-  it('shows Debian config and submits apt metadata + filter arrays', async () => {
+  it('shows Debian config for the repository type and submits only that (#1415)', async () => {
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
@@ -2257,6 +2396,13 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(within(dialog).getByText('Debian / APT Configuration')).toBeTruthy();
 
     await user.type(within(dialog).getByLabelText(/^origin$/i), 'acme');
+    expect(within(dialog).queryByLabelText(/distributions/i)).toBeNull();
+
+    const typeSelect = within(dialog).getAllByTestId('mock-select')[1];
+    fireEvent.change(typeSelect, { target: { value: 'virtual' } });
+    expect(within(dialog).queryByText('Debian / APT Configuration')).toBeNull();
+    fireEvent.change(typeSelect, { target: { value: 'remote' } });
+    expect(within(dialog).queryByLabelText(/^origin$/i)).toBeNull();
     await user.type(
       within(dialog).getByLabelText(/distributions/i),
       'bookworm, bullseye'
@@ -2267,12 +2413,12 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(onCreateSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
         format: 'debian',
-        apt_origin: 'acme',
         debian: expect.objectContaining({
           distribution_paths: ['bookworm', 'bullseye'],
         }),
       })
     );
+    expect(onCreateSubmit.mock.calls[0][0]).not.toHaveProperty('apt_origin');
   });
 
   it('shows npm scope policy only for npm remote and submits it', async () => {
@@ -2615,7 +2761,7 @@ describe('RepoDialogs - MCP registry (create)', () => {
 
   it('submits the hosted settings: policy, allowlist and a backing repository of the right format', async () => {
     formatHandlersState.data = [handler('mcp')];
-    reposState.data = { items: [repo('npm-local', 'npm'), repo('pypi-remote', 'pypi', 'remote')] };
+    serveRepositories([repo('npm-local', 'npm'), repo('pypi-remote', 'pypi', 'remote')]);
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
@@ -2623,8 +2769,8 @@ describe('RepoDialogs - MCP registry (create)', () => {
     fireEvent.change(selects()[0], { target: { value: 'mcp' } });
 
     await user.type(screen.getByLabelText('Namespace allowlist'), 'com.acme{Enter}');
-    const npmPicker = within(screen.getByTestId('mcp-backing-npm')).getByTestId('mock-select') as HTMLSelectElement;
-    expect(optionValues(npmPicker)).toEqual(['__none__', 'npm-local']);
+    const npmPicker = within(screen.getByTestId('mcp-backing-npm')).getByRole('combobox') as HTMLSelectElement;
+    expect(optionValues(npmPicker)).toEqual(['', 'npm-local']);
     fireEvent.change(npmPicker, { target: { value: 'npm-local' } });
 
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^create$/i }));
@@ -2640,19 +2786,22 @@ describe('RepoDialogs - MCP registry (create)', () => {
     expect(body).not.toHaveProperty('mcp_require_namespace_grant');
   });
 
-  it('sends an open catalog without backing repositories', async () => {
+  it('sends the open policy with its backing repositories (#1434)', async () => {
     formatHandlersState.data = [handler('mcp')];
+    serveRepositories([repo('npm-local', 'npm')]);
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
     await fillKeyAndName(user);
     fireEvent.change(selects()[0], { target: { value: 'mcp' } });
-    await user.click(screen.getByLabelText(/Open catalog/));
-    expect(screen.queryByTestId('mcp-backing-npm')).toBeNull();
+    await user.click(screen.getByLabelText(/^Open: also accept/));
+    fireEvent.change(within(screen.getByTestId('mcp-backing-npm')).getByRole('combobox'), {
+      target: { value: 'npm-local' },
+    });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^create$/i }));
     const body = onCreateSubmit.mock.calls[0][0];
     expect(body.mcp_package_policy).toBe('open');
-    expect(body).not.toHaveProperty('mcp_package_repos');
+    expect(body.mcp_package_repos).toEqual({ npm: 'npm-local' });
     expect(body).not.toHaveProperty('mcp_namespace_allow');
   });
 

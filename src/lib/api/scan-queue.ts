@@ -5,8 +5,14 @@ import { ApiError, apiFetch, queryString } from "@/lib/api/fetch";
 export const QUEUE_STATES = ["pending", "running", "failed"] as const;
 export type QueueState = (typeof QUEUE_STATES)[number];
 
-/** The only kinds a producer enqueues; the backend 400s on anything else. */
-export const QUEUE_KINDS = ["proxy_file", "hosted_artifact"] as const;
+/** The backend's `ScanJobKind` values; it answers 400 on anything else. */
+export const QUEUE_KINDS = [
+  "proxy_file",
+  "hosted_artifact",
+  "hosted_upload",
+  "hosted_image",
+  "rescan",
+] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 
 const scanQueueJobSchema = z.object({

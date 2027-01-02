@@ -60,6 +60,11 @@ export interface RuleEvaluation {
   passed: number;
   failed: number;
   total: number;
+  /**
+   * What the rule asks for and could not be checked, with the number of
+   * artifacts it concerns. Empty on backends before 1.13.9.
+   */
+  warnings: { message: string; artifacts: number }[];
 }
 
 function adapt(sdk: PromotionRuleResponse): PromotionRule {
@@ -82,12 +87,17 @@ function adapt(sdk: PromotionRuleResponse): PromotionRule {
 }
 
 function adaptEvaluation(sdk: BulkEvaluationResponse): RuleEvaluation {
+  const counts = new Map<string, number>();
+  for (const result of sdk.results as { warnings?: string[] }[]) {
+    for (const w of result.warnings ?? []) counts.set(w, (counts.get(w) ?? 0) + 1);
+  }
   return {
     rule_id: sdk.rule_id,
     rule_name: sdk.rule_name,
     passed: sdk.passed,
     failed: sdk.failed,
     total: sdk.total_artifacts,
+    warnings: [...counts].map(([message, artifacts]) => ({ message, artifacts })),
   };
 }
 

@@ -10,10 +10,9 @@ import { test, expect } from '@playwright/test';
  * - #442: the POM file of a Maven GAV must be listed and downloadable from the
  *   repository browser, and the artifact detail view must surface the GAV.
  *
- * The fix routes GAVC fields into the backend's full-text `query` (the
- * advanced-search endpoint matches name + path + version, it does not filter on
- * the separate path/version params) and renders each component file as a
- * download link plus a GAV section in the detail panel.
+ * The GAVC fields are sent as a path prefix (#1366), and each component file is
+ * rendered as a download link, with a GAV section in the detail panel. The
+ * Extension field is enabled once group, artifact and version are filled in.
  */
 test.describe('Maven GAV search and POM', () => {
   const REPO_KEY = 'e2e-maven-local';

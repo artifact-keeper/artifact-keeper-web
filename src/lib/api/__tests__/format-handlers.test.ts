@@ -100,12 +100,18 @@ describe("formatHandlersApi", () => {
     m.testFormatHandler.mockResolvedValue({ data: { valid: false, parse_error: "bad header" }, error: undefined });
     const res = await formatHandlersApi.test("pypi", { path: "a.whl", content: "xyz" });
     expect(m.testFormatHandler).toHaveBeenCalledWith({ path: { format_key: "pypi" }, body: { path: "a.whl", content: "xyz", base64: false } });
-    expect(res).toEqual({ valid: false, parse_error: "bad header" });
+    expect(res).toEqual({ valid: false, parse_error: "bad header", validation_error: null });
   });
 
   it("test maps a valid result (null parse_error)", async () => {
     m.testFormatHandler.mockResolvedValue({ data: { valid: true }, error: undefined });
     const res = await formatHandlersApi.test("pypi", { path: "a.whl", content: "xyz", base64: true });
-    expect(res).toEqual({ valid: true, parse_error: null });
+    expect(res).toEqual({ valid: true, parse_error: null, validation_error: null });
+  });
+
+  it("test passes the validation_error on (#1490)", async () => {
+    m.testFormatHandler.mockResolvedValue({ data: { valid: false, parse_error: null, validation_error: "unexpected end of file" }, error: undefined });
+    const res = await formatHandlersApi.test("npm", { path: "a.tgz", content: "xyz" });
+    expect(res.validation_error).toBe("unexpected end of file");
   });
 });

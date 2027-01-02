@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -17,6 +18,8 @@ vi.mock("lucide-react", () => {
   };
   return {
     RefreshCw: stub("RefreshCw"),
+    AlertCircle: stub("AlertCircle"),
+    RotateCcw: stub("RotateCcw"),
     Network: stub("Network"),
   };
 });
@@ -43,6 +46,7 @@ vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: any) => mockUseQuery(opts),
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
@@ -227,29 +231,27 @@ function page(downloads: any[], total = downloads.length) {
   return { downloads, total, page: 1, per_page: 20 };
 }
 
-const IDLE = { isLoading: false, isError: false, isFetching: false };
+const IDLE = { isLoading: false, isFetching: false };
 
 /** Route the two useQuery calls (events / grouped sample) by query key. */
 function queryState({
   events = { data: undefined, ...IDLE },
   sample = { data: undefined, ...IDLE },
-  repositories = { data: undefined, ...IDLE },
 }: {
   events?: any;
   sample?: any;
-  repositories?: any;
 } = {}) {
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey?.[0] === "admin-downloads") {
       return opts.queryKey?.[1] === "sample" ? sample : events;
     }
-    if (opts.queryKey?.[0] === "repositories") return repositories;
     throw new Error(`Unexpected query key: ${JSON.stringify(opts.queryKey)}`);
   });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  serveRepositories([]);
   mockUseAuth.mockReturnValue({ user: ADMIN });
   mockList.mockResolvedValue(page([]));
   mockListByIp.mockResolvedValue(page([]));
@@ -303,13 +305,8 @@ describe("DownloadsPage", () => {
       path: "lodash/-/lodash-4.17.21.tgz",
       downloaded_at: "2026-07-10T11:00:00Z",
     };
-    queryState({
-      events: { data: page([proxyRow, hostedRow]), ...IDLE },
-      repositories: {
-        data: { items: [{ id: REPO_ID, key: "npm-remote" }] },
-        ...IDLE,
-      },
-    });
+    serveRepositories([{ id: REPO_ID, key: "npm-remote" }]);
+    queryState({ events: { data: page([proxyRow, hostedRow]), ...IDLE } });
 
     render(<DownloadsPage />);
 
@@ -406,7 +403,7 @@ describe("DownloadsPage", () => {
   });
 
   it("shows an error alert when the query fails", () => {
-    queryState({ events: { data: undefined, ...IDLE, isError: true } });
+    queryState({ events: { data: undefined, ...IDLE, error: new Error("down"), refetch: vi.fn() } });
 
     render(<DownloadsPage />);
 
@@ -445,6 +442,26 @@ describe("DownloadsPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /apply filters/i }));
     expect(screen.getByRole("alert")).toHaveTextContent("");
+  });
+
+  it("rejects an incomplete client IP instead of blaming the server (#1439)", () => {
+    queryState({ events: { data: page([]), ...IDLE } });
+
+    render(<DownloadsPage />);
+
+    const ip = screen.getByLabelText(/client ip/i);
+    for (const value of ["192.0.2", "192.0.2.0/24", "192.0.2.256", "2001:db8", "::1]/x["]) {
+      fireEvent.change(ip, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: /apply filters/i }));
+      expect(screen.getByRole("alert"), value).toHaveTextContent(/client ip must be a complete/i);
+      expect(screen.queryByText(/clear filters/i)).not.toBeInTheDocument();
+    }
+    for (const value of [" 192.0.2.1 ", "2001:db8::1", "::ffff:192.0.2.1"]) {
+      fireEvent.change(ip, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: /apply filters/i }));
+      expect(screen.getByRole("alert"), value).toHaveTextContent("");
+    }
+    expect(screen.getByText(/clear filters/i)).toBeInTheDocument();
   });
 
   it("applies filters on Enter and clears them via Clear filters", () => {
@@ -629,7 +646,7 @@ describe("DownloadsPage", () => {
   });
 
   it("shows the grouped-view error alert when the sample query fails", () => {
-    queryState({ sample: { data: undefined, ...IDLE, isError: true } });
+    queryState({ sample: { data: undefined, ...IDLE, error: new Error("down"), refetch: vi.fn() } });
 
     render(<DownloadsPage />);
     fireEvent.click(screen.getByRole("button", { name: /by ip \/ subnet/i }));

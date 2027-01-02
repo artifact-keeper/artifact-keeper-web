@@ -12,6 +12,9 @@ import { ANALYZABLE_DISABLED_REASON } from "@/lib/artifact-analyzable";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 const mockUseQuery = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
@@ -143,7 +146,7 @@ function stubEmptyQueries({
     if (key === "cve-history") return { data: [], isLoading: false };
     if (key === "security" && opts.queryKey[1] === "artifact-scans") {
       return {
-        data: { items: scans ?? (scanned ? [{ id: "s1" }] : []) },
+        data: { items: scans ?? (scanned ? [{ id: "s1", scan_type: "grype", status: "completed" }] : []) },
         isLoading: false,
       };
     }
@@ -204,6 +207,35 @@ describe("SecurityTabContent — CVE empty state (#3344)", () => {
     expect(screen.getByTestId("vulns-none-found")).toBeInTheDocument();
   });
 
+  it.each([
+    ["running", "vulns-scan-running", /still running/i],
+    ["pending", "vulns-scan-running", /still running/i],
+    ["failed", "vulns-scan-failed", /scan failed/i],
+    ["not_applicable", "vulns-not-assessed", /has not been scanned/i],
+  ])("withholds the all-clear when the latest scan is %s (#1352)", (status, testId, text) => {
+    // A completed scan that does not look for vulnerabilities changes nothing.
+    stubEmptyQueries({
+      scans: [
+        { id: "s1", scan_type: "grype", status, created_at: "2026-02-01" },
+        { id: "s2", scan_type: "openscap", status: "completed", created_at: "2026-02-01" },
+      ],
+    });
+    render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    expect(screen.getByTestId(testId)).toHaveTextContent(text);
+    expect(screen.queryByText(/No vulnerabilities detected/i)).toBeNull();
+  });
+
+  it("gives the all-clear once a completed scan follows a failed one (#1352)", () => {
+    stubEmptyQueries({
+      scans: [
+        { id: "new", scan_type: "grype", status: "completed", created_at: "2026-02-01" },
+        { id: "old", scan_type: "grype", status: "failed", created_at: "2026-01-01" },
+      ],
+    });
+    render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    expect(screen.getByTestId("vulns-none-found")).toBeInTheDocument();
+  });
+
   it("withholds the green all-clear from an analyzable artifact nothing has scanned (#883)", () => {
     // Both halves of the evidence are required. This half is #883's rule: an
     // unscanned artifact and a clean one must not share an icon and a colour.
@@ -215,6 +247,22 @@ describe("SecurityTabContent — CVE empty state (#3344)", () => {
     expect(
       screen.getByText(/has not been scanned for vulnerabilities/i),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["nothing has been scanned", []],
+    ["the last scan failed", [{ id: "s1", scan_type: "grype", status: "failed", created_at: "2026-02-01" }]],
+  ])("sends a user without admin rights to an administrator when %s (#1476)", (_, scans) => {
+    stubEmptyQueries({ scans });
+    const { unmount } = render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    expect(screen.getByText(/run (a security|the) scan/i)).toBeInTheDocument();
+    unmount();
+
+    auth.user.is_admin = false;
+    render(<SecurityTabContent artifact={art({ analyzable: true })} />);
+    auth.user.is_admin = true;
+    expect(screen.getByText(/not a clean result.*An administrator can start/i)).toBeInTheDocument();
+    expect(screen.queryByText(/run (a security|the) scan/i)).toBeNull();
   });
 
   it("does not show a green all-clear for non-analyzable proxy-cached artifacts (#3344)", () => {
@@ -310,7 +358,7 @@ describe("SecurityTabContent — severity bar counts open CVEs only (#4338)", ()
     expect(row("Open")).toBe("2");
     expect(row("Fixed")).toBe("1");
     expect(row("Acknowledged")).toBe("1");
-    expect(row("False Positive")).toBe("0");
+    expect(screen.queryByText("False Positive")).toBeNull();
   });
 });
 

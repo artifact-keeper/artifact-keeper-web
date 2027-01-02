@@ -168,7 +168,7 @@ export default function ServiceAccountsPage() {
   );
 
   // Queries
-  const { data: accounts = [], isLoading } = useQuery({
+  const { data: accounts = [], isLoading, error, refetch } = useQuery({
     queryKey: ["service-accounts"],
     queryFn: () => serviceAccountsApi.list(),
     enabled: !!currentUser?.is_admin,
@@ -197,7 +197,12 @@ export default function ServiceAccountsPage() {
     retry: false,
   });
 
-  const { data: tokens = [], isLoading: tokensLoading } = useQuery({
+  const {
+    data: tokens = [],
+    isLoading: tokensLoading,
+    error: tokensError,
+    refetch: refetchTokens,
+  } = useQuery({
     queryKey: ["service-account-tokens", tokenAccount?.id],
     queryFn: () =>
       tokenAccount ? serviceAccountsApi.listTokens(tokenAccount.id) : [],
@@ -289,6 +294,15 @@ export default function ServiceAccountsPage() {
     onError: mutationErrorToast("Failed to delete service account"),
   });
 
+  // Every way out of the token form, so that the next one starts empty (#1378).
+  const closeTokenForm = useCallback(() => {
+    setCreateTokenOpen(false);
+    setTokenName("");
+    setTokenScopes(SERVICE_ACCOUNT_TOKEN_SCOPES);
+    setTokenExpiry("90");
+    setTokenRepoSelector({});
+  }, []);
+
   const createTokenMutation = useMutation({
     mutationFn: ({ id, req }: { id: string; req: CreateTokenRequest }) =>
       serviceAccountsApi.createToken(id, req),
@@ -298,10 +312,7 @@ export default function ServiceAccountsPage() {
       });
       queryClient.invalidateQueries({ queryKey: ["service-accounts"] });
       setNewlyCreatedToken(result);
-      setTokenName("");
-      setTokenScopes(SERVICE_ACCOUNT_TOKEN_SCOPES);
-      setTokenExpiry("90");
-      setTokenRepoSelector({});
+      closeTokenForm();
       toast.success("Token created");
     },
     // Backend 1.10.0 refuses an out-of-range `expires_in_days` with a 400 whose
@@ -384,7 +395,10 @@ export default function ServiceAccountsPage() {
       id: "display_name",
       header: "Description",
       cell: (a) => (
-        <span className="text-sm text-muted-foreground">
+        <span
+          className="block max-w-xs truncate text-sm text-muted-foreground"
+          title={a.display_name || undefined}
+        >
           {a.display_name || "-"}
         </span>
       ),
@@ -610,7 +624,7 @@ export default function ServiceAccountsPage() {
         }
       />
 
-      {accounts.length === 0 && !isLoading ? (
+      {accounts.length === 0 && !isLoading && !error ? (
         <EmptyState
           icon={Bot}
           title="No service accounts"
@@ -627,6 +641,8 @@ export default function ServiceAccountsPage() {
           columns={columns}
           data={accounts}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           rowKey={(a) => a.id}
           emptyMessage="No service accounts found."
         />
@@ -798,7 +814,8 @@ export default function ServiceAccountsPage() {
               if (editAccount) {
                 updateMutation.mutate({
                   id: editAccount.id,
-                  display_name: editDisplayName || undefined,
+                  // Empty clears it; a missing field means "unchanged" (#1468).
+                  display_name: editDisplayName,
                 });
               }
             }}
@@ -835,9 +852,8 @@ export default function ServiceAccountsPage() {
           setTokenDialogOpen(o);
           if (!o) {
             setTokenAccount(null);
-            setCreateTokenOpen(false);
             setNewlyCreatedToken(null);
-            setTokenRepoSelector({});
+            closeTokenForm();
           }
         }}
       >
@@ -894,7 +910,7 @@ export default function ServiceAccountsPage() {
                   });
                 }
               }}
-              onCancel={() => setCreateTokenOpen(false)}
+              onCancel={closeTokenForm}
               submitLabel="Create Token"
               showRepoSelector
               repoSelector={tokenRepoSelector}
@@ -935,7 +951,7 @@ export default function ServiceAccountsPage() {
                 </Button>
               </div>
 
-              {tokens.length === 0 && !tokensLoading ? (
+              {tokens.length === 0 && !tokensLoading && !tokensError ? (
                 <EmptyState
                   icon={Key}
                   title="No tokens"
@@ -955,6 +971,8 @@ export default function ServiceAccountsPage() {
                   columns={tokenColumns}
                   data={tokens}
                   loading={tokensLoading}
+                  error={tokensError}
+                  onRetry={refetchTokens}
                   rowKey={(t) => t.id}
                   emptyMessage="No tokens found."
                 />

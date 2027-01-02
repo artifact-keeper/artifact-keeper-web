@@ -32,6 +32,7 @@ export const FORMAT_OPTIONS: { value: RepositoryFormat; label: string; group: st
   { value: "rpm", label: "RPM/YUM", group: "Linux" },
   { value: "alpine", label: "Alpine APK", group: "Linux" },
   { value: "opkg", label: "OPKG", group: "Linux" },
+  { value: "pacman", label: "Pacman (Arch Linux)", group: "Linux" },
   // Language ecosystem aliases
   { value: "poetry", label: "Poetry", group: "Ecosystem" },
   { value: "conda", label: "Conda", group: "Ecosystem" },
@@ -135,9 +136,12 @@ export function hasRpmTrustedKeyConfig(format: string): boolean {
   return format === "rpm";
 }
 
-/** Advanced Debian/APT config (#2407/#2460/#2489/#2459) — Debian repos. */
-export function hasDebianConfig(format: string): boolean {
-  return format === "debian";
+/**
+ * Advanced Debian/APT config (#2407/#2460/#2489/#2459): Release metadata on a
+ * hosted repository, proxy filters on a Remote. A Virtual has neither (#1415).
+ */
+export function hasDebianConfig(format: string, repoType: string): boolean {
+  return format === "debian" && repoType !== "virtual";
 }
 
 /**

@@ -1,10 +1,11 @@
 "use client";
 
+import type { Repository } from "@/types";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { GitPullRequestArrow, Plus, Trash2, Pencil, FlaskConical, AlertCircle, RotateCcw, Loader2, ArrowRight } from "lucide-react";
+import { GitPullRequestArrow, Plus, Trash2, Pencil, FlaskConical, Loader2, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -12,8 +13,8 @@ import {
   type PromotionRule,
   type CreatePromotionRuleRequest,
 } from "@/lib/api/promotion-rules";
-import { useRepositories } from "@/hooks/use-repositories";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 
 import { Button } from "@/components/ui/button";
@@ -38,8 +39,11 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 const QUERY_KEY = ["promotion-rules"];
+const HOSTED = [{ repo_type: "local" }, { repo_type: "staging" }];
 const SEVERITIES = ["any", "low", "medium", "high", "critical"] as const;
 
 interface FormState {
@@ -84,9 +88,10 @@ function toRequest(f: FormState): CreatePromotionRuleRequest {
     require_signature: f.require_signature,
     is_enabled: f.is_enabled,
     max_cve_severity: f.max_cve_severity === "any" ? null : f.max_cve_severity,
-    min_health_score: f.min_health_score,
-    min_staging_hours: f.min_staging_hours,
-    max_artifact_age_days: f.max_artifact_age_days,
+    // null, not undefined: a field missing from an update keeps its old value.
+    min_health_score: f.min_health_score ?? null,
+    min_staging_hours: f.min_staging_hours ?? null,
+    max_artifact_age_days: f.max_artifact_age_days ?? null,
     allowed_licenses: parseLicenses(f.allowed_licenses),
   };
 }
@@ -101,22 +106,22 @@ export default function PromotionRulesPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [deleteTarget, setDeleteTarget] = useState<PromotionRule | null>(null);
 
-  const { data: rules, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: rules, isLoading, isError, error, refetch } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => promotionRulesApi.list(),
     enabled: !!user?.is_admin,
   });
 
-  const { data: repos } = useRepositories(
-    { per_page: 1000 },
-    { enabled: !!user?.is_admin },
+  const ruleRepos = useRepositoryLookup(
+    (rules ?? []).flatMap((r) => [r.source_repo_id, r.target_repo_id]),
   );
-  const repoKey = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of repos?.items ?? []) map.set(r.id, r.key);
-    return (id: string) => map.get(id) ?? id;
-  }, [repos?.items]);
-  const repoOptions = repos?.items ?? [];
+  const repoKey = (id: string) => ruleRepos.get(id)?.key ?? id;
+  // Picked for a new rule. The pairs the backend accepts: a hosted source, and
+  // another local repository of the same format as target.
+  const [source, setSource] = useState<Repository | null>(null);
+  const [target, setTarget] = useState<Repository | null>(null);
+  const fits = (src: Repository | null, t: Repository) =>
+    !src || (t.id !== src.id && t.format === src.format);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
@@ -162,7 +167,16 @@ export default function PromotionRulesPage() {
   const evaluateMutation = useMutation({
     mutationFn: (id: string) => promotionRulesApi.evaluate(id),
     onSuccess: (res) => {
-      toast.success(`"${res.rule_name}": ${res.passed}/${res.total} pass, ${res.failed} fail`);
+      const summary = `"${res.rule_name}": ${res.passed}/${res.total} pass, ${res.failed} fail`;
+      if (res.warnings.length === 0) {
+        toast.success(summary);
+        return;
+      }
+      toast.warning(summary, {
+        description: res.warnings
+          .map((w) => `${w.artifacts} artifact${w.artifacts === 1 ? "" : "s"}: ${w.message}`)
+          .join("; "),
+      });
     },
     onError: mutationErrorToast("Evaluation failed"),
   });
@@ -178,6 +192,8 @@ export default function PromotionRulesPage() {
 
   function openCreate() {
     setEditing(null);
+    setSource(null);
+    setTarget(null);
     setForm(emptyForm);
     setDialogOpen(true);
   }
@@ -244,15 +260,12 @@ export default function PromotionRulesPage() {
       )}
 
       {!isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load promotion rules</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RotateCcw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load promotion rules"
+          error={error}
+          onRetry={refetch}
+          stale={rows.length > 0}
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (
@@ -263,7 +276,7 @@ export default function PromotionRulesPage() {
         </div>
       )}
 
-      {!isLoading && !isError && rows.length > 0 && (
+      {!isLoading && rows.length > 0 && (
         <ul className="divide-y rounded-md border">
           {rows.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-4 px-4 py-3">
@@ -319,12 +332,21 @@ export default function PromotionRulesPage() {
                   {editing ? (
                     <Input id="pr-source" value={repoKey(form.source_repo_id)} disabled />
                   ) : (
-                    <Select value={form.source_repo_id} onValueChange={(v) => setForm((f) => ({ ...f, source_repo_id: v }))}>
-                      <SelectTrigger id="pr-source" aria-label="Source repository"><SelectValue placeholder="Select source" /></SelectTrigger>
-                      <SelectContent>
-                        {repoOptions.map((r) => <SelectItem key={r.id} value={r.id}>{r.key}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <RepositoryPicker
+                      id="pr-source"
+                      aria-label="Source repository"
+                      placeholder="Select source"
+                      value={form.source_repo_id}
+                      scopes={HOSTED}
+                      onSelect={(r) => {
+                        setSource(r);
+                        setForm((f) => ({
+                          ...f,
+                          source_repo_id: r?.id ?? "",
+                          target_repo_id: target && fits(r, target) ? f.target_repo_id : "",
+                        }));
+                      }}
+                    />
                   )}
                 </div>
                 <div className="space-y-1.5">
@@ -332,12 +354,19 @@ export default function PromotionRulesPage() {
                   {editing ? (
                     <Input id="pr-target" value={repoKey(form.target_repo_id)} disabled />
                   ) : (
-                    <Select value={form.target_repo_id} onValueChange={(v) => setForm((f) => ({ ...f, target_repo_id: v }))}>
-                      <SelectTrigger id="pr-target" aria-label="Target repository"><SelectValue placeholder="Select target" /></SelectTrigger>
-                      <SelectContent>
-                        {repoOptions.map((r) => <SelectItem key={r.id} value={r.id}>{r.key}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <RepositoryPicker
+                      id="pr-target"
+                      aria-label="Target repository"
+                      placeholder="Select target"
+                      emptyMessage="No other local repository of this format"
+                      value={form.target_repo_id}
+                      scopes={[{ repo_type: "local", format: source?.format }]}
+                      filter={(r) => fits(source, r)}
+                      onSelect={(r) => {
+                        setTarget(r);
+                        setForm((f) => ({ ...f, target_repo_id: r?.id ?? "" }));
+                      }}
+                    />
                   )}
                 </div>
               </div>

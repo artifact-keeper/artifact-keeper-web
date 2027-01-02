@@ -32,6 +32,7 @@ vi.mock("lucide-react", () => {
     Copy: stub("Copy"),
     Users: stub("Users"),
     ShieldCheck: stub("ShieldCheck"),
+    ShieldOff: stub("ShieldOff"),
     Check: stub("Check"),
     X: stub("X"),
   };
@@ -52,6 +53,7 @@ const {
   mockAdminListUsersPage,
   mockAdminListUserTokens,
   mockAdminRevokeUserToken,
+  mockAdminResetUserTotp,
 } = vi.hoisted(() => ({
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
@@ -67,6 +69,7 @@ const {
   mockAdminListUsersPage: vi.fn(),
   mockAdminListUserTokens: vi.fn(),
   mockAdminRevokeUserToken: vi.fn(),
+  mockAdminResetUserTotp: vi.fn(),
 }));
 
 vi.mock("sonner", () => ({
@@ -121,6 +124,7 @@ vi.mock("@/lib/api/admin", () => ({
     listUsersPage: (...args: any[]) => mockAdminListUsersPage(...args),
     listUserTokens: (...args: any[]) => mockAdminListUserTokens(...args),
     revokeUserToken: (...args: any[]) => mockAdminRevokeUserToken(...args),
+    resetUserTotp: (...args: any[]) => mockAdminResetUserTotp(...args),
   },
 }));
 
@@ -143,14 +147,6 @@ vi.mock("@/lib/api/settings", () => ({
       require_special: false,
       history_count: 5,
     }),
-    DEFAULT_PASSWORD_POLICY: {
-      min_length: 8,
-      require_uppercase: true,
-      require_lowercase: true,
-      require_digit: true,
-      require_special: false,
-      history_count: 5,
-    },
   },
 }));
 vi.mock("@/lib/query-keys", () => ({
@@ -394,13 +390,14 @@ let capturedQueryConfigs: any[] = [];
 
 /**
  * Map from a mutation identifier (by index in registration order) to its config.
- * Registration order for the component's 6 useMutation calls:
+ * Registration order for the component's 7 useMutation calls:
  *   0 = createMutation
  *   1 = updateMutation
  *   2 = toggleStatusMutation
  *   3 = resetPasswordMutation
  *   4 = deleteMutation
  *   5 = revokeTokenMutation
+ *   6 = resetTotpMutation
  */
 const MUTATION_INDEX = {
   create: 0,
@@ -409,6 +406,7 @@ const MUTATION_INDEX = {
   resetPassword: 3,
   delete: 4,
   revokeToken: 5,
+  resetTotp: 6,
 } as const;
 
 function getMutationConfig(name: keyof typeof MUTATION_INDEX) {
@@ -422,6 +420,7 @@ function setupMocks(opts: {
   usersLoading?: boolean;
   tokens?: any[];
   tokensLoading?: boolean;
+  backendVersion?: string;
   mutationOverrides?: Record<number, Partial<{ isPending: boolean }>>;
 } = {}) {
   const {
@@ -431,6 +430,7 @@ function setupMocks(opts: {
     usersLoading = false,
     tokens = [],
     tokensLoading = false,
+    backendVersion,
     mutationOverrides = {},
   } = opts;
 
@@ -454,13 +454,16 @@ function setupMocks(opts: {
     if (opts.queryKey[0] === "admin-user-tokens") {
       return { data: tokens, isLoading: tokensLoading };
     }
+    if (opts.queryKey[0] === "health") {
+      return { data: backendVersion && { version: backendVersion }, isLoading: false };
+    }
     return { data: undefined, isLoading: false };
   });
 
   mockUseMutation.mockImplementation((opts: any) => {
     capturedMutationConfigs.push(opts);
-    // Use modular index (6 mutations per render cycle) to match overrides
-    const idx = mutationCallIndex % 6;
+    // Use modular index (7 mutations per render cycle) to match overrides
+    const idx = mutationCallIndex % 7;
     mutationCallIndex++;
     const overrides = mutationOverrides[idx] ?? {};
     return {
@@ -923,16 +926,17 @@ describe("UsersPage", () => {
     expect(jdoeToggleBtn).not.toBeDisabled();
   });
 
-  it("disables reset password button for own account", () => {
-    setupMocks();
+  it("offers a password reset only for other local accounts (#1473)", () => {
+    const local = { ...regularUser, id: "user-3", username: "localuser", auth_provider: "local" };
+    const older = { ...regularUser, id: "user-4", username: "olderuser", auth_provider: undefined };
+    setupMocks({ users: [adminUser, regularUser, local, older] });
     render(<UsersPage />);
 
-    const resetIcons = screen.getAllByTestId("icon-KeyRound");
-    const adminResetBtn = resetIcons[0].closest("button");
-    expect(adminResetBtn).toBeDisabled();
-
-    const jdoeResetBtn = resetIcons[1].closest("button");
-    expect(jdoeResetBtn).not.toBeDisabled();
+    const disabled = screen
+      .getAllByTestId("icon-KeyRound")
+      .map((icon) => icon.closest("button")!.disabled);
+    // own account, LDAP account, local account, backend without auth_provider
+    expect(disabled).toEqual([true, true, false, false]);
   });
 
   // -- Mutation callback tests --
@@ -1442,6 +1446,33 @@ describe("UsersPage", () => {
 
   // -- Query queryFn callbacks --
 
+  describe("2FA reset (artifact-keeper#7669)", () => {
+    it("is offered for other users only, and not on a backend without the route", () => {
+      setupMocks({ backendVersion: "1.13.9" });
+      render(<UsersPage />);
+      expect(screen.getByLabelText("Reset 2FA for jdoe")).toBeEnabled();
+      expect(screen.getByLabelText("Reset 2FA for admin")).toBeDisabled();
+
+      cleanup();
+      setupMocks({ backendVersion: "1.13.8" });
+      render(<UsersPage />);
+      expect(screen.queryByLabelText("Reset 2FA for jdoe")).not.toBeInTheDocument();
+    });
+
+    it("asks for confirmation and calls the reset route", async () => {
+      setupMocks({ backendVersion: "1.13.9" });
+      render(<UsersPage />);
+      fireEvent.click(screen.getByLabelText("Reset 2FA for jdoe"));
+      expect(screen.getByText("Reset Two-Factor Authentication")).toBeInTheDocument();
+
+      await getMutationConfig("resetTotp").mutationFn("user-2");
+      expect(mockAdminResetUserTotp).toHaveBeenCalledWith("user-2");
+      act(() => getMutationConfig("resetTotp").onSuccess());
+      expect(mockToastSuccess).toHaveBeenCalledWith("Two-factor authentication turned off");
+      expect(screen.queryByText("Reset Two-Factor Authentication")).not.toBeInTheDocument();
+    });
+  });
+
   it("token query queryFn calls adminApi.listUserTokens", async () => {
     mockAdminListUserTokens.mockResolvedValue([]);
     setupMocks({ tokens: mockTokens });
@@ -1461,6 +1492,13 @@ describe("UsersPage", () => {
   });
 
   // -- Tokens with different expiry states --
+
+  it("marks an expired token (#1479)", () => {
+    setupMocks({ tokens: [{ ...mockTokens[0], expires_at: "2020-01-01T00:00:00Z" }, mockTokens[1]] });
+    render(<UsersPage />);
+    fireEvent.click(screen.getAllByTestId("icon-Key")[1]);
+    expect(screen.getAllByText("Expired")).toHaveLength(1);
+  });
 
   it("renders token without expiry date", () => {
     setupMocks({ tokens: [mockTokens[1]] }); // tok-2 has no expires_at or last_used_at

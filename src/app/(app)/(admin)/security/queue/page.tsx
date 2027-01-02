@@ -24,8 +24,6 @@ import {
 import { FilterSelect } from "@/components/common/filter-select";
 import { PageHeader } from "@/components/common/page-header";
 import { formatRelativeTimestamp } from "@/lib/cache-time";
-import { apiErrorMessage } from "@/lib/api/fetch";
-import { toUserMessage } from "@/lib/error-utils";
 
 const DEFAULT_PER_PAGE = 50;
 
@@ -54,6 +52,9 @@ const STATE_BADGE: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = {
   proxy_file: "Proxy file",
   hosted_artifact: "Hosted artifact",
+  hosted_upload: "Uploaded artifact",
+  hosted_image: "Pushed image",
+  rescan: "Rescan",
 };
 
 export default function ScanQueuePage() {
@@ -148,16 +149,6 @@ export default function ScanQueuePage() {
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
-        >
-          {apiErrorMessage(error) ??
-            toUserMessage(error, "Failed to load the scan queue.")}
-        </div>
-      )}
-
       <DataTable
         columns={JOB_COLUMNS}
         data={data?.items ?? []}
@@ -170,6 +161,8 @@ export default function ScanQueuePage() {
           setPage(1);
         }}
         loading={isLoading}
+        error={error}
+        onRetry={refetch}
         emptyMessage={
           data === null ? "Not available on this backend." : "The queue is empty."
         }

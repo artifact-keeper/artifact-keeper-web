@@ -4,7 +4,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Blocks, Search, FlaskConical, AlertCircle, RotateCcw, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import { Blocks, Search, FlaskConical, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -13,7 +13,7 @@ import {
   type FormatTestResult,
 } from "@/lib/api/format-handlers";
 import { FORMAT_HANDLERS_QUERY_KEY } from "@/hooks/use-format-handlers";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { ListError } from "@/components/common/list-error";
 
 const QUERY_KEY = FORMAT_HANDLERS_QUERY_KEY;
 
@@ -45,7 +46,7 @@ export default function FormatHandlersPage() {
   const [testContent, setTestContent] = useState("");
   const [testResult, setTestResult] = useState<FormatTestResult | null>(null);
 
-  const { data: handlers, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: handlers, isLoading, isError, error, refetch } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => formatHandlersApi.list(),
     enabled: !!user?.is_admin,
@@ -122,15 +123,12 @@ export default function FormatHandlersPage() {
       )}
 
       {!isLoading && isError && (
-        <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-          <AlertCircle className="size-8 mb-2 text-destructive opacity-80" />
-          <p className="text-sm font-medium">Couldn&apos;t load format handlers</p>
-          <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(error, "Unknown error")}</p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
-            <RotateCcw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-            Retry
-          </Button>
-        </div>
+        <ListError
+          title="Couldn't load format handlers"
+          error={error}
+          onRetry={refetch}
+          stale={filtered.length > 0}
+        />
       )}
 
       {!isLoading && !isError && filtered.length === 0 && (
@@ -139,7 +137,7 @@ export default function FormatHandlersPage() {
         </div>
       )}
 
-      {!isLoading && !isError && filtered.length > 0 && (
+      {!isLoading && filtered.length > 0 && (
         <ul className="divide-y rounded-md border">
           {filtered.map((h) => (
             <li key={h.id} className="flex items-center justify-between gap-4 px-4 py-3">
@@ -192,7 +190,7 @@ export default function FormatHandlersPage() {
                 role={testResult.valid ? "status" : "alert"}
               >
                 {testResult.valid ? <CheckCircle2 className="size-4 mt-0.5" /> : <XCircle className="size-4 mt-0.5" />}
-                <span>{testResult.valid ? "Valid — the handler parsed this content." : testResult.parse_error || "Invalid content."}</span>
+                <span>{testResult.valid ? "Valid — the handler parsed this content." : testResult.parse_error || testResult.validation_error || "Invalid content."}</span>
               </div>
             )}
           </div>

@@ -42,7 +42,7 @@ function adaptPackage(sdk: PackageResponse): Package {
     format: sdk.format,
     description: sdk.description ?? undefined,
     size_bytes: sdk.size_bytes,
-    download_count: sdk.download_count,
+    download_count: sdk.download_count ?? null,
     created_at: sdk.created_at,
     updated_at: sdk.updated_at,
     metadata: sdk.metadata,
@@ -81,7 +81,7 @@ export const packagesApi = {
   getVersions: async (packageId: string): Promise<PackageVersion[]> => {
     const data = await unwrap(getPackageVersions({ path: { id: packageId } }));
     const response: PackageVersionsResponse = assertData(data, 'packages.getVersions');
-    return response.versions;
+    return response.versions.map((v) => ({ ...v, download_count: v.download_count ?? null }));
   },
 };
 

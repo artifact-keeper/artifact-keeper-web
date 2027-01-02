@@ -10,6 +10,7 @@ import {
   downloadsApi,
   groupDownloadsByIp,
   groupDownloadsByUser,
+  isValidIp,
   DOWNLOADS_DEFAULT_PER_PAGE,
   DOWNLOADS_MAX_PER_PAGE,
   UNKNOWN_NETWORK,
@@ -20,7 +21,7 @@ import {
   type UserGroup,
 } from "@/lib/api/downloads";
 import { isValidUuid } from "@/lib/api/audit";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
@@ -37,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ListError } from "@/components/common/list-error";
 
 export const DOWNLOADS_QUERY_KEY = ["admin-downloads"] as const;
 
@@ -206,19 +208,8 @@ function DownloadsContent() {
 
   const hasAppliedFilters = Object.values(applied).some((v) => v !== "");
 
-  // Proxy rows carry only a repository id; show its key when known. Shares the
-  // cache entry other admin pages use for the full repository list.
-  const { data: repositories } = useRepositories(
-    { per_page: 1000 },
-    { enabled: !!user?.is_admin },
-  );
-  const repositoryKeys = useMemo(
-    () => new Map((repositories?.items ?? []).map((r) => [r.id, r.key])),
-    [repositories?.items],
-  );
-
   // -- queries --
-  const { data, isLoading, isError, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...DOWNLOADS_QUERY_KEY, page, pageSize, applied],
     queryFn: () => fetchDownloads(applied, page, pageSize),
     enabled: !!user?.is_admin && view === "events",
@@ -226,13 +217,19 @@ function DownloadsContent() {
     placeholderData: (prev) => prev,
   });
 
+  // Proxy rows carry only a repository id; show its key when known.
+  const repositoriesById = useRepositoryLookup(
+    (data?.downloads ?? []).map((d) => d.repository_id),
+  );
+
   // The grouped topology views aggregate client-side over the most recent
   // matching events (the backend endpoints return attributed rows, not
   // aggregates), so fetch one max-size page for them.
   const {
     data: sample,
     isLoading: sampleLoading,
-    isError: sampleError,
+    error: sampleError,
+    refetch: refetchSample,
   } = useQuery({
     queryKey: [...DOWNLOADS_QUERY_KEY, "sample", applied],
     queryFn: () => fetchDownloads(applied, 1, DOWNLOADS_MAX_PER_PAGE),
@@ -263,8 +260,13 @@ function DownloadsContent() {
       setFilterError("User ID must be a UUID");
       return;
     }
+    const ip = draft.ip.trim();
+    if (ip && !isValidIp(ip)) {
+      setFilterError("Client IP must be a complete IPv4 or IPv6 address");
+      return;
+    }
     setFilterError(null);
-    setApplied({ ...draft, artifact_id: artifactId, user_id: userId });
+    setApplied({ ...draft, artifact_id: artifactId, user_id: userId, ip });
     setPage(1);
   }
 
@@ -359,7 +361,7 @@ function DownloadsContent() {
         <DownloadItemCell
           record={r}
           repositoryKey={
-            r.repository_id ? repositoryKeys.get(r.repository_id) : undefined
+            r.repository_id ? repositoriesById.get(r.repository_id)?.key : undefined
           }
         />
       ),
@@ -539,7 +541,8 @@ function DownloadsContent() {
     );
   }
 
-  const viewError = view === "events" ? isError : sampleError;
+  const viewError = view === "events" ? error : sampleError;
+  const viewData = view === "events" ? data : sample;
 
   return (
     <div className="space-y-6">
@@ -607,8 +610,13 @@ function DownloadsContent() {
               className="w-[180px] font-mono"
               placeholder="e.g. 10.0.0.12"
               value={draft.ip}
-              onChange={(e) => setDraft({ ...draft, ip: e.target.value })}
+              onChange={(e) => {
+                setDraft({ ...draft, ip: e.target.value });
+                if (filterError) setFilterError(null);
+              }}
               onKeyDown={(e) => e.key === "Enter" && applyFilters()}
+              aria-invalid={filterError != null}
+              aria-describedby="downloads-filter-error"
             />
           </div>
           <div className="space-y-1">
@@ -659,7 +667,7 @@ function DownloadsContent() {
           )}
         </div>
         {/* Persistent live region so the validation error is announced and
-            stays associated with the UUID inputs. */}
+            stays associated with the validated inputs. */}
         <p
           id="downloads-filter-error"
           role="alert"
@@ -678,15 +686,18 @@ function DownloadsContent() {
         </TabsList>
       </Tabs>
 
-      {viewError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Download attribution unavailable</AlertTitle>
-          <AlertDescription>
-            Unable to load download events. This server may not support the
-            download-attribution endpoints yet, or the request failed.
-          </AlertDescription>
-        </Alert>
-      ) : view === "events" ? (
+      {viewError && (
+        <ListError
+          className="rounded-md border"
+          title="Download attribution unavailable"
+          message="Unable to load download events. This server may not support the download-attribution endpoints yet, or the request failed."
+          error={viewError}
+          onRetry={view === "events" ? refetch : refetchSample}
+          stale={!!viewData}
+          onPreviousPage={view === "events" && page > 1 ? () => setPage(page - 1) : undefined}
+        />
+      )}
+      {viewError && !viewData ? null : view === "events" ? (
         <DataTable
           columns={eventColumns}
           data={data?.downloads ?? []}

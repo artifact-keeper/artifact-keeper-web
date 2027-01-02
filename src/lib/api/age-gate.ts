@@ -52,6 +52,11 @@ export interface AgeGateReview {
    * never off this field.
    */
   reviewedBy: string | null;
+  /**
+   * A file published after the approval is held, and approving once more
+   * releases it too. Backends before 1.13.5 do not report it.
+   */
+  newerFileWaiting?: boolean;
 }
 
 export interface ListAgeGateReviewsParams {
@@ -158,11 +163,12 @@ export interface AgeGateRepoConfig {
   instanceLocked?: boolean;
 }
 
+/** Completed days, as the backend counts them against the minimum age. */
 function daysBetween(earlier: string, later: string): number | null {
   const from = new Date(earlier).getTime();
   const to = new Date(later).getTime();
   if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
-  return Math.max(0, Math.round((to - from) / 86_400_000));
+  return Math.max(0, Math.floor((to - from) / 86_400_000));
 }
 
 function adaptReview(sdk: AgeGateReviewResponse): AgeGateReview {
@@ -181,6 +187,9 @@ function adaptReview(sdk: AgeGateReviewResponse): AgeGateReview {
     reviewReason: sdk.review_reason ?? null,
     reviewedAt: sdk.reviewed_at ?? null,
     reviewedBy: sdk.reviewed_by ?? null,
+    // Not in the generated SDK yet.
+    newerFileWaiting:
+      (sdk as { newer_file_waiting?: boolean }).newer_file_waiting === true || undefined,
   };
 }
 
@@ -276,7 +285,8 @@ export const ageGateApi = {
    * "no no-op transitions"), so changing a decision is one direct decide
    * call — never reopen-then-decide, which would briefly leave the review
    * pending and un-gate a version that has aged past `min_age_days`. Only a
-   * transition TO `pending` goes through `reopenReview`.
+   * transition TO `pending` goes through `reopenReview`. Approving an approved
+   * review is accepted only while a newer file waits for it.
    */
   changeReviewStatus: async (
     review: AgeGateReview,
@@ -284,7 +294,7 @@ export const ageGateApi = {
     reason: string,
   ): Promise<AgeGateReview> => {
     const why = reason.trim();
-    if (review.status === target) {
+    if (review.status === target && !(target === 'approved' && review.newerFileWaiting)) {
       throw new Error(`This review is already ${target}.`);
     }
 

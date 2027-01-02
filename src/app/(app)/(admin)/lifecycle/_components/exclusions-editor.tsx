@@ -17,15 +17,15 @@ interface StringListFieldProps {
   noun: string;
   items: string[];
   onChange: (next: string[]) => void;
-  /** Extra per-entry validation; return a message to reject the entry. */
-  validate?: (value: string) => string | null;
+  /** Told about text that is typed but not added yet. */
+  onDraftChange?: (draft: string) => void;
   /** Backend rejection for this list, rendered under the entries. */
   error?: string | null;
 }
 
 /**
  * One add-and-remove list of strings. Both exclusion lists are the same
- * control with different copy and validation, so they share this one
+ * control with different copy, so they share this one
  * implementation rather than being written out twice.
  */
 function StringListField({
@@ -36,10 +36,14 @@ function StringListField({
   noun,
   items,
   onChange,
-  validate,
+  onDraftChange,
   error,
 }: StringListFieldProps) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
+  const setDraft = (next: string) => {
+    setDraftState(next);
+    onDraftChange?.(next);
+  };
   const [addError, setAddError] = useState<string | null>(null);
 
   const handleAdd = () => {
@@ -52,11 +56,6 @@ function StringListField({
     }
     if (items.includes(value)) {
       setAddError(`"${value}" is already in the list.`);
-      return;
-    }
-    const invalid = validate?.(value);
-    if (invalid) {
-      setAddError(invalid);
       return;
     }
     setAddError(null);
@@ -140,6 +139,11 @@ function StringListField({
 export interface ExclusionsEditorProps {
   value: PolicyExclusions;
   onChange: (next: PolicyExclusions) => void;
+  /**
+   * Text that is still in one of the two inputs. Saving has to include it: a
+   * lost exclusion lets the policy delete what it was typed to protect.
+   */
+  onDraftChange?: (list: keyof PolicyExclusions, draft: string) => void;
   /** Backend rejection naming `exclude.versions`, if any. */
   versionsError?: string | null;
   /** Backend rejection naming `exclude.version_patterns`, if any. */
@@ -157,6 +161,7 @@ export interface ExclusionsEditorProps {
 export function ExclusionsEditor({
   value,
   onChange,
+  onDraftChange,
   versionsError,
   patternsError,
 }: ExclusionsEditorProps) {
@@ -178,8 +183,12 @@ export function ExclusionsEditor({
         noun="version"
         items={value.versions}
         onChange={(versions) => onChange({ ...value, versions })}
+        onDraftChange={(draft) => onDraftChange?.("versions", draft)}
         error={versionsError}
       />
+      {/* Not checked here: the backend runs these in PostgreSQL, whose syntax is
+          not the browser's (`(?i)`, `\y`), and names the field when it refuses
+          one on save (#1499). */}
       <StringListField
         id="lifecycle-exclude-version-patterns"
         label="Keep versions matching"
@@ -188,17 +197,7 @@ export function ExclusionsEditor({
         noun="pattern"
         items={value.version_patterns}
         onChange={(version_patterns) => onChange({ ...value, version_patterns })}
-        validate={(pattern) => {
-          // The backend compiles these with Rust's regex crate; JavaScript's
-          // engine is close enough to catch a typo here and give immediate,
-          // associated feedback instead of a rejected save.
-          try {
-            new RegExp(pattern);
-            return null;
-          } catch {
-            return "Not a valid regular expression.";
-          }
-        }}
+        onDraftChange={(draft) => onDraftChange?.("version_patterns", draft)}
         error={patternsError}
       />
     </div>

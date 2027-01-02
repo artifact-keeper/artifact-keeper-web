@@ -4,13 +4,13 @@ import { SafeText } from "@/components/common/safe-text";
 import { NAME_MAX_LENGTH, safeText } from "@/lib/untrusted-text";
 import { useState } from "react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Ban, Check, FolderCheck, FolderX, RefreshCw } from "lucide-react";
+import { Ban, Check, FolderCheck, FolderX } from "lucide-react";
 import { toast } from "sonner";
 
 import { mcpApi } from "@/lib/api/mcp";
 import { mcpKeys } from "@/lib/mcp/query-keys";
 import { formatRelativeTimestamp } from "@/lib/cache-time";
-import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
+import { mutationErrorToast } from "@/lib/error-utils";
 import type { McpCatalogItem, McpCatalogPage, McpCatalogPin, McpCatalogQuery } from "@/types/mcp";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ListError } from "@/components/common/list-error";
 import { ReasonDialog } from "./reason-dialog";
 import { McpNamespaceApproveDialog } from "./mcp-namespace-approve-dialog";
 import { McpUpstreamCatalog } from "./mcp-upstream-catalog";
@@ -285,16 +286,13 @@ function ReviewList({ repoKey, tab, result, selected, onSelect, onAction }: Revi
       </div>
     );
   }
-  if (result.isError) {
+  if (result.isError && !result.data) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-        <AlertCircle className="mb-2 size-8 text-destructive opacity-80" />
-        <p className="text-sm font-medium">Couldn&apos;t load the approval queue</p>
-        <p className="mt-1 text-xs text-muted-foreground">{toUserMessage(result.error, "Unknown error")}</p>
-        <Button variant="outline" size="sm" className="mt-4" onClick={() => result.refetch()} disabled={result.isFetching}>
-          <RefreshCw className="size-4" /> Retry
-        </Button>
-      </div>
+      <ListError
+        title="Couldn't load the approval queue"
+        error={result.error}
+        onRetry={result.refetch}
+      />
     );
   }
   const rows = result.data?.items ?? [];

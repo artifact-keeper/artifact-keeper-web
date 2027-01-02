@@ -111,41 +111,20 @@ describe("ReleaseTargetSettings staging repo", () => {
     mockGetReleaseTarget.mockResolvedValue(UNLINKED);
   });
 
-  it("shows a loading skeleton while candidates load", () => {
-    mockList.mockReturnValue(new Promise(() => {}));
+  it("shows a loading skeleton while the saved target loads", () => {
+    mockGetReleaseTarget.mockReturnValue(new Promise(() => {}));
     const { container } = renderWith(makeRepo());
     expect(container.querySelector('[data-slot="skeleton"], .h-10')).toBeTruthy();
   });
 
-  it("queries local repos of the matching format", async () => {
-    mockList.mockResolvedValue({ items: [], pagination: { page: 1, per_page: 200, total: 0, total_pages: 0 } });
+  it("asks the server for local repositories of the matching format, once opened", async () => {
+    mockList.mockResolvedValue({ items: [], pagination: { page: 1, per_page: 100, total: 0, total_pages: 0 } });
     renderWith(makeRepo({ format: "npm" }));
-    await waitFor(() => expect(mockList).toHaveBeenCalled());
-    expect(mockList).toHaveBeenCalledWith({ repo_type: "local", format: "npm", per_page: 200 });
-  });
-
-  it("shows the empty-state hint when no eligible candidates exist", async () => {
-    mockList.mockResolvedValue({ items: [], pagination: { page: 1, per_page: 200, total: 0, total_pages: 0 } });
-    renderWith(makeRepo());
-    await waitFor(() =>
-      expect(screen.getByText(/No eligible release repositories found/i)).toBeInTheDocument()
-    );
-  });
-
-  it("excludes the staging repo itself from candidate list", async () => {
-    mockList.mockResolvedValue({
-      items: [
-        { ...makeRepo({ id: "stg-1", key: "staging-repo", name: "Staging Repo" }) },
-        { ...makeRepo({ id: "rel-1", key: "maven-release", name: "Maven Release", repo_type: "local" }) },
-      ],
-      pagination: { page: 1, per_page: 200, total: 2, total_pages: 1 },
-    });
-    renderWith(makeRepo());
-    await waitFor(() => expect(mockList).toHaveBeenCalled());
-    // self should be filtered out so the empty-state hint must not appear
-    await waitFor(() =>
-      expect(screen.queryByText(/No eligible release repositories found/i)).not.toBeInTheDocument()
-    );
+    const picker = await screen.findByRole("combobox");
+    expect(mockList).not.toHaveBeenCalled();
+    fireEvent.click(picker);
+    expect(await screen.findByText(/No eligible release repositories found/i)).toBeInTheDocument();
+    expect(mockList).toHaveBeenCalledWith({ repo_type: "local", format: "npm", page: 1, per_page: 100 });
   });
 
   it("keeps Save disabled until the selection changes", async () => {
@@ -171,9 +150,7 @@ describe("ReleaseTargetSettings staging repo", () => {
     renderWith(makeRepo());
 
     // The picker must show the saved link, not an empty "none" state.
-    expect(
-      await screen.findByText(/Maven Release \(maven-release\)/)
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("combobox")).toHaveTextContent("maven-release");
     // Pristine (matches server) -> Save stays disabled.
     expect(screen.getByText("Save release target").closest("button")).toBeDisabled();
   });

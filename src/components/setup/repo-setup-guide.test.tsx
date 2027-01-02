@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
-import type { Repository } from "@/types";
-import { RepoSetupGuide, claudeMarketplaceName } from "./repo-setup-guide";
+import type { Repository, RepositoryFormat } from "@/types";
+import { RepoSetupGuide, claudeMarketplaceName, getRepoSetupContent } from "./repo-setup-guide";
+
+const mocks = vi.hoisted(() => ({ isAuthenticated: true, getRepoConfig: vi.fn() }));
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: mocks.isAuthenticated }),
+}));
+vi.mock("@/lib/api/signing", () => ({ signingApi: { getRepoConfig: mocks.getRepoConfig } }));
 
 function makeRepo(overrides: Partial<Repository> = {}): Repository {
   return {
@@ -106,6 +113,182 @@ describe("RepoSetupGuide", () => {
     const { container } = render(<RepoSetupGuide repo={makeRepo({ format: "rpm", repodata_depth: 1023 })} />);
     expect(container.textContent).toContain("<root-with-1023-directories>");
     expect(container.textContent).toContain("illustrative placeholders");
+  });
+
+  // The server refuses uploads to these: 405 on a remote, 400 on a virtual.
+  describe("publish steps (#1454)", () => {
+    const text = (repo: Partial<Repository>) => {
+      const content = getRepoSetupContent(makeRepo(repo));
+      const steps = content.kind === "steps" ? content.steps : content.variants.flatMap((v) => v.steps);
+      return steps.map((s) => `${s.title}\n${s.description ?? ""}\n${s.code ?? ""}`).join("\n");
+    };
+    const COMMANDS: [RepositoryFormat, string[]][] = [
+      ["maven", ["mvn deploy", "gradle publish", "sbt publish"]],
+      ["pypi", ["poetry publish", "twine upload", "[distutils]"]],
+      ["docker", ["docker tag", "docker push"]],
+      ["cargo", ["cargo publish"]],
+      ["helm_oci", ["helm push"]],
+      ["nuget", ["dotnet nuget push"]],
+      ["pub", ["dart pub publish"]],
+      ["rubygems", ["gem push"]],
+      ["incus", ["curl -X PUT"]],
+      ["generic", ["curl -X PUT"]],
+      ["mcp", ["mcp-publisher publish", "/v0.1/publish"]],
+    ];
+
+    it.each(COMMANDS)("shows them for a hosted %s repository only", (format, commands) => {
+      for (const command of commands) {
+        for (const repo_type of ["local", "staging"] as const) {
+          expect(text({ format, repo_type })).toContain(command);
+        }
+        for (const repo_type of ["remote", "virtual"] as const) {
+          expect(text({ format, repo_type })).not.toContain(command);
+        }
+      }
+      expect(text({ format, repo_type: "local" })).not.toContain("refuses uploads");
+      expect(text({ format, repo_type: "virtual" })).toContain("This virtual repository refuses uploads");
+    });
+
+    it.each(["npm", "yarn", "pnpm"] as const)("keeps them for a virtual %s repository, which passes them on", (format) => {
+      expect(text({ format, repo_type: "virtual" })).toContain("npm publish --registry");
+      expect(text({ format, repo_type: "remote" })).not.toContain("publish --registry");
+      expect(text({ format, repo_type: "remote" })).not.toContain("yarn npm publish");
+    });
+
+    it("keeps the steps to install", () => {
+      expect(text({ format: "docker", repo_type: "remote" })).toContain("docker pull");
+      expect(text({ format: "maven", repo_type: "virtual" })).toContain("<repositories>");
+    });
+  });
+
+  it("uploads to a classic helm repository without OCI, and uses only OCI for helm_oci (#1521)", () => {
+    const { container } = render(<RepoSetupGuide repo={makeRepo({ format: "helm", key: "charts" })} />);
+    const helm = container.textContent ?? "";
+    expect(helm).toContain(`${window.location.origin}/helm/charts/api/charts`);
+    expect(helm).toContain('-F "chart=@my-chart-0.1.0.tgz"');
+    expect(helm).toContain(`helm repo add charts ${window.location.origin}/helm/charts/`);
+    expect(helm).not.toContain("oci://");
+    cleanup();
+
+    const { container: oci } = render(<RepoSetupGuide repo={makeRepo({ format: "helm_oci", key: "charts" })} />);
+    const text = oci.textContent ?? "";
+    const ref = `oci://${window.location.host}/charts/`;
+    expect(text).toContain(`helm registry login ${window.location.host}`);
+    expect(text).toContain(`helm push my-chart-0.1.0.tgz ${ref}`);
+    expect(text).toContain(`helm install my-release ${ref}my-chart --version 0.1.0`);
+    expect(text).not.toContain("helm repo add");
+    expect(text).not.toContain("/helm/charts");
+  });
+
+  describe("debian (#1522)", () => {
+    const KEY = { key_type: "gpg", is_active: true };
+    const KEY_FILE = "/etc/apt/keyrings/artifact-keeper.gpg.asc";
+
+    beforeEach(() => {
+      mocks.isAuthenticated = true;
+      mocks.getRepoConfig.mockReset();
+    });
+
+    async function guide(repo: Partial<Repository> = {}) {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { container } = render(
+        <QueryClientProvider client={client}>
+          <RepoSetupGuide repo={makeRepo({ format: "debian", key: "apt", is_public: true, ...repo })} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText("Update and install");
+      return container.textContent ?? "";
+    }
+
+    it("installs the key of a signed repository, and fails visibly if there is none", async () => {
+      mocks.getRepoConfig.mockResolvedValue({ sign_metadata: true, key: KEY });
+      const text = await guide();
+      expect(mocks.getRepoConfig).toHaveBeenCalledWith("r1");
+      expect(text).toContain(`sudo curl -fL -o ${KEY_FILE} ${window.location.origin}/debian/apt/gpg-key.asc`);
+      expect(text).toContain(`deb [signed-by=${KEY_FILE}] ${window.location.origin}/debian/apt/ stable main`);
+      expect(text).toContain(`Signed-By: ${KEY_FILE}`);
+      expect(text).not.toMatch(/trusted/i);
+    });
+
+    it.each([
+      ["no key", { sign_metadata: true, key: null }],
+      ["metadata signing off", { sign_metadata: false, key: KEY }],
+      ["a revoked key", { sign_metadata: true, key: { ...KEY, is_active: false } }],
+      ["a key that apt cannot use", { sign_metadata: true, key: { ...KEY, key_type: "rsa" } }],
+    ])("says with %s that apt refuses it and what skipping the check means", async (_case, config) => {
+      mocks.getRepoConfig.mockResolvedValue(config);
+      const text = await guide();
+      expect(text).toContain("This repository has no signing key");
+      expect(text).toContain("An administrator can add a GPG key");
+      expect(text).toContain("switch the signature check of apt off");
+      expect(text).toContain(`deb [trusted=yes] ${window.location.origin}/debian/apt/ stable main`);
+      expect(text).toContain("Trusted: yes");
+      expect(text).not.toContain("gpg-key.asc");
+      expect(text).not.toContain("igned-by");
+      expect(text).not.toContain("Signed-By");
+    });
+
+    it.each([
+      ["signed out", false],
+      ["the server does not answer", true],
+    ])("never offers to skip the check when the state is unknown: %s", async (_case, isAuthenticated) => {
+      mocks.isAuthenticated = isAuthenticated;
+      mocks.getRepoConfig.mockRejectedValue(new Error("unavailable"));
+      const text = await guide();
+      expect(mocks.getRepoConfig).toHaveBeenCalledTimes(isAuthenticated ? 1 : 0);
+      expect(text).toContain("fails with error 404 if no signing key is set up");
+      expect(text).toContain("signed-by=");
+      expect(text).not.toMatch(/trusted/i);
+    });
+
+    it("uses the key of the upstream for a remote repository", async () => {
+      const text = await guide({ repo_type: "remote" });
+      expect(text).toContain("signed-by=/usr/share/keyrings/debian-archive-keyring.gpg");
+      expect(text).not.toContain("gpg-key.asc");
+      expect(mocks.getRepoConfig).not.toHaveBeenCalled();
+    });
+
+    it("gives apt and curl credentials only for a repository that is not public", async () => {
+      mocks.getRepoConfig.mockResolvedValue({ sign_metadata: true, key: KEY });
+      const text = await guide({ is_public: false });
+      expect(text).toContain(
+        `machine ${window.location.origin}/debian/apt/ login YOUR_USERNAME password YOUR_TOKEN`,
+      );
+      expect(text).toContain(`curl -fL -u YOUR_USERNAME:YOUR_TOKEN -o ${KEY_FILE}`);
+      cleanup();
+      expect(await guide()).not.toContain("YOUR_TOKEN");
+    });
+  });
+
+  describe("pacman (#1515)", () => {
+    const pacman = (repo: Partial<Repository> = {}) =>
+      render(<RepoSetupGuide repo={makeRepo({ format: "pacman", key: "arch", ...repo })} />).container.textContent ?? "";
+    const host = window.location.host;
+
+    it("adds the repository to pacman.conf and uploads to its own route", () => {
+      const text = pacman({ is_public: true });
+      expect(text).toContain(
+        `[arch]\nSigLevel = Required DatabaseOptional\nServer = ${window.location.origin}/pacman/arch/$arch`,
+      );
+      expect(text).toContain(`-o artifact-keeper.asc ${window.location.origin}/pacman/arch/gpg-key.asc`);
+      const file = "my-package-1.0.0-1-x86_64.pkg.tar.zst";
+      expect(text).toContain(`-T ${file} ${window.location.origin}/pacman/arch/${file}`);
+      expect(text).toContain(`-T ${file}.sig ${window.location.origin}/pacman/arch/${file}.sig`);
+      expect(text).not.toContain("/api/v1/repositories/");
+      expect(text).not.toContain("TrustAll");
+    });
+
+    it("carries credentials when the repository is not public", () => {
+      const text = pacman({ is_public: false });
+      expect(text).toContain(`Server = http://YOUR_USERNAME:YOUR_TOKEN@${host}/pacman/arch/$arch`);
+      expect(text).toContain("curl -fL -u YOUR_USERNAME:YOUR_TOKEN -o artifact-keeper.asc");
+    });
+
+    it.each(["remote", "virtual"] as const)("says that a %s repository does not serve pacman", (repo_type) => {
+      const text = pacman({ repo_type });
+      expect(text).toContain("pacman needs a hosted repository");
+      expect(text).not.toContain("pacman.conf");
+    });
   });
 
   it("renders client-variant tabs for JVM formats", () => {
@@ -465,13 +648,15 @@ describe("RepoSetupGuide", () => {
       expect(text).toContain("generic artifact upload routes refuse MCP repositories");
     });
 
-    it("labels an open catalog instead of the packages-first note", async () => {
+    it("says that an open policy still needs the package in a backing repository (#1434)", async () => {
       const user = userEvent.setup();
       render(<RepoSetupGuide repo={mcp({ mcp_package_policy: "open" })} />);
       await user.click(screen.getByRole("tab", { name: "Publish" }));
       const text = panelText("Publish");
-      expect(text).toContain("package policy is open");
-      expect(text).not.toContain("your package to Artifact Keeper first");
+      expect(text).toContain("package policy is open: an entry may also name another registry");
+      expect(text).toContain("your package to Artifact Keeper first");
+      expect(text).toContain("served from there and gated");
+      expect(text).not.toContain("nothing is resolved");
     });
 
     it("replaces Publish with the approval note on a Remote repository", async () => {

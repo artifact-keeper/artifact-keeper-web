@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test-fixtures';
+import { expectAdminRoutesOpen } from '../../fixtures/role-access';
 
 test.describe('Admin role access', () => {
   test('sidebar shows all sections', async ({ page }) => {
@@ -17,14 +18,7 @@ test.describe('Admin role access', () => {
   });
 
   test('admin pages are accessible', async ({ page }) => {
-    const adminPages = ['/users', '/groups', '/settings', '/analytics', '/monitoring', '/backups', '/permissions'];
-    for (const route of adminPages) {
-      await page.goto(route);
-      await page.waitForLoadState('domcontentloaded');
-      // Should NOT be redirected to login or 403
-      await expect(page).not.toHaveURL(/\/login/);
-      await expect(page).not.toHaveURL(/\/error\/403/);
-    }
+    await expectAdminRoutesOpen(page);
   });
 
   test('CRUD buttons are visible on admin pages', async ({ page }) => {

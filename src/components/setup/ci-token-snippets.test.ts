@@ -91,10 +91,19 @@ describe("buildCiTokenSnippets", () => {
     expect(code).toContain("# Any username works. The token is the password.");
   });
 
-  it("gives helm credentials for the repository and the OCI registry", () => {
+  it("gives helm credentials for the repository and for the chart upload", () => {
     const code = allCode(steps(buildCiTokenSnippets(makeRepo({ format: "helm" }), TOKEN, USER)));
     expect(code).toContain(`--username ${USER} --password ${TOKEN}`);
-    expect(code).toMatch(/helm registry login \S+ --username/);
+    expect(code).toContain(`-u ${USER}:${TOKEN}`);
+    expect(code).not.toContain("helm registry login");
+  });
+
+  it.each(["local", "remote"] as const)("logs helm in to the OCI registry of a %s repository", (repo_type) => {
+    const code = allCode(steps(buildCiTokenSnippets(makeRepo({ format: "helm_oci", repo_type }), TOKEN, USER)));
+    expect(code).toMatch(
+      new RegExp(`echo '${TOKEN}' \\| helm registry login \\S+ --username ${USER} --password-stdin`),
+    );
+    expect(code.match(/helm registry login/g)).toHaveLength(1);
   });
 
   it("uses the token as a bearer token for generic curl", () => {

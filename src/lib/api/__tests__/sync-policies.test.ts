@@ -31,7 +31,7 @@ const SDK = {
   replication_mode: "mirror",
   priority: 100,
   precedence: 0,
-  artifact_filter: {},
+  artifact_filter: { include_paths: ["*.tar.gz"], exclude_paths: ["*snap*"] },
   peer_selector: {},
   repo_selector: {},
   created_at: "x",
@@ -47,6 +47,12 @@ describe("syncPoliciesApi", () => {
     expect(out[0]).toMatchObject({ id: "sp1", replication_mode: "mirror", priority: 100, filter: "*.tar.gz" });
   });
 
+  it("keeps the whole artifact_filter, not only the mirrored glob (#1427)", async () => {
+    m.listSyncPolicies.mockResolvedValue({ data: { items: [SDK], total: 1 }, error: undefined });
+    const [policy] = await syncPoliciesApi.list();
+    expect(policy.artifact_filter).toEqual(SDK.artifact_filter);
+  });
+
   it("list throws on error", async () => {
     m.listSyncPolicies.mockResolvedValue({ data: undefined, error: { status: 500 } });
     await expect(syncPoliciesApi.list()).rejects.toEqual({ status: 500 });
@@ -60,14 +66,14 @@ describe("syncPoliciesApi", () => {
 
   it("create posts the body", async () => {
     m.createSyncPolicy.mockResolvedValue({ data: SDK, error: undefined });
-    await syncPoliciesApi.create({ name: "x", replication_mode: "push", priority: 5 });
-    expect(m.createSyncPolicy).toHaveBeenCalledWith({ body: { name: "x", replication_mode: "push", priority: 5 } });
+    await syncPoliciesApi.create({ name: "x", replication_mode: "push", precedence: 5 });
+    expect(m.createSyncPolicy).toHaveBeenCalledWith({ body: { name: "x", replication_mode: "push", precedence: 5 } });
   });
 
   it("update sends id path + body", async () => {
     m.updateSyncPolicy.mockResolvedValue({ data: SDK, error: undefined });
-    await syncPoliciesApi.update("sp1", { priority: 9 });
-    expect(m.updateSyncPolicy).toHaveBeenCalledWith({ path: { id: "sp1" }, body: { priority: 9 } });
+    await syncPoliciesApi.update("sp1", { precedence: 9 });
+    expect(m.updateSyncPolicy).toHaveBeenCalledWith({ path: { id: "sp1" }, body: { precedence: 9 } });
   });
 
   it("remove resolves void and passes id", async () => {

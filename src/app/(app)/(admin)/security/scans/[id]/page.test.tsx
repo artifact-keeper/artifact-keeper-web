@@ -11,6 +11,7 @@ afterEach(() => cleanup());
 // ---------------------------------------------------------------------------
 
 const mockUseQuery = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -330,7 +331,7 @@ describe("SecurityScanDetailPage findings filters (#858)", () => {
     expect(alert).toHaveTextContent(/Allowed values/);
     // A rejected filter must not read as "no findings match".
     expect(screen.queryByTestId("dt-row")).toBeNull();
-    expect(screen.getByTestId("dt-total")).toHaveTextContent("0");
+    expect(screen.queryByTestId("dt-total")).toBeNull();
   });
 
   it("tells the user the filters excluded everything when nothing matches", () => {
@@ -341,6 +342,29 @@ describe("SecurityScanDetailPage findings filters (#858)", () => {
       target: { value: "low" },
     });
     expect(screen.getByText(/No findings match these filters/i)).toBeInTheDocument();
+  });
+});
+
+describe("SecurityScanDetailPage without findings (#1464)", () => {
+  it.each([
+    ["not_applicable", /does not apply to this artifact, so it checked nothing/i],
+    ["running", /still in progress/i],
+    ["failed", /did not complete successfully/i],
+  ])("explains the empty table of a %s scan", (status, text) => {
+    mockUseQuery.mockImplementation((opts: { queryKey: unknown[] }) => ({
+      data:
+        opts.queryKey?.[1] === "findings"
+          ? { items: [], total: 0 }
+          : { ...SCAN, status, findings_count: 0 },
+      isLoading: false,
+      isError: false,
+    }));
+    render(<SecurityScanDetailPage />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    if (status === "not_applicable") {
+      expect(screen.getByText("Not applicable")).toBeInTheDocument();
+      expect(screen.queryByText(/still in progress/i)).toBeNull();
+    }
   });
 });
 

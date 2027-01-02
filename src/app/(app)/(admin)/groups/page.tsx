@@ -55,6 +55,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import { useSecurityReviewerColumn } from "@/components/common/security-reviewer-switch";
+import { ListError } from "@/components/common/list-error";
 
 // -- types --
 
@@ -88,7 +89,7 @@ export default function GroupsPage() {
   const [addUserId, setAddUserId] = useState<string>("");
 
   // -- queries --
-  const { data: groupsData, isLoading } = useQuery({
+  const { data: groupsData, isLoading, error, refetch } = useQuery({
     queryKey: ["admin-groups"],
     queryFn: () => groupsApi.list({ per_page: 1000 }),
     enabled: !!currentUser?.is_admin,
@@ -103,7 +104,12 @@ export default function GroupsPage() {
   );
 
   // fetch group detail (with members) when members modal is open
-  const { data: groupDetail, isLoading: membersLoading } = useQuery({
+  const {
+    data: groupDetail,
+    isLoading: membersLoading,
+    error: membersError,
+    refetch: refetchMembers,
+  } = useQuery({
     queryKey: ["admin-group-detail", selectedGroup?.id],
     queryFn: () => groupsApi.getDetail(selectedGroup!.id),
     enabled: membersOpen && !!selectedGroup?.id,
@@ -192,6 +198,12 @@ export default function GroupsPage() {
   });
 
   // -- handlers --
+  // The edit dialog uses the same form state (#1477).
+  const handleCreate = useCallback(() => {
+    setForm(EMPTY_FORM);
+    setCreateOpen(true);
+  }, []);
+
   const handleEdit = useCallback((g: Group) => {
     setSelectedGroup(g);
     setForm({ name: g.name, description: g.description ?? "" });
@@ -244,7 +256,10 @@ export default function GroupsPage() {
       header: "Description",
       accessor: (g) => g.description ?? "",
       cell: (g) => (
-        <span className="text-sm text-muted-foreground line-clamp-1">
+        <span
+          className="block max-w-xs truncate text-sm text-muted-foreground"
+          title={g.description || undefined}
+        >
           {g.description || "\u2014"}
         </span>
       ),
@@ -348,20 +363,20 @@ export default function GroupsPage() {
         title="Groups"
         description="Organize users into groups for easier permission management."
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button onClick={handleCreate}>
             <Plus className="size-4" />
             Create Group
           </Button>
         }
       />
 
-      {!isLoading && groups.length === 0 ? (
+      {!isLoading && !error && groups.length === 0 ? (
         <EmptyState
           icon={Users2}
           title="No groups yet"
           description="Create a group to organize users and manage permissions collectively."
           action={
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button onClick={handleCreate}>
               <Plus className="size-4" />
               Create Group
             </Button>
@@ -372,6 +387,8 @@ export default function GroupsPage() {
           columns={columns}
           data={groups}
           loading={isLoading}
+          error={error}
+          onRetry={refetch}
           emptyMessage="No groups found."
           rowKey={(g) => g.id}
         />
@@ -635,6 +652,8 @@ export default function GroupsPage() {
                 <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
                   Loading members...
                 </div>
+              ) : membersError && !groupDetail ? (
+                <ListError error={membersError} onRetry={refetchMembers} />
               ) : filteredMembers.length === 0 ? (
                 <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
                   {members.length === 0

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { PackageResponse, PackageVersionResponse } from "@artifact-keeper/sdk";
 
 vi.mock("@/lib/sdk-client", () => ({}));
 
@@ -20,11 +21,35 @@ vi.mock("@/lib/api/fetch", async (importOriginal) => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
 }));
 
+const SDK_PACKAGE: PackageResponse = {
+  id: "p1",
+  repository_key: "npm-local",
+  name: "lodash",
+  version: "4.17.21",
+  format: "npm",
+  size_bytes: 1024,
+  download_count: 7,
+  metadata: {},
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-02T00:00:00Z",
+};
+
+const SDK_VERSION: PackageVersionResponse = {
+  version: "1.0.0",
+  size_bytes: 10,
+  download_count: 3,
+  created_at: "2026-01-01T00:00:00Z",
+  checksum_sha256: "abc",
+};
+
 describe("packagesApi", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("list returns paginated packages", async () => {
-    const data = { items: [{ id: "p1" }], pagination: { total: 1 } };
+    const data = {
+      items: [SDK_PACKAGE],
+      pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+    };
     mockListPackages.mockResolvedValue({ data, error: undefined });
     const { packagesApi } = await import("../packages");
     expect(await packagesApi.list()).toEqual(data);
@@ -37,10 +62,21 @@ describe("packagesApi", () => {
   });
 
   it("get returns a single package", async () => {
-    const pkg = { id: "p1", name: "lodash" };
-    mockGetPackage.mockResolvedValue({ data: pkg, error: undefined });
+    mockGetPackage.mockResolvedValue({ data: SDK_PACKAGE, error: undefined });
     const { packagesApi } = await import("../packages");
-    expect(await packagesApi.get("p1")).toEqual(pkg);
+    expect(await packagesApi.get("p1")).toEqual(SDK_PACKAGE);
+  });
+
+  // The backend answers null when it cannot attribute downloads to a package.
+  it("keeps an unknown download count null, for a package and its versions", async () => {
+    mockGetPackage.mockResolvedValue({ data: { ...SDK_PACKAGE, download_count: null }, error: undefined });
+    mockGetPackageVersions.mockResolvedValue({
+      data: { versions: [{ ...SDK_VERSION, download_count: null }, SDK_VERSION] },
+      error: undefined,
+    });
+    const { packagesApi } = await import("../packages");
+    expect((await packagesApi.get("p1")).download_count).toBeNull();
+    expect((await packagesApi.getVersions("p1")).map((v) => v.download_count)).toEqual([null, 3]);
   });
 
   it("get throws on error", async () => {
@@ -50,7 +86,7 @@ describe("packagesApi", () => {
   });
 
   it("getVersions returns versions array", async () => {
-    const versions = [{ version: "1.0.0" }];
+    const versions = [SDK_VERSION];
     mockGetPackageVersions.mockResolvedValue({
       data: { versions },
       error: undefined,
@@ -73,7 +109,7 @@ describe("packagesApi.get virtual-repo context", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("passes repository_key as a query param via apiFetch", async () => {
-    const pkg = { id: "p1", name: "lodash", repository_key: "npm-virtual" };
+    const pkg = { ...SDK_PACKAGE, repository_key: "npm-virtual" };
     mockApiFetch.mockResolvedValue(pkg);
     const { packagesApi } = await import("../packages");
 
@@ -87,7 +123,7 @@ describe("packagesApi.get virtual-repo context", () => {
   });
 
   it("encodes a repository key that needs escaping", async () => {
-    mockApiFetch.mockResolvedValue({ id: "p1", name: "lodash" });
+    mockApiFetch.mockResolvedValue(SDK_PACKAGE);
     const { packagesApi } = await import("../packages");
 
     await packagesApi.get("p 1", { repository_key: "npm virtual/eu" });
@@ -99,7 +135,7 @@ describe("packagesApi.get virtual-repo context", () => {
 
   it("stays on the generated SDK operation when no repository_key is given", async () => {
     mockGetPackage.mockResolvedValue({
-      data: { id: "p1", name: "lodash" },
+      data: SDK_PACKAGE,
       error: undefined,
     });
     const { packagesApi } = await import("../packages");

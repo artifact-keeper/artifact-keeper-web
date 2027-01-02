@@ -6,6 +6,7 @@ import { Download, X, FileWarning, Loader2 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { treeApi } from "@/lib/api/tree";
+import { encodeArtifactPath } from "@/lib/artifact-download";
 import {
   classifyContent,
   shikiLanguage,
@@ -28,6 +29,8 @@ export interface FileViewerProps {
   filePath: string;
   fileName: string;
   fileSize?: number;
+  /** A format route path that serves the file instead of the generic route (#1330) */
+  downloadPath?: string | null;
   onClose: () => void;
 }
 
@@ -375,9 +378,12 @@ export function FileViewer({
   filePath,
   fileName,
   fileSize,
+  downloadPath,
   onClose,
 }: FileViewerProps) {
-  const downloadUrl = `/api/v1/repositories/${repositoryKey}/download/${filePath}`;
+  const downloadUrl =
+    downloadPath ??
+    `/api/v1/repositories/${repositoryKey}/download/${encodeArtifactPath(filePath)}`;
 
   const category = useMemo(
     () => classifyContent(fileName),

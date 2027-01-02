@@ -46,6 +46,7 @@ vi.mock("@/components/package/file-tree", () => ({
   PackageFileTree: () => <div />,
 }));
 vi.mock("@/components/package/file-viewer", () => ({ FileViewer: () => <div /> }));
+vi.mock("@/hooks/use-format-handlers", () => ({ useFormatHandlers: () => ({ data: undefined }) }));
 vi.mock("./mcp-server-gallery", () => ({
   McpServerGallery: (p: { repositoryKey: string; repositoryType?: string }) => (
     <div data-testid="mcp-gallery">
@@ -72,6 +73,7 @@ describe("PackagesTabContent virtual-repo context", () => {
   beforeEach(() => {
     cleanup();
     queryKeys.length = 0;
+    listed = PACKAGE;
     vi.clearAllMocks();
   });
 
@@ -93,6 +95,40 @@ describe("PackagesTabContent virtual-repo context", () => {
       "pkg-1",
       "npm-virtual",
     ]);
+  });
+
+  function openOverview(homepage_url: unknown) {
+    listed = { ...PACKAGE, metadata: { homepage_url, license: "MIT", author: "Example" } };
+    render(<PackagesTabContent repositoryKey="npm-virtual" repositoryFormat="npm" />);
+    fireEvent.click(screen.getAllByRole("button", { name: "lodash" })[0]);
+  }
+
+  it.each(["https://example.org/docs", "http://example.org/project"])(
+    "links to the project homepage %s from the overview",
+    (homepage) => {
+      openOverview(homepage);
+      const link = screen.getByRole("link", { name: "Homepage" });
+      expect(link).toHaveAttribute("href", homepage);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(screen.getByText("MIT")).toBeInTheDocument();
+      expect(screen.getByText("Example")).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    "javascript:alert(1)",
+    "data:text/html,test",
+    "//example.org",
+    "/relative",
+    "https://",
+    "https://user:secret@example.org",
+    { url: "https://example.org" },
+    null,
+  ])("omits an unusable or unsafe homepage %j", (homepage) => {
+    openOverview(homepage);
+    expect(screen.queryByRole("link", { name: "Homepage" })).not.toBeInTheDocument();
+    expect(screen.getByText("Details")).toBeInTheDocument();
   });
 
   it("shows hidden and bidi characters in a package description visibly (#1202)", () => {

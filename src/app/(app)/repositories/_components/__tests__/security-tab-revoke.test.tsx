@@ -27,6 +27,9 @@ const toast = vi.hoisted(() => ({
 }));
 vi.mock("sonner", () => ({ toast }));
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 const sbom = vi.hoisted(() => ({ getCveHistory: vi.fn(), updateCveStatus: vi.fn() }));
 vi.mock("@/lib/api/sbom", () => ({ sbomApi: sbom }));
 
@@ -64,6 +67,7 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
 }));
 
 import { SecurityTabContent } from "../security-tab-content";
+import { dtApi } from "@/lib/api/dependency-track";
 
 const ARTIFACT = {
   id: "a1",
@@ -104,10 +108,11 @@ function cve(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderTab() {
-  const client = new QueryClient({
+function renderTab(
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <SecurityTabContent artifact={ARTIFACT} />
@@ -159,5 +164,120 @@ describe("SecurityTabContent reopen", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^acknowledge$/i }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("CVE status updated"));
     expect(toast.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe("SecurityTabContent CVE menu", () => {
+  it("does not offer Mark Fixed, which the server refuses for scan findings (#1372)", async () => {
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    renderTab();
+    expect(await screen.findByRole("button", { name: /^acknowledge$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /mark fixed/i })).toBeNull();
+  });
+});
+
+describe("SecurityTabContent paging (#1457)", () => {
+  const next = () => fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+  it("shows ten CVEs per page and the rest on the following pages", async () => {
+    sbom.getCveHistory.mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) =>
+        cve({ id: `c${i}`, cve_id: `CVE-2024-${1000 + i}` }),
+      ),
+    );
+    renderTab();
+    expect(await screen.findByText("1-10 of 12")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CVE-2024-/)).toHaveLength(10);
+    next();
+    expect(screen.getByText("11-12 of 12")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CVE-2024-/).map((e) => e.textContent)).toEqual([
+      "CVE-2024-1010",
+      "CVE-2024-1011",
+    ]);
+  });
+
+  it("pages the Dependency-Track findings the same way", async () => {
+    sbom.getCveHistory.mockResolvedValue([]);
+    vi.mocked(dtApi.getStatus).mockResolvedValueOnce({ enabled: true, healthy: true, url: null });
+    vi.mocked(dtApi.listProjects).mockResolvedValue([
+      { uuid: "p1", name: "lib.jar", version: "1.0" },
+    ] as never);
+    vi.mocked(dtApi.getProjectMetrics).mockResolvedValue(null as never);
+    vi.mocked(dtApi.getProjectFindings).mockResolvedValue(
+      Array.from({ length: 11 }, (_, i) => ({
+        component: { uuid: `c${i}`, name: "openssl" },
+        vulnerability: { uuid: `v${i}`, vulnId: `CVE-2023-${1000 + i}`, source: "NVD", severity: "HIGH" },
+      })) as never,
+    );
+    renderTab();
+    expect(await screen.findByText("1-10 of 11")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CVE-2023-/)).toHaveLength(10);
+    next();
+    expect(screen.getAllByText(/^CVE-2023-/).map((e) => e.textContent)).toEqual(["CVE-2023-1010"]);
+  });
+});
+
+describe("SecurityTabContent without admin rights (#1465)", () => {
+  afterEach(() => {
+    auth.user.is_admin = true;
+  });
+
+  it("lists the CVEs but offers no status change", async () => {
+    auth.user.is_admin = false;
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    renderTab();
+    expect(await screen.findByText("CVE-2024-1")).toBeInTheDocument();
+    for (const name of [/acknowledge/i, /false positive/i, /reopen/i]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+});
+
+describe("SecurityTabContent and false positives (#1458)", () => {
+  it("saves one as an acknowledgement with its reason", async () => {
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    sbom.updateCveStatus.mockResolvedValue(cve({ status: "acknowledged" }));
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Acknowledge as false positive" }));
+    await waitFor(() => expect(sbom.updateCveStatus).toHaveBeenCalled());
+    expect(sbom.updateCveStatus.mock.calls[0][1]).toEqual({
+      status: "acknowledged",
+      reason: "Marked as false positive",
+    });
+  });
+
+  it("shows the reason of an acknowledgement", async () => {
+    sbom.getCveHistory.mockResolvedValue([
+      cve({ status: "acknowledged", acknowledged_reason: "Marked as false positive" }),
+    ]);
+    renderTab();
+    expect(await screen.findByText("Marked as false positive")).toBeInTheDocument();
+  });
+});
+
+describe("SecurityTabContent and the security dashboard (#1459)", () => {
+  it("has the dashboard count again after a status change", async () => {
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    sbom.updateCveStatus.mockResolvedValue(cve({ status: "acknowledged" }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["security", "dashboard"], {});
+    renderTab(client);
+    fireEvent.click(await screen.findByRole("button", { name: /^acknowledge$/i }));
+    await waitFor(() =>
+      expect(client.getQueryState(["security", "dashboard"])?.isInvalidated).toBe(true),
+    );
+  });
+});
+
+describe("SecurityTabContent without Dependency-Track (#1460)", () => {
+  it.each([
+    [false, "Not configured", /integration is not configured/i, /reconnect automatically/i],
+    [true, "Unhealthy", /reconnect automatically/i, /integration is not configured/i],
+  ])("with enabled=%s gives the right reason", async (enabled, badge, shown, hidden) => {
+    vi.mocked(dtApi.getStatus).mockResolvedValueOnce({ enabled, healthy: false, url: null });
+    renderTab();
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).toBeNull();
   });
 });

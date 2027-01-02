@@ -190,7 +190,9 @@ test.describe('Instance quotas (non-administrator)', () => {
   test('older backend (404): no banner and no Quotas section', async ({ page }) => {
     await page.route(SYSTEM_QUOTA, (route) => route.fulfill({ status: 404, body: '' }));
     await navigateTo(page, '/');
-    await expect(page.getByText('Recent Repositories')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.locator('[data-slot="card-title"]').getByText('Repositories', { exact: true }),
+    ).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('quota-banner')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Quotas' })).toHaveCount(0);
   });

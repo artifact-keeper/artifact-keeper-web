@@ -2,24 +2,23 @@
 
 import { useState, useCallback, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Search as SearchIcon,
   Download,
   LayoutGrid,
   LayoutList,
-  Plus,
-  Trash2,
   Loader2,
   Hash,
   Package,
-  Tag,
   FileSearch,
   ChevronLeft,
   ChevronRight,
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
   X,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -43,58 +42,31 @@ import {
 } from "@/components/ui/table";
 import { searchApi, type SearchResult } from "@/lib/api/search";
 import { artifactsApi } from "@/lib/api/artifacts";
-import { useRepositories } from "@/hooks/use-repositories";
-import { buildMavenSearchQuery } from "@/lib/maven";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
+import { useFormatHandlers } from "@/hooks/use-format-handlers";
+import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
+import { buildMavenSearchParams, canSearchMavenFile } from "@/lib/maven";
 import { formatVersionLabel } from "@/lib/package-display";
 import { QuarantineBadge } from "@/components/common/quarantine-badge";
+import { RepositoryPicker } from "@/components/common/repository-picker";
+import { quarantineBadgeKind } from "@/lib/quarantine";
+import { toUserMessage } from "@/lib/error-utils";
 import { formatBytes as formatBytesUtil, formatDate } from "@/lib/utils";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import {
+  parseSearchUrl,
+  searchUrl,
+  type ChecksumSearchValues,
+  type GavcSearchValues,
+  type PackageSearchValues,
+  type SearchState,
+  type SearchTab,
+  type SortField,
+} from "./search-url";
 
 // ---- Types ----
 
-type SearchTab = "package" | "property" | "gavc" | "checksum";
 type ViewMode = "list" | "grid";
-// Sort fields accepted by the OpenSearch-backed /search/advanced endpoint.
-// `relevance` maps to no explicit sort_by so the backend returns its own
-// relevance ranking (the default and most useful order for a text query).
-type SortField =
-  | "relevance"
-  | "name"
-  | "created_at"
-  | "size_bytes"
-  | "download_count";
-type SortOrder = "asc" | "desc";
-
-interface PropertyFilter {
-  id: string;
-  key: string;
-  value: string;
-}
-
-let nextFilterId = 0;
-function makeFilterId() {
-  return `pf-${++nextFilterId}`;
-}
-
-interface PackageSearchValues {
-  name: string;
-  version: string;
-  repository: string;
-  format: string;
-}
-
-interface GavcSearchValues {
-  groupId: string;
-  artifactId: string;
-  version: string;
-  classifier: string;
-  extension: string;
-}
-
-interface ChecksumSearchValues {
-  value: string;
-  type: "sha256" | "sha1" | "md5";
-}
 
 // ---- Helpers ----
 
@@ -149,148 +121,88 @@ export function SearchContent() {
   useDocumentTitle("Search");
   const searchParams = useSearchParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
 
-  // URL state
-  const urlQuery = searchParams.get("q") || "";
-  const urlTab = (searchParams.get("tab") as SearchTab) || "package";
-
-  // Local state
-  const [activeTab, setActiveTab] = useState<SearchTab>(urlTab);
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [sortField, setSortField] = useState<SortField>("relevance");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
-  const [page, setPage] = useState(1);
+  // The search that is shown. It is read from the URL only; a new search,
+  // another order, a chip and another page all go through `showSearch`.
+  const search = useMemo(() => parseSearchUrl(searchParams), [searchParams]);
+  const { page, sortField, sortOrder, facetFormat, facetRepository } = search;
+  const currentUrl = searchUrl(search);
+  const showSearch = (changes: Partial<SearchState>) =>
+    router.replace(searchUrl({ ...search, ...changes }), { scroll: false });
   const pageSize = 20;
+  const [viewMode, setViewMode] = useState<ViewMode>("list");
 
-  // Active facet filters applied on top of the form query. Selecting a facet
-  // chip narrows results to that format/repository and re-runs the search.
-  const [facetFormat, setFacetFormat] = useState<string | null>(null);
-  const [facetRepository, setFacetRepository] = useState<string | null>(null);
+  // The form is a draft until Search is pressed, so typing sends no request.
+  const [activeTab, setActiveTab] = useState<SearchTab>(search.tab);
+  const [packageValues, setPackageValues] = useState<PackageSearchValues>(search.form.package);
+  const [gavcValues, setGavcValues] = useState<GavcSearchValues>(search.form.gavc);
+  const [checksumValues, setChecksumValues] = useState<ChecksumSearchValues>(search.form.checksum);
 
-  // Per-tab form state
-  const [packageValues, setPackageValues] = useState<PackageSearchValues>({
-    name: urlQuery,
-    version: "",
-    repository: "",
-    format: "",
-  });
-  const [propertyFilters, setPropertyFilters] = useState<PropertyFilter[]>([
-    { id: makeFilterId(), key: "", value: "" },
-  ]);
-  const [gavcValues, setGavcValues] = useState<GavcSearchValues>({
-    groupId: "",
-    artifactId: "",
-    version: "",
-    classifier: "",
-    extension: "",
-  });
-  const [checksumValues, setChecksumValues] = useState<ChecksumSearchValues>({
-    value: "",
-    type: "sha256",
-  });
+  // Follow the URL when it leads to another search (Back, quick search, a
+  // link). Another page or order is the same search and keeps the draft.
+  const searchedFor = JSON.stringify([search.searched, search.tab, search.form]);
+  const [syncedWith, setSyncedWith] = useState(searchedFor);
+  if (syncedWith !== searchedFor) {
+    setSyncedWith(searchedFor);
+    setActiveTab(search.tab);
+    if (search.tab === "package") setPackageValues(search.form.package);
+    if (search.tab === "gavc") setGavcValues(search.form.gavc);
+    if (search.tab === "checksum") setChecksumValues(search.form.checksum);
+  }
 
-  // Track if search has been triggered
-  const [searchTriggered, setSearchTriggered] = useState(false);
-  const [searchKey, setSearchKey] = useState(0);
+  // Another tab than the searched one shows only its form.
+  const searchTriggered = search.searched && activeTab === search.tab;
 
-  // Fetch repositories for select dropdown
-  const { data: reposData } = useRepositories({ per_page: 100 });
+  const { data: formatHandlers } = useFormatHandlers();
 
-  const repositories = reposData?.items ?? [];
-
-  // Build search params based on active tab. `relevance` is the OpenSearch
-  // default ranking and is expressed by omitting sort_by, so the backend does
-  // not switch into an explicit field sort. Active facet chips override the
-  // matching form field (a selected format facet wins over the form's format).
-  const buildSearchParams = useCallback(() => {
+  // Build the parameters of the advanced search. `relevance` is expressed by
+  // omitting sort_by. Active facet chips override the matching form field (a
+  // selected format facet wins over the form's format).
+  const buildSearchParams = () => {
     const sort = sortField === "relevance" ? undefined : sortField;
     const common = {
       page,
       per_page: pageSize,
       sort_by: sort,
       sort_order: sort ? sortOrder : undefined,
-      format: facetFormat ?? undefined,
       repository_key: facetRepository ?? undefined,
     };
-    switch (activeTab) {
-      case "package":
-        return {
-          ...common,
-          query: packageValues.name || undefined,
-          version: packageValues.version || undefined,
-          repository_key: facetRepository ?? (packageValues.repository || undefined),
-          format: facetFormat ?? (packageValues.format || undefined),
-        };
-      case "property": {
-        const queryParts = propertyFilters
-          .filter((f) => f.key && f.value)
-          .map((f) => `${f.key}:${f.value}`);
-        return {
-          ...common,
-          query: queryParts.length > 0 ? queryParts.join(" ") : undefined,
-        };
-      }
-      case "gavc": {
-        // The backend advanced-search endpoint matches a single full-text
-        // `query` against name + path + version; it does not filter on the
-        // separate `path`/`version` params. Maven GAV coordinates live in the
-        // artifact path, so fold the supplied fields into one query string and
-        // scope the search to the maven format. (issue #441)
-        const query = buildMavenSearchQuery({
-          groupId: gavcValues.groupId,
-          artifactId: gavcValues.artifactId,
-          version: gavcValues.version,
-          classifier: gavcValues.classifier,
-          extension: gavcValues.extension,
-        });
-        // Spread `common` so the GAVC tab honours the shared sort/facet
-        // handling (sort_by, sort_order, repository facet). The GAV fields are
-        // folded into a single full-text `query` and the search is scoped to
-        // maven; an explicit format facet still wins over that default.
-        return {
-          ...common,
-          query: query || undefined,
-          format: facetFormat ?? "maven",
-        };
-      }
-      case "checksum":
-        return null; // Checksum handled separately
+    if (search.tab === "gavc") {
+      // Scoped to maven; an explicit format facet still wins over that.
+      return {
+        ...common,
+        ...buildMavenSearchParams(search.form.gavc),
+        format: facetFormat ?? "maven",
+      };
     }
-  }, [
-    activeTab,
-    packageValues,
-    propertyFilters,
-    gavcValues,
-    page,
-    pageSize,
-    sortField,
-    sortOrder,
-    facetFormat,
-    facetRepository,
-  ]);
+    const { name, version, repository, format } = search.form.package;
+    return {
+      ...common,
+      query: name || undefined,
+      version: version || undefined,
+      repository_key: facetRepository ?? (repository || undefined),
+      format: facetFormat ?? (format || undefined),
+    };
+  };
 
   // Main search query
   const {
     data: searchResults,
     isLoading,
     isFetching,
+    isError,
+    error,
+    refetch,
   } = useQuery({
-    queryKey: [
-      "advanced-search",
-      searchKey,
-      activeTab,
-      page,
-      sortField,
-      sortOrder,
-      facetFormat,
-      facetRepository,
-    ],
+    queryKey: ["advanced-search", currentUrl],
     queryFn: async () => {
-      if (activeTab === "checksum") {
-        if (!checksumValues.value) return null;
+      if (search.tab === "checksum") {
+        const { value, type } = search.form.checksum;
+        if (!value) return null;
         const artifacts = await searchApi.checksumSearch({
-          checksum: checksumValues.value,
-          algorithm: checksumValues.type,
+          checksum: value,
+          algorithm: type,
         });
         return {
           items: artifacts.map((a) => ({
@@ -299,7 +211,9 @@ export function SearchContent() {
             name: a.name,
             path: a.path,
             repository_key: a.repository_key,
-            format: a.content_type,
+            // The checksum endpoint does not return the repository format, and
+            // the content type is not one.
+            format: undefined,
             version: a.version,
             size_bytes: a.size_bytes,
             created_at: a.created_at,
@@ -314,71 +228,55 @@ export function SearchContent() {
         };
       }
 
-      const params = buildSearchParams();
-      if (!params) return null;
-
-      return searchApi.advancedSearch(params);
+      return searchApi.advancedSearch(buildSearchParams());
     },
-    enabled: searchTriggered,
+    enabled: search.searched,
   });
+
+  // A result names its repository by key only; the download URL needs its format.
+  const repositoryByKey = useRepositoryLookup(
+    (searchResults?.items ?? []).map((r) => r.repository_key),
+    "key",
+  );
 
   const totalResults = searchResults?.pagination?.total ?? 0;
   const totalPages = searchResults?.pagination?.total_pages ?? 0;
 
-  // Update URL
-  const updateUrl = useCallback(
-    (tab: SearchTab) => {
-      const params = new URLSearchParams();
-      params.set("tab", tab);
-      if (tab === "package" && packageValues.name) {
-        params.set("q", packageValues.name);
+  const handleSearch = () => {
+    const next = {
+      tab: activeTab,
+      form: { package: packageValues, gavc: gavcValues, checksum: checksumValues },
+      page: 1,
+      facetFormat: null,
+      facetRepository: null,
+    };
+    // Search always asks the server: again if the search is the same, and
+    // without an older cached answer if it is another one.
+    const same = search.searched && searchUrl({ ...search, ...next }) === currentUrl;
+    queryClient.invalidateQueries({
+      queryKey: ["advanced-search"],
+      refetchType: same ? "active" : "none",
+    });
+    if (!same) showSearch(next);
+  };
+
+  const handleDownload = useCallback(
+    (result: SearchResult) => {
+      if (result.path && result.repository_key) {
+        const repository = repositoryByKey.get(result.repository_key);
+        const url =
+          formatRouteDownloadPathFor(repository, result.path, formatHandlers) ??
+          artifactsApi.getDownloadUrl(result.repository_key, result.path);
+        window.open(url, "_blank");
       }
-      router.replace(`/search?${params.toString()}`, { scroll: false });
     },
-    [router, packageValues.name]
-  );
-
-  const handleSearch = useCallback(() => {
-    setPage(1);
-    setSearchTriggered(true);
-    setSearchKey((k) => k + 1);
-    updateUrl(activeTab);
-  }, [activeTab, updateUrl]);
-
-  const handleTabChange = useCallback(
-    (tab: string) => {
-      setActiveTab(tab as SearchTab);
-      setSearchTriggered(false);
-    },
-    []
-  );
-
-  const handleDownload = useCallback((result: SearchResult) => {
-    if (result.path && result.repository_key) {
-      const url = artifactsApi.getDownloadUrl(result.repository_key, result.path);
-      window.open(url, "_blank");
-    }
-  }, []);
-
-  // Property filter helpers
-  const addPropertyFilter = useCallback(() => {
-    setPropertyFilters((prev) => [...prev, { id: makeFilterId(), key: "", value: "" }]);
-  }, []);
-
-  const removePropertyFilter = useCallback((index: number) => {
-    setPropertyFilters((prev) => prev.filter((_, i) => i !== index));
-  }, []);
-
-  const updatePropertyFilter = useCallback(
-    (index: number, field: "key" | "value", val: string) => {
-      setPropertyFilters((prev) =>
-        prev.map((f, i) => (i === index ? { ...f, [field]: val } : f))
-      );
-    },
-    []
+    [repositoryByKey, formatHandlers]
   );
 
   const loading = isLoading || isFetching;
+  // Without an answer nothing may be said about the number of results. Missing
+  // data without an error is a request that waits because the browser is offline.
+  const failed = !loading && (isError || searchResults === undefined);
 
   // Use the server's ordering directly. The OpenSearch backend already applies
   // relevance ranking (or the requested sort_by + sort_order) across the full
@@ -397,7 +295,7 @@ export function SearchContent() {
   // re-run the search and silently reorder/replace the list, which a screen
   // reader would otherwise miss. (review fix #463)
   const searchAnnouncement = useMemo(() => {
-    if (!searchTriggered || loading) return "";
+    if (!searchTriggered || loading || failed) return "";
     const sortLabels: Record<SortField, string> = {
       relevance: "relevance",
       created_at: "date",
@@ -417,6 +315,7 @@ export function SearchContent() {
   }, [
     searchTriggered,
     loading,
+    failed,
     totalResults,
     sortField,
     sortOrder,
@@ -426,25 +325,14 @@ export function SearchContent() {
 
   // Toggle a facet filter: selecting re-runs the search from page 1, clicking
   // the active value again clears it.
-  const toggleFacet = useCallback(
-    (kind: "format" | "repository", value: string) => {
-      setPage(1);
-      setSearchKey((k) => k + 1);
-      if (kind === "format") {
-        setFacetFormat((cur) => (cur === value ? null : value));
-      } else {
-        setFacetRepository((cur) => (cur === value ? null : value));
-      }
-    },
-    []
-  );
+  const toggleFacet = (kind: "format" | "repository", value: string) =>
+    showSearch(
+      kind === "format"
+        ? { page: 1, facetFormat: facetFormat === value ? null : value }
+        : { page: 1, facetRepository: facetRepository === value ? null : value }
+    );
 
-  const clearFacets = useCallback(() => {
-    setFacetFormat(null);
-    setFacetRepository(null);
-    setPage(1);
-    setSearchKey((k) => k + 1);
-  }, []);
+  const clearFacets = () => showSearch({ page: 1, facetFormat: null, facetRepository: null });
 
   return (
     <div className="space-y-6">
@@ -459,15 +347,11 @@ export function SearchContent() {
 
       <Card className="py-0">
         <CardContent className="p-6">
-          <Tabs value={activeTab} onValueChange={handleTabChange}>
+          <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as SearchTab)}>
             <TabsList className="mb-6">
               <TabsTrigger value="package" className="gap-1.5">
                 <Package className="size-3.5" />
                 Package
-              </TabsTrigger>
-              <TabsTrigger value="property" className="gap-1.5">
-                <Tag className="size-3.5" />
-                Property
               </TabsTrigger>
               <TabsTrigger value="gavc" className="gap-1.5">
                 <FileSearch className="size-3.5" />
@@ -498,7 +382,7 @@ export function SearchContent() {
                   <label htmlFor="search-package-version" className="text-sm font-medium">Version</label>
                   <Input
                     id="search-package-version"
-                    placeholder="e.g., 1.0.0, ^2.0"
+                    placeholder="e.g., 1.0.0"
                     value={packageValues.version}
                     onChange={(e) =>
                       setPackageValues((v) => ({
@@ -511,27 +395,14 @@ export function SearchContent() {
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="search-package-repository" className="text-sm font-medium">Repository</label>
-                  <Select
+                  <RepositoryPicker
+                    id="search-package-repository"
+                    noneLabel="All repositories"
                     value={packageValues.repository}
-                    onValueChange={(val) =>
-                      setPackageValues((v) => ({
-                        ...v,
-                        repository: val === "__all__" ? "" : val,
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="search-package-repository" className="w-full">
-                      <SelectValue placeholder="All repositories" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">All repositories</SelectItem>
-                      {repositories.map((r) => (
-                        <SelectItem key={r.id} value={r.key}>
-                          {r.name} ({r.key})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    valueKind="key"
+                    getLabel={(r) => `${r.name} (${r.key})`}
+                    onSelect={(r) => setPackageValues((v) => ({ ...v, repository: r?.key ?? "" }))}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="search-package-format" className="text-sm font-medium">Format</label>
@@ -557,64 +428,6 @@ export function SearchContent() {
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-            </TabsContent>
-
-            {/* Property Search Tab */}
-            <TabsContent value="property">
-              <div className="space-y-3">
-                {propertyFilters.map((filter, index) => (
-                  <div key={filter.id} className="flex items-end gap-3">
-                    <div className="flex-1 space-y-1.5">
-                      <label htmlFor={`prop-key-${index}`} className="text-sm font-medium">
-                        Property Key
-                      </label>
-                      <Input
-                        id={`prop-key-${index}`}
-                        placeholder="e.g., build.number"
-                        value={filter.key}
-                        onChange={(e) =>
-                          updatePropertyFilter(index, "key", e.target.value)
-                        }
-                        onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                      />
-                    </div>
-                    <div className="flex-1 space-y-1.5">
-                      <label htmlFor={`prop-value-${index}`} className="text-sm font-medium">
-                        Property Value
-                      </label>
-                      <Input
-                        id={`prop-value-${index}`}
-                        placeholder="e.g., 42"
-                        value={filter.value}
-                        onChange={(e) =>
-                          updatePropertyFilter(index, "value", e.target.value)
-                        }
-                        onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                      />
-                    </div>
-                    {propertyFilters.length > 1 && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removePropertyFilter(index)}
-                        className="shrink-0"
-                        aria-label="Remove filter"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={addPropertyFilter}
-                  className="gap-1.5"
-                >
-                  <Plus className="size-3.5" />
-                  Add filter
-                </Button>
               </div>
             </TabsContent>
 
@@ -670,6 +483,8 @@ export function SearchContent() {
                   <label htmlFor="search-gavc-classifier" className="text-sm font-medium">Classifier</label>
                   <Input
                     id="search-gavc-classifier"
+                    disabled={!canSearchMavenFile(gavcValues)}
+                    aria-describedby="search-gavc-file-hint"
                     placeholder="e.g., sources, javadoc"
                     value={gavcValues.classifier}
                     onChange={(e) =>
@@ -685,6 +500,8 @@ export function SearchContent() {
                   <label htmlFor="search-gavc-extension" className="text-sm font-medium">Extension</label>
                   <Input
                     id="search-gavc-extension"
+                    disabled={!canSearchMavenFile(gavcValues)}
+                    aria-describedby="search-gavc-file-hint"
                     placeholder="e.g., jar, pom, war"
                     value={gavcValues.extension}
                     onChange={(e) =>
@@ -697,6 +514,9 @@ export function SearchContent() {
                   />
                 </div>
               </div>
+              <p id="search-gavc-file-hint" className="mt-3 text-xs text-muted-foreground">
+                Classifier and Extension need a Group ID, an Artifact ID and a release version.
+              </p>
             </TabsContent>
 
             {/* Checksum Search Tab */}
@@ -776,7 +596,7 @@ export function SearchContent() {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
                 <h2 className="text-lg font-semibold">Results</h2>
-                {!loading && (
+                {!loading && !failed && (
                   <span className="text-sm text-muted-foreground">
                     {totalResults} {totalResults === 1 ? "result" : "results"} found
                   </span>
@@ -787,10 +607,9 @@ export function SearchContent() {
                   <>
                     <Select
                       value={sortField}
-                      onValueChange={(val) => {
-                        setSortField(val as SortField);
-                        setSearchKey((k) => k + 1);
-                      }}
+                      onValueChange={(val) =>
+                        showSearch({ page: 1, sortField: val as SortField })
+                      }
                     >
                       <SelectTrigger
                         className="w-36"
@@ -811,10 +630,9 @@ export function SearchContent() {
                       variant="outline"
                       size="icon-sm"
                       disabled={sortField === "relevance"}
-                      onClick={() => {
-                        setSortOrder((o) => (o === "desc" ? "asc" : "desc"));
-                        setSearchKey((k) => k + 1);
-                      }}
+                      onClick={() =>
+                        showSearch({ page: 1, sortOrder: sortOrder === "desc" ? "asc" : "desc" })
+                      }
                       aria-label={
                         sortOrder === "desc"
                           ? "Sort descending, switch to ascending"
@@ -852,10 +670,12 @@ export function SearchContent() {
               </div>
             </div>
 
-            {/* Facets: server-computed aggregations from OpenSearch. Clicking a
-                value filters the result set; the active value is highlighted
-                and can be cleared. Only shown for the index-backed tabs. */}
+            {/* Facets: clicking a value filters the result set; the active value
+                is highlighted and can be cleared. The server counts a facet over
+                everything the user can see, not over these results, so its count
+                is not shown. Not available for the checksum tab. */}
             {!loading &&
+              !failed &&
               activeTab !== "checksum" &&
               (facets.formats.length > 0 ||
                 facets.repositories.length > 0 ||
@@ -900,7 +720,6 @@ export function SearchContent() {
                             className="cursor-pointer gap-1"
                           >
                             {f.value}
-                            <span className="opacity-70">{f.count}</span>
                           </Badge>
                         </button>
                       ))}
@@ -928,7 +747,6 @@ export function SearchContent() {
                             className="cursor-pointer gap-1"
                           >
                             {f.value}
-                            <span className="opacity-70">{f.count}</span>
                           </Badge>
                         </button>
                       ))}
@@ -944,18 +762,43 @@ export function SearchContent() {
               </div>
             )}
 
+            {/* Error state */}
+            {failed && (
+              <div
+                className="flex flex-col items-center justify-center py-16 text-center"
+                role="alert"
+              >
+                <AlertCircle className="size-10 text-destructive opacity-80 mb-3" />
+                <p className="text-sm font-medium">The search failed</p>
+                <p className="mt-1 text-xs text-muted-foreground max-w-sm">
+                  {toUserMessage(error, "The server could not be reached.")}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => refetch()}
+                >
+                  <RefreshCw className="size-4" />
+                  Retry
+                </Button>
+              </div>
+            )}
+
             {/* Empty state */}
-            {!loading && results.length === 0 && (
+            {!loading && !failed && results.length === 0 && (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <SearchIcon className="size-10 text-muted-foreground/40 mb-3" />
                 <p className="text-sm text-muted-foreground">
-                  No results found. Try adjusting your search criteria.
+                  {totalResults > 0
+                    ? "There are no results on this page."
+                    : "No results found. Try adjusting your search criteria."}
                 </p>
               </div>
             )}
 
             {/* List view */}
-            {!loading && results.length > 0 && viewMode === "list" && (
+            {!loading && !failed && results.length > 0 && viewMode === "list" && (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -984,9 +827,9 @@ export function SearchContent() {
                       <TableCell className="font-medium max-w-[250px]">
                         <span className="flex items-center gap-2">
                           <span className="truncate">{result.name}</span>
-                          {result.is_quarantined && (
+                          {quarantineBadgeKind(result) && (
                             <QuarantineBadge
-                              reason={result.quarantine_reason}
+                              kind={quarantineBadgeKind(result) ?? undefined}
                               quarantineUntil={result.quarantine_until}
                             />
                           )}
@@ -1037,7 +880,7 @@ export function SearchContent() {
             )}
 
             {/* Grid view */}
-            {!loading && results.length > 0 && viewMode === "grid" && (
+            {!loading && !failed && results.length > 0 && viewMode === "grid" && (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {results.map((result) => (
                   <button
@@ -1084,9 +927,9 @@ export function SearchContent() {
                       </Button>
                     </div>
                     <div className="flex items-center gap-2 mt-3 flex-wrap">
-                      {result.is_quarantined && (
+                      {quarantineBadgeKind(result) && (
                         <QuarantineBadge
-                          reason={result.quarantine_reason}
+                          kind={quarantineBadgeKind(result) ?? undefined}
                           quarantineUntil={result.quarantine_until}
                         />
                       )}
@@ -1110,7 +953,7 @@ export function SearchContent() {
             )}
 
             {/* Pagination */}
-            {!loading && totalPages > 1 && (
+            {!loading && !failed && (totalPages > 1 || (totalPages === 1 && page > 1)) && (
               <div className="flex items-center justify-between mt-6 pt-4 border-t">
                 <span className="text-sm text-muted-foreground">
                   Page {page} of {totalPages}
@@ -1120,10 +963,7 @@ export function SearchContent() {
                     variant="outline"
                     size="sm"
                     disabled={page <= 1}
-                    onClick={() => {
-                      setPage((p) => p - 1);
-                      setSearchKey((k) => k + 1);
-                    }}
+                    onClick={() => showSearch({ page: Math.min(page - 1, totalPages) })}
                     className="gap-1"
                   >
                     <ChevronLeft className="size-4" />
@@ -1133,10 +973,7 @@ export function SearchContent() {
                     variant="outline"
                     size="sm"
                     disabled={page >= totalPages}
-                    onClick={() => {
-                      setPage((p) => p + 1);
-                      setSearchKey((k) => k + 1);
-                    }}
+                    onClick={() => showSearch({ page: page + 1 })}
                     className="gap-1"
                   >
                     Next
