@@ -180,6 +180,73 @@ describe("PromotionDialog with a rejected artifact (artifact-keeper#7654)", () =
   });
 });
 
+describe("PromotionDialog admin override after a refusal (#1432)", () => {
+  const item = (source: string, over: object) => ({
+    promoted: false,
+    source,
+    target: "rel/x",
+    policy_violations: [],
+    ...over,
+  });
+  const byRule = (rule: string) => ({
+    policy_violations: [{ rule, severity: "high", message: "no" }],
+  });
+  const artifacts = ["ok", "rule", "gate", "hold", "rejected", "marked"].map(
+    (id) => ({ id, name: id, policy_status: id === "marked" ? "rejected" : "pending" }) as StagingArtifact,
+  );
+  const results = [
+    item("stg/ok", { promoted: true }),
+    item("stg/rule", byRule("require-signature")),
+    item("stg/gate", { gate_results: [{ rule: "quality-gate", passed: false, reason: "grade F" }] }),
+    item("stg/hold", { message: "Artifact is quarantined" }),
+    item("stg/rejected", byRule("artifact-rejected")),
+    // the quality gate refuses before the rejection is looked at
+    item("stg/marked", { gate_results: [{ rule: "quality-gate", passed: false, reason: "grade F" }] }),
+  ];
+
+  async function promoteAndBeRefused() {
+    renderDialog(artifacts);
+    await screen.findByText("Linked release target");
+    fireEvent.click(screen.getByRole("button", { name: "Promote" }));
+    await screen.findByText("Promotion result");
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAdmin.current = true;
+    mockGetReleaseTarget.mockResolvedValue(LINKED);
+    mockPromoteBulk.mockResolvedValue({ total: 6, promoted: 1, failed: 5, results });
+  });
+  afterEach(() => {
+    mockIsAdmin.current = false;
+  });
+
+  it("repeats only what a policy refused, and only after the box is ticked", async () => {
+    await promoteAndBeRefused();
+    const again = screen.getByRole("button", { name: "Promote refused (2)" });
+    expect(again).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/Skip policy check/));
+    fireEvent.click(again);
+    await waitFor(() => expect(mockPromoteBulk).toHaveBeenCalledTimes(2));
+    expect(mockPromoteBulk.mock.calls[0][1].skip_policy_check).toBe(false);
+    expect(mockPromoteBulk.mock.calls[1]).toEqual([
+      "stg",
+      expect.objectContaining({
+        target_repository: "maven-release",
+        artifact_ids: ["rule", "gate"],
+        skip_policy_check: true,
+      }),
+    ]);
+  });
+
+  it("is not offered to anyone else", async () => {
+    mockIsAdmin.current = false;
+    await promoteAndBeRefused();
+    expect(screen.queryByLabelText(/Skip policy check/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Promote refused/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("PromotionDialog gate results (conda walkthrough)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
