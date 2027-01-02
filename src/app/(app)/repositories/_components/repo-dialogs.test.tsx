@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RepoDialogs } from './repo-dialogs';
@@ -165,6 +165,9 @@ function visibilitySelect(scope?: HTMLElement): HTMLSelectElement {
   if (!select) throw new Error('visibility select not rendered');
   return select as HTMLSelectElement;
 }
+
+// A tree that stays mounted after the last test can still render when the window is gone.
+afterEach(cleanup);
 
 describe('RepoDialogs - Repodata Depth', () => {
   beforeEach(() => { cleanup(); vi.clearAllMocks(); });
