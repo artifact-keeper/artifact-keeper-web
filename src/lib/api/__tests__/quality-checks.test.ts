@@ -43,7 +43,14 @@ describe("qualityChecksApi", () => {
     mockApiFetch.mockResolvedValue({ items: [CHECK], total: 1, page: 1, per_page: 50 });
     const out = await qualityChecksApi.list({ repository_id: "r1" });
     expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/admin/quality-checks?repository_id=r1");
-    expect(out[0]).toMatchObject({ id: "c1", check_type: "metadata", passed: false, critical_count: 1 });
+    expect(out.items[0]).toMatchObject({ id: "c1", check_type: "metadata", passed: false, critical_count: 1 });
+  });
+
+  it("list passes the page on and keeps the total (#1374)", async () => {
+    mockApiFetch.mockResolvedValue({ items: [CHECK], total: 114, page: 2, per_page: 20 });
+    const out = await qualityChecksApi.list({ page: 2, per_page: 20 });
+    expect(mockApiFetch).toHaveBeenCalledWith("/api/v1/admin/quality-checks?page=2&per_page=20");
+    expect(out.total).toBe(114);
   });
 
   it("list with no params queries the unfiltered admin endpoint", async () => {

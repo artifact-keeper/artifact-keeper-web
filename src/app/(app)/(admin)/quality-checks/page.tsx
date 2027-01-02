@@ -3,7 +3,7 @@
 import { useDocumentTitle } from "@/hooks/use-document-title";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, PlayCircle, EyeOff, Eye, AlertCircle, RotateCcw, Loader2, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 
@@ -12,10 +12,12 @@ import {
   type QualityCheck,
   type QualityIssue,
 } from "@/lib/api/quality-checks";
+import { artifactsApi } from "@/lib/api/artifacts";
 import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useRepositories } from "@/hooks/use-repositories";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { DataTablePagination } from "@/components/common/data-table-pagination";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,11 +63,32 @@ export default function QualityChecksPage() {
   // A virtual repository has no artifacts of its own to check.
   const checkableRepos = (repos?.items ?? []).filter((repo) => repo.repo_type !== "virtual");
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
   const { data: checks, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: CHECKS_KEY,
-    queryFn: () => qualityChecksApi.list(),
+    queryKey: [...CHECKS_KEY, page, pageSize],
+    queryFn: () => qualityChecksApi.list({ page, per_page: pageSize }),
     enabled: !!user?.is_admin,
   });
+  const rows = checks?.items ?? [];
+
+  // A check carries the ids only, so the paths are read per artifact.
+  const artifactIds = [...new Set(rows.map((c) => c.artifact_id))];
+  const artifacts = useQueries({
+    queries: artifactIds.map((id) => ({
+      queryKey: ["quality-check-artifact", id],
+      queryFn: () => artifactsApi.getById(id),
+      staleTime: 5 * 60_000,
+      retry: false,
+    })),
+  });
+  /** "npm-local / cookie/0.4.0/cookie-0.4.0.tgz", with the id for what is unknown. */
+  const subject = (c: QualityCheck) => {
+    const repo = repos?.items.find((r) => r.id === c.repository_id)?.key ?? c.repository_id;
+    const path = artifacts[artifactIds.indexOf(c.artifact_id)]?.data?.path ?? c.artifact_id;
+    return `${repo} / ${path}`;
+  };
 
   const { data: issues, isLoading: issuesLoading } = useQuery({
     queryKey: ["quality-check-issues", selected?.id],
@@ -117,7 +140,6 @@ export default function QualityChecksPage() {
     );
   }
 
-  const rows = checks ?? [];
   const canSuppress = reason.trim() !== "" && !suppressMutation.isPending;
 
   return (
@@ -195,6 +217,7 @@ export default function QualityChecksPage() {
                   {c.passed === false && <Badge variant="destructive">failed</Badge>}
                   {c.score != null && <span className="text-xs text-muted-foreground">score {c.score}</span>}
                 </div>
+                <p className="mt-0.5 break-all font-mono text-xs">{subject(c)}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>
                     {openIssues} issue{openIssues === 1 ? "" : "s"}
@@ -206,7 +229,7 @@ export default function QualityChecksPage() {
                   {c.error_message && <span className="truncate max-w-[16rem] text-destructive">· {c.error_message}</span>}
                 </p>
               </div>
-              <Button variant="ghost" size="sm" aria-label={`View issues for ${c.check_type}`} onClick={() => setSelected(c)} disabled={c.issues_count === 0}>
+              <Button variant="ghost" size="sm" aria-label={`View issues for ${c.check_type} of ${subject(c)}`} onClick={() => setSelected(c)} disabled={c.issues_count === 0}>
                 View issues
               </Button>
             </li>
@@ -215,11 +238,22 @@ export default function QualityChecksPage() {
         </ul>
       )}
 
+      {!isLoading && !isError && rows.length > 0 && (
+        <DataTablePagination
+          total={checks?.total ?? 0}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+        />
+      )}
+
       {/* Issues dialog */}
       <Dialog open={selected !== null} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="capitalize">{selected?.check_type} issues</DialogTitle>
+            {selected && <p className="break-all font-mono text-xs">{subject(selected)}</p>}
             <DialogDescription>Suppress findings that are accepted or false positives.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">
