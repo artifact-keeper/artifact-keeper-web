@@ -71,4 +71,26 @@ describe("QuickSearch", () => {
     expect(screen.getByText("demox.bin")).toBeInTheDocument();
     expect(screen.queryByText("demo-05.bin")).not.toBeInTheDocument();
   });
+
+  it("selects one row at a time among hits with the same name (#1449)", async () => {
+    quickSearch.mockResolvedValue([
+      artifact("jar", "demo", "com/example/demo/1.0.0/demo-1.0.0.jar"),
+      artifact("pom", "demo", "com/example/demo/1.0.0/demo-1.0.0.pom"),
+      artifact("tools", "demo-tools", "com/example/demo-tools/1.0.0/demo-tools-1.0.0.jar"),
+    ]);
+    const user = await typeQuery("demo");
+    await screen.findByText("demo-tools");
+    const selected = () =>
+      screen.getAllByRole("option").filter((o) => o.getAttribute("data-selected") === "true");
+
+    expect(selected()).toHaveLength(1);
+    await user.keyboard("{ArrowDown}");
+    expect(selected()).toHaveLength(1);
+    expect(selected()[0]).toHaveTextContent("demo-1.0.0.pom");
+
+    await user.keyboard("{Enter}");
+    expect(push).toHaveBeenCalledWith(
+      `/repositories/files?path=${encodeURIComponent("com/example/demo/1.0.0/demo-1.0.0.pom")}`
+    );
+  });
 });

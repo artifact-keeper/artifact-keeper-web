@@ -151,7 +151,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
             {repositories.map((result) => (
               <CommandItem
                 key={`repo-${result.id}`}
-                value={`repo-${result.name}`}
+                value={`repo-${result.id}`}
                 onSelect={() => handleSelect(result)}
               >
                 {typeIcon(result.type)}
@@ -173,7 +173,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
               {packages.map((result) => (
                 <CommandItem
                   key={`pkg-${result.id}`}
-                  value={`pkg-${result.name}`}
+                  value={`pkg-${result.id}`}
                   onSelect={() => handleSelect(result)}
                 >
                   {typeIcon(result.type)}
@@ -205,7 +205,7 @@ export function QuickSearch({ open, onOpenChange }: QuickSearchProps) {
               {artifacts.map((result) => (
                 <CommandItem
                   key={`art-${result.id}`}
-                  value={`art-${result.name}`}
+                  value={`art-${result.id}`}
                   onSelect={() => handleSelect(result)}
                 >
                   {typeIcon(result.type)}
