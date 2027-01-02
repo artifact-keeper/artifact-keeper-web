@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Preview Matched Repos on Create Access Token no longer fails with 403 for users who are not administrators** (#1333, artifact-keeper#7530) - The personal token dialog reused the service account selector, whose preview calls the admin-only `POST /api/v1/service-accounts/repo-selector/preview`. It now calls `POST /api/v1/auth/tokens/repo-selector/preview`, which lists only the matched repositories the user can read. The service account dialog keeps its own preview. Trade-off: the new endpoint ships in backend 1.13.12, so on an older or unknown backend the personal token dialog shows the button to administrators only (through the service account preview, which answers their own access) and keeps the selector for everyone
+
 ## [1.13.6] - 2027-01-01
 
 Two bug fixes: repositories beyond the first 100 can be picked everywhere, and optional single sign-on settings can be cleared. No new features.

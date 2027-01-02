@@ -48,11 +48,6 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 const mockPreviewRepoSelector = vi.fn();
-vi.mock("@/lib/api/service-accounts", () => ({
-  serviceAccountsApi: {
-    previewRepoSelector: (...args: any[]) => mockPreviewRepoSelector(...args),
-  },
-}));
 
 const mockToastError = vi.fn();
 vi.mock("sonner", () => ({
@@ -99,7 +94,7 @@ function renderForm(
     match_pattern: undefined as string | undefined,
     ...valueOverride,
   };
-  render(<RepoSelectorForm value={value} onChange={onChange} />);
+  render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
   return { onChange, value };
 }
 
@@ -327,7 +322,7 @@ describe("RepoSelectorForm", () => {
   it("triggers the mutation when Preview button is clicked with filters", () => {
     const value = { match_formats: ["docker"] as string[] };
     const onChange = vi.fn();
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     const previewButton = screen.getByText("Preview Matched Repos").closest("button")!;
     expect(previewButton.disabled).toBe(false);
@@ -345,7 +340,7 @@ describe("RepoSelectorForm", () => {
     // We need to simulate the onSuccess callback being called.
     // Render the component to capture the mutation opts, then call onSuccess.
     render(
-      <RepoSelectorForm value={value} onChange={onChange} />
+      <RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />
     );
 
     expect(capturedMutationOpts).toBeDefined();
@@ -375,7 +370,7 @@ describe("RepoSelectorForm", () => {
   it("displays singular 'repository' when exactly one result matches", () => {
     const onChange = vi.fn();
     const value = { match_formats: ["npm"] as string[] };
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     act(() => {
       capturedMutationOpts.onSuccess({
@@ -390,7 +385,7 @@ describe("RepoSelectorForm", () => {
   it("displays '0 repositories matched' when no results match", () => {
     const onChange = vi.fn();
     const value = { match_pattern: "nonexistent-*" };
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     act(() => {
       capturedMutationOpts.onSuccess({ matched_repositories: [] });
@@ -434,7 +429,7 @@ describe("RepoSelectorForm", () => {
   it("clears preview results when a format is toggled", () => {
     const onChange = vi.fn();
     const value = { match_formats: ["docker"] as string[] };
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     // First, set preview results via onSuccess
     act(() => {
@@ -455,7 +450,7 @@ describe("RepoSelectorForm", () => {
   it("clears preview results when the pattern is changed", () => {
     const onChange = vi.fn();
     const value = { match_pattern: "test-*" };
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     act(() => {
       capturedMutationOpts.onSuccess({
@@ -473,7 +468,7 @@ describe("RepoSelectorForm", () => {
   it("clears preview results when a label is removed", () => {
     const onChange = vi.fn();
     const value = { match_labels: { env: "prod" } };
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     act(() => {
       capturedMutationOpts.onSuccess({
@@ -492,7 +487,7 @@ describe("RepoSelectorForm", () => {
   it("clears preview results when a label is added", () => {
     const onChange = vi.fn();
     const value = { match_formats: ["docker"] as string[] };
-    render(<RepoSelectorForm value={value} onChange={onChange} />);
+    render(<RepoSelectorForm value={value} onChange={onChange} preview={mockPreviewRepoSelector} />);
 
     act(() => {
       capturedMutationOpts.onSuccess({
@@ -527,10 +522,15 @@ describe("RepoSelectorForm", () => {
     expect(previewButton.disabled).toBe(false);
   });
 
-  // mutationFn wires through to serviceAccountsApi.previewRepoSelector
-  it("passes the selector to serviceAccountsApi.previewRepoSelector via mutationFn", async () => {
+  it("offers no Preview button without a preview endpoint (#1333)", () => {
+    render(<RepoSelectorForm value={{ match_formats: ["docker"] }} onChange={vi.fn()} />);
+    expect(screen.queryByText("Preview Matched Repos")).toBeNull();
+    expect(screen.getByLabelText("Name Pattern")).toBeTruthy();
+  });
+
+  it("passes the selector to the preview it is given via mutationFn", async () => {
     const value = { match_formats: ["docker"] as string[] };
-    render(<RepoSelectorForm value={value} onChange={vi.fn()} />);
+    render(<RepoSelectorForm value={value} onChange={vi.fn()} preview={mockPreviewRepoSelector} />);
 
     expect(capturedMutationOpts).toBeDefined();
     expect(capturedMutationOpts.mutationFn).toBeDefined();
@@ -549,7 +549,7 @@ describe("RepoSelectorForm", () => {
   // onError surfaces the backend error via toUserMessage (#207)
   it("surfaces backend error message in a toast when preview fails", () => {
     mockToastError.mockClear();
-    render(<RepoSelectorForm value={{}} onChange={vi.fn()} />);
+    render(<RepoSelectorForm value={{}} onChange={vi.fn()} preview={mockPreviewRepoSelector} />);
 
     expect(capturedMutationOpts.onError).toBeDefined();
     capturedMutationOpts.onError(new Error("backend rejected: invalid selector"));
@@ -560,7 +560,7 @@ describe("RepoSelectorForm", () => {
 
   it("falls back to the action label when the error has no message", () => {
     mockToastError.mockClear();
-    render(<RepoSelectorForm value={{}} onChange={vi.fn()} />);
+    render(<RepoSelectorForm value={{}} onChange={vi.fn()} preview={mockPreviewRepoSelector} />);
 
     capturedMutationOpts.onError(42);
 

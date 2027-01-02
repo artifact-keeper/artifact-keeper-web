@@ -148,6 +148,7 @@
     "src/lib/api/mcp.ts POST /mcp/{}/v0.1/servers/{}/versions/{}/capabilities/probe": 1,
     "src/lib/api/mcp.ts PUT /mcp/{}/v0.1/servers/{}/versions/{}": 1,
     "src/lib/api/mcp.ts DELETE /mcp/{}/v0.1/servers/{}/versions/{}": 1,
+    "src/lib/api/profile.ts POST /api/v1/auth/tokens/repo-selector/preview": 1,
     "src/lib/api/rate-limits.ts GET /api/v1/admin/rate-limits": 1,
     "src/lib/api/rate-limits.ts GET /api/v1/admin/rate-limits/exemptions": 1,
     "src/lib/api/rate-limits.ts POST /api/v1/admin/rate-limits/exemptions": 1,

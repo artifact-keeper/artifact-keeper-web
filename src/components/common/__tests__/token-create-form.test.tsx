@@ -58,8 +58,8 @@ vi.mock("@/lib/constants/token", () => ({
 }));
 vi.mock("@/lib/api/service-accounts", () => ({}));
 vi.mock("@/components/common/repo-selector-form", () => ({
-  RepoSelectorForm: ({ onPendingLabelChange }: any) => (
-    <div data-testid="repo-selector-form">
+  RepoSelectorForm: ({ preview, onPendingLabelChange }: any) => (
+    <div data-testid="repo-selector-form" data-has-preview={String(!!preview)}>
       <button type="button" onClick={() => onPendingLabelChange(true)}>type label</button>
       <button type="button" onClick={() => onPendingLabelChange(false)}>add label</button>
     </div>
@@ -355,6 +355,23 @@ describe("TokenCreateForm", () => {
     );
     expect(screen.getByTestId("repo-selector-form")).toBeInTheDocument();
     expect(screen.getByText("Repository Access")).toBeInTheDocument();
+  });
+
+  it("hands the selector form the preview it was given, and none without one (#1333)", () => {
+    const props = {
+      showRepoSelector: true,
+      repoSelector: { match_formats: ["npm"] },
+      onRepoSelectorChange: vi.fn(),
+    };
+    const { unmount } = render(
+      <TokenCreateForm
+        {...defaultProps({ ...props, repoSelectorPreview: vi.fn() })}
+      />
+    );
+    expect(screen.getByTestId("repo-selector-form").dataset.hasPreview).toBe("true");
+    unmount();
+    render(<TokenCreateForm {...defaultProps(props)} />);
+    expect(screen.getByTestId("repo-selector-form").dataset.hasPreview).toBe("false");
   });
 
   it("hides RepoSelectorForm when showRepoSelector is false", () => {

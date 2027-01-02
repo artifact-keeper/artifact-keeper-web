@@ -146,8 +146,16 @@ vi.mock("@/components/common/data-table", () => ({
   ),
 }));
 vi.mock("@/components/common/token-create-form", () => ({
-  TokenCreateForm: ({ onSubmit, scopes, notice, name, onNameChange, onScopesChange, onCancel }: any) => (
+  TokenCreateForm: ({ onSubmit, scopes, notice, repoSelectorPreview, name, onNameChange, onScopesChange, onCancel }: any) => (
     <div>
+      {repoSelectorPreview && (
+        <button
+          data-testid="form-preview-btn"
+          onClick={() => repoSelectorPreview({ match_formats: ["npm"] })}
+        >
+          Preview
+        </button>
+      )}
       <input aria-label="Token name" value={name} onChange={(e) => onNameChange(e.target.value)} />
       <button onClick={() => onScopesChange(["admin"])}>Only admin</button>
       <button onClick={onCancel}>Cancel token</button>
@@ -247,6 +255,19 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe("ServiceAccountsPage, token selector preview (#1333)", () => {
+  it("previews through the service-account endpoint", async () => {
+    const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
+    render(<ServiceAccountsPage />);
+    openTokenDialog();
+    fireEvent.click(screen.getByRole("button", { name: /Create Token/ }));
+    fireEvent.click(screen.getByTestId("form-preview-btn"));
+    expect(serviceAccountsApi.previewRepoSelector).toHaveBeenCalledWith({
+      match_formats: ["npm"],
+    });
+  });
+});
 
 it("shortens a long description and keeps its full text in the tooltip (#1469)", () => {
   const description = "Publishes the nightly builds of the platform team. ".repeat(4).trim();

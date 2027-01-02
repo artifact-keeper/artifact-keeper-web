@@ -56,6 +56,7 @@ vi.mock("@/lib/api/profile", () => ({
     deleteApiKey: vi.fn(),
     createAccessToken: vi.fn(),
     deleteAccessToken: vi.fn(),
+    previewAccessTokenRepoSelector: vi.fn(),
   },
 }));
 
@@ -209,9 +210,18 @@ vi.mock("@/components/common/token-create-form", () => ({
     showRepoSelector,
     repoSelector,
     onRepoSelectorChange,
+    repoSelectorPreview,
     notice,
   }: any) => (
     <div data-testid="token-create-form">
+      {repoSelectorPreview && (
+        <button
+          data-testid="repo-selector-preview-btn"
+          onClick={() => repoSelectorPreview({ match_formats: ["npm"] })}
+        >
+          Preview
+        </button>
+      )}
       <span>{title}</span>
       <button data-testid="form-submit-btn" onClick={onSubmit}>
         Submit
@@ -832,6 +842,50 @@ describe("AccessTokensPage", () => {
       expect(screen.getByTestId("access-tokens-summary").textContent).toBe(
         "A token can do only what your account can. It can be limited to specific repositories."
       );
+    });
+
+    it("previews through the personal token endpoint on 1.13.12 (#1333)", async () => {
+      const { profileApi } = await import("@/lib/api/profile");
+      const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
+      setupDefaultMocks({ serverVersion: "1.13.12" });
+      render(<AccessTokensPage />);
+      openCreateDialog();
+      fireEvent.click(screen.getByTestId("repo-selector-preview-btn"));
+      expect(profileApi.previewAccessTokenRepoSelector).toHaveBeenCalledWith({
+        match_formats: ["npm"],
+      });
+      expect(serviceAccountsApi.previewRepoSelector).not.toHaveBeenCalled();
+    });
+
+    it.each(["1.11.0", "1.13.11", "1.13.12-rc.1"])(
+      "offers the selector without a preview on %s (#1333)",
+      (serverVersion) => {
+        setupDefaultMocks({ serverVersion });
+        render(<AccessTokensPage />);
+        openCreateDialog();
+        expect(screen.getByTestId("repo-selector-section")).toBeInTheDocument();
+        expect(screen.queryByTestId("repo-selector-preview-btn")).toBeNull();
+      }
+    );
+
+    it("lets an admin preview through the service-account endpoint before 1.13.12 (#1333)", async () => {
+      const { profileApi } = await import("@/lib/api/profile");
+      const { serviceAccountsApi } = await import("@/lib/api/service-accounts");
+      setupDefaultMocks({ serverVersion: "1.13.11", isAdmin: true });
+      render(<AccessTokensPage />);
+      openCreateDialog();
+      fireEvent.click(screen.getByTestId("repo-selector-preview-btn"));
+      expect(serviceAccountsApi.previewRepoSelector).toHaveBeenCalledWith({
+        match_formats: ["npm"],
+      });
+      expect(profileApi.previewAccessTokenRepoSelector).not.toHaveBeenCalled();
+    });
+
+    it("offers no preview while the version is unknown (#1333)", () => {
+      setupDefaultMocks({});
+      render(<AccessTokensPage />);
+      openCreateDialog();
+      expect(screen.queryByTestId("repo-selector-preview-btn")).toBeNull();
     });
 
     it("resets the selector when the dialog is closed", () => {
