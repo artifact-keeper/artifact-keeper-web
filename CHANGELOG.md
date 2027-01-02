@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The CVE menu in the artifact Security tab no longer offers "Mark Fixed"** (#1372) - choosing it always ended in an error, because the server does not accept "fixed" for a CVE that comes from a scan, and every CVE in this tab does. The menu item is gone.
+
 ## [1.13.3] - 2027-01-01
 
 60 reported bugs in accounts and sign-in, staging, approvals, policies, replication and the operations pages. No new features.

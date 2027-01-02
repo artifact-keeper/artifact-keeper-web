@@ -161,3 +161,12 @@ describe("SecurityTabContent reopen", () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 });
+
+describe("SecurityTabContent CVE menu", () => {
+  it("does not offer Mark Fixed, which the server refuses for scan findings (#1372)", async () => {
+    sbom.getCveHistory.mockResolvedValue([cve({ status: "open" })]);
+    renderTab();
+    expect(await screen.findByRole("button", { name: /^acknowledge$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /mark fixed/i })).toBeNull();
+  });
+});

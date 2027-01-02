@@ -436,13 +436,6 @@ export function SecurityTabContent({
               <XCircle className="size-4 mr-2 text-muted-foreground" />
               False Positive
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => updateStatusMutation.mutate({ cveId: c.id, status: "fixed" })}
-              disabled={c.status === "fixed"}
-            >
-              <CheckCircle2 className="size-4 mr-2 text-green-500" />
-              Mark Fixed
-            </DropdownMenuItem>
             {c.status !== "open" && (
               <DropdownMenuItem
                 onClick={() => updateStatusMutation.mutate({ cveId: c.id, status: "open" })}
