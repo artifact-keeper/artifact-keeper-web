@@ -498,10 +498,13 @@ describe("RepoDetailContent Setup tab (#560)", () => {
   beforeEach(() => {
     cleanup();
     repository.format = "generic";
+    // Only a hosted repository shows the upload step (#1454).
+    repository.repo_type = "local";
   });
   afterEach(() => {
     cleanup();
     repository.format = "generic";
+    repository.repo_type = "virtual";
   });
 
   it("exposes a Setup tab that renders the per-repo setup guide", async () => {

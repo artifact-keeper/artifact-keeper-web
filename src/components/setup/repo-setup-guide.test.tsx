@@ -3,8 +3,8 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import type { Repository } from "@/types";
-import { RepoSetupGuide, claudeMarketplaceName } from "./repo-setup-guide";
+import type { Repository, RepositoryFormat } from "@/types";
+import { RepoSetupGuide, claudeMarketplaceName, getRepoSetupContent } from "./repo-setup-guide";
 
 function makeRepo(overrides: Partial<Repository> = {}): Repository {
   return {
@@ -106,6 +106,52 @@ describe("RepoSetupGuide", () => {
     const { container } = render(<RepoSetupGuide repo={makeRepo({ format: "rpm", repodata_depth: 1023 })} />);
     expect(container.textContent).toContain("<root-with-1023-directories>");
     expect(container.textContent).toContain("illustrative placeholders");
+  });
+
+  // The server refuses uploads to these: 405 on a remote, 400 on a virtual.
+  describe("publish steps (#1454)", () => {
+    const text = (repo: Partial<Repository>) => {
+      const content = getRepoSetupContent(makeRepo(repo));
+      const steps = content.kind === "steps" ? content.steps : content.variants.flatMap((v) => v.steps);
+      return steps.map((s) => `${s.title}\n${s.description ?? ""}\n${s.code ?? ""}`).join("\n");
+    };
+    const COMMANDS: [RepositoryFormat, string[]][] = [
+      ["maven", ["mvn deploy", "gradle publish", "sbt publish"]],
+      ["pypi", ["poetry publish", "twine upload", "[distutils]"]],
+      ["docker", ["docker tag", "docker push"]],
+      ["cargo", ["cargo publish"]],
+      ["helm_oci", ["helm push"]],
+      ["nuget", ["dotnet nuget push"]],
+      ["pub", ["dart pub publish"]],
+      ["rubygems", ["gem push"]],
+      ["incus", ["curl -X PUT"]],
+      ["generic", ["curl -X PUT"]],
+      ["mcp", ["mcp-publisher publish", "/v0.1/publish"]],
+    ];
+
+    it.each(COMMANDS)("shows them for a hosted %s repository only", (format, commands) => {
+      for (const command of commands) {
+        for (const repo_type of ["local", "staging"] as const) {
+          expect(text({ format, repo_type })).toContain(command);
+        }
+        for (const repo_type of ["remote", "virtual"] as const) {
+          expect(text({ format, repo_type })).not.toContain(command);
+        }
+      }
+      expect(text({ format, repo_type: "local" })).not.toContain("refuses uploads");
+      expect(text({ format, repo_type: "virtual" })).toContain("This virtual repository refuses uploads");
+    });
+
+    it.each(["npm", "yarn", "pnpm"] as const)("keeps them for a virtual %s repository, which passes them on", (format) => {
+      expect(text({ format, repo_type: "virtual" })).toContain("npm publish --registry");
+      expect(text({ format, repo_type: "remote" })).not.toContain("publish --registry");
+      expect(text({ format, repo_type: "remote" })).not.toContain("yarn npm publish");
+    });
+
+    it("keeps the steps to install", () => {
+      expect(text({ format: "docker", repo_type: "remote" })).toContain("docker pull");
+      expect(text({ format: "maven", repo_type: "virtual" })).toContain("<repositories>");
+    });
   });
 
   it("renders client-variant tabs for JVM formats", () => {

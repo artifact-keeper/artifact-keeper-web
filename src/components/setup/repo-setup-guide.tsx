@@ -20,6 +20,8 @@ export interface SetupStep {
   /** Omitted for a plain note (e.g. a feature that is unavailable for this repo type). */
   code?: string;
   description?: string;
+  /** An upload, or its preparation: shown only where the server accepts it (#1454). */
+  publish?: boolean;
 }
 
 /** A single client variant for a repository format (e.g. Maven vs. Gradle for a
@@ -86,7 +88,7 @@ function getJvmClientVariants(repoKey: string): SetupClientVariant[] {
     code: `${gradleId}Username=YOUR_USERNAME
 ${gradleId}Password=YOUR_TOKEN`,
   };
-  const gradlePublish: SetupStep = { title: "Publish artifacts", code: "gradle publish" };
+  const gradlePublish: SetupStep = { title: "Publish artifacts", code: "gradle publish", publish: true };
 
   return [
     {
@@ -120,7 +122,7 @@ ${gradleId}Password=YOUR_TOKEN`,
   <version>1.0.0</version>
 </dependency>`,
         },
-        { title: "Deploy artifacts", code: "mvn deploy" },
+        { title: "Deploy artifacts", code: "mvn deploy", publish: true },
       ],
     },
     {
@@ -187,7 +189,7 @@ password=YOUR_TOKEN`,
 resolvers += "${repoKey}" at "${repoUrl}"
 libraryDependencies += "com.example" %% "your-artifact" % "1.0.0"`,
         },
-        { title: "Publish artifacts", code: "sbt publish" },
+        { title: "Publish artifacts", code: "sbt publish", publish: true },
       ],
     },
   ];
@@ -269,7 +271,7 @@ npmRegistries:
           code: npmCliConfig,
         },
         { title: "Install a package", code: `npm install ${installExample}` },
-        { title: "Publish a package", code: `npm publish --registry ${registryUrl}` },
+        { title: "Publish a package", code: `npm publish --registry ${registryUrl}`, publish: true },
       ],
     },
     {
@@ -282,7 +284,7 @@ npmRegistries:
           code: yarnrcConfig,
         },
         { title: "Install a package", code: `yarn add ${installExample}` },
-        { title: "Publish a package", code: "yarn npm publish" },
+        { title: "Publish a package", code: "yarn npm publish", publish: true },
       ],
     },
     {
@@ -295,7 +297,7 @@ npmRegistries:
           code: npmrcConfig,
         },
         { title: "Install a package", code: `pnpm add ${installExample}` },
-        { title: "Publish a package", code: `pnpm publish --registry ${registryUrl}` },
+        { title: "Publish a package", code: `pnpm publish --registry ${registryUrl}`, publish: true },
       ],
     },
     {
@@ -308,7 +310,7 @@ npmRegistries:
           code: npmrcConfig,
         },
         { title: "Install a package", code: `bun add ${installExample}` },
-        { title: "Publish a package", code: `bun publish --registry ${registryUrl}` },
+        { title: "Publish a package", code: `bun publish --registry ${registryUrl}`, publish: true },
       ],
     },
   ];
@@ -401,6 +403,7 @@ poetry config http-basic.${repoKey} __token__ YOUR_TOKEN`,
         },
         {
           title: "Publish a package",
+          publish: true,
           code: `poetry publish --repository ${repoKey}`,
         },
       ],
@@ -448,6 +451,7 @@ verify_ssl = true`,
       steps: [
         {
           title: "Configure repository",
+          publish: true,
           description:
             "Add to ~/.pypirc. Use `__token__` as the username for an access token; otherwise use your login:",
           code: `[distutils]
@@ -461,6 +465,7 @@ password = YOUR_TOKEN`,
         },
         {
           title: "Upload a distribution",
+          publish: true,
           code: `twine upload --repository ${repoKey} dist/*`,
         },
       ],
@@ -867,6 +872,44 @@ mcp-publisher publish`,
  *  conda formats return a set of client variants (rendered as tabs); all other
  *  formats return a flat list of steps. */
 export function getRepoSetupContent(repo: Repository): RepoSetupContent {
+  const content = getAllSetupContent(repo);
+  if (acceptsPublish(repo)) return content;
+  if (content.kind === "steps") {
+    return { kind: "steps", steps: replacePublishSteps(content.steps, repo) };
+  }
+  return {
+    ...content,
+    variants: content.variants.map((v) => {
+      // The Publish tab of an agent plugin or MCP repository is about nothing
+      // else. A remote MCP repository has an Approvals tab under this key.
+      const steps = v.label === "Publish" ? v.steps.map((s) => ({ ...s, publish: true })) : v.steps;
+      return { ...v, steps: replacePublishSteps(steps, repo) };
+    }),
+  };
+}
+
+/**
+ * The server answers an upload to a remote repository with 405 and to a
+ * virtual one with 400. The exception is an npm virtual repository, which
+ * passes a publish on to its first hosted member that the user may write.
+ */
+function acceptsPublish(repo: Repository): boolean {
+  if (repo.repo_type === "virtual") return ["npm", "yarn", "pnpm"].includes(repo.format);
+  return repo.repo_type !== "remote";
+}
+
+/** Put one note in the place of the publish steps. */
+function replacePublishSteps(steps: SetupStep[], repo: Repository): SetupStep[] {
+  const first = steps.findIndex((s) => s.publish);
+  if (first < 0) return steps;
+  const note: SetupStep = {
+    title: "Publish to a hosted repository",
+    description: `This ${repo.repo_type} repository refuses uploads. Publish to a local or staging repository instead and follow the setup guide of that repository.`,
+  };
+  return steps.flatMap((s, i) => (i === first ? [note] : s.publish ? [] : [s]));
+}
+
+function getAllSetupContent(repo: Repository): RepoSetupContent {
   if (repo.format === "maven" || repo.format === "gradle" || repo.format === "sbt") {
     return {
       kind: "variants",
@@ -962,10 +1005,12 @@ mise install --locked`,
         },
         {
           title: "Tag an image",
+          publish: true,
           code: `docker tag my-image:latest ${REGISTRY_HOST}/${repoKey}/my-image:latest`,
         },
         {
           title: "Push an image",
+          publish: true,
           code: `docker push ${REGISTRY_HOST}/${repoKey}/my-image:latest`,
         },
         {
@@ -983,6 +1028,7 @@ mise install --locked`,
         },
         {
           title: "Upload an image",
+          publish: true,
           code: `curl -X PUT -u admin:password \\
   -H "Content-Type: application/x-xz" \\
   --data-binary @image.tar.xz \\
@@ -1008,6 +1054,7 @@ token = "YOUR_TOKEN"`,
         },
         {
           title: "Publish a crate",
+          publish: true,
           code: `cargo publish --registry ${repoKey}`,
         },
         {
@@ -1027,6 +1074,7 @@ helm repo update`,
         },
         {
           title: "Push a chart",
+          publish: true,
           code: `helm push my-chart-0.1.0.tgz oci://${REGISTRY_HOST}/${repoKey}/`,
         },
         {
@@ -1043,6 +1091,7 @@ helm repo update`,
         },
         {
           title: "Push a package",
+          publish: true,
           code: `dotnet nuget push MyPackage.1.0.0.nupkg --source ${repoKey} --api-key YOUR_TOKEN`,
         },
         {
@@ -1076,6 +1125,7 @@ helm repo update`,
         },
         {
           title: "Publish a package",
+          publish: true,
           code: `dart pub publish`,
         },
       ];
@@ -1100,6 +1150,7 @@ export GONOSUMCHECK=*`,
         },
         {
           title: "Push a gem",
+          publish: true,
           code: `gem push my-gem-0.1.0.gem --host ${REGISTRY_URL}/gems/${repoKey}/`,
         },
       ];
@@ -1350,6 +1401,7 @@ buf dep update`,
       return [
         {
           title: "Upload an artifact",
+          publish: true,
           code: `curl -X PUT -H "Authorization: Bearer YOUR_TOKEN" \\
   -T ./my-file.tar.gz \\
   ${REGISTRY_URL}/api/v1/repositories/${repoKey}/artifacts/my-file.tar.gz`,
