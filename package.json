@@ -11,6 +11,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:contract": "node scripts/api-contract/check-apifetch.mjs && vitest run --config vitest.contract.config.ts",
+    "contract:allow": "node scripts/api-contract/check-apifetch.mjs --update",
     "contract:baseline": "node scripts/api-contract/baseline.mjs",
     "contract:generate": "node scripts/api-contract/generate.mjs",
     "test:e2e": "playwright test",

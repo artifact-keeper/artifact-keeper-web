@@ -34,6 +34,11 @@ const known = () => (baseline as unknown as Record<string, string[]>)[file] ?? [
 
 afterAll(() => {
   if (LOG) return;
+  // Only in CI: a local run may be filtered to some tests.
+  const gone = process.env.CI ? known().filter((test) => !ran.has(test)) : [];
+  if (gone.length) {
+    throw new Error(`contract/mock-baseline.json lists tests that ${file} does not run. Rename or remove them:\n${gone.join('\n')}`);
+  }
   const fixed = known().filter((test) => ran.get(test) === 0);
   if (fixed.length) {
     throw new Error(`These tests now follow the OpenAPI document. Remove them from contract/mock-baseline.json under ${file}:\n${fixed.join('\n')}`);
