@@ -450,7 +450,8 @@ export default function SecurityScansPage() {
             ? "Every scan on this page is not applicable, so none is listed. Try the next page, or pick the \"Not applicable\" status."
             : "No scan results found."
         }
-        rowKey={(r) => r.id}
+        // A reused scan reports the id of its source, so the id alone repeats (#1389).
+        rowKey={(r) => `${r.id}:${r.artifact_id}`}
         onRowClick={(r) => router.push(scanDetailHref(r))}
       />
 
