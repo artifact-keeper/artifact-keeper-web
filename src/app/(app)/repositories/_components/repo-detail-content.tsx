@@ -76,6 +76,7 @@ import { supportsVersioning } from "@/lib/api/versions";
 import { supportsPackageAnalysis } from "@/lib/package-analysis-formats";
 import { supportsScanOnProxy } from "@/lib/scan-on-proxy-formats";
 import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
+import { toastScanTriggered } from "@/lib/scan-utils";
 import {
   SCAN_GATE_SCOPE,
   SCAN_GATE_VIRTUAL_NOTE,
@@ -624,9 +625,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const scanArtifactMutation = useMutation({
     mutationFn: (artifactId: string) =>
       securityApi.triggerScan({ artifact_id: artifactId }),
-    onSuccess: (res) => {
-      toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
-    },
+    onSuccess: toastScanTriggered,
     onError: mutationErrorToast("Failed to trigger scan"),
   });
 
@@ -729,9 +728,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
   const scanRepoMutation = useMutation({
     mutationFn: () =>
       securityApi.triggerScan({ repository_id: repository?.id }),
-    onSuccess: (res) => {
-      toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
-    },
+    onSuccess: toastScanTriggered,
     onError: mutationErrorToast("Failed to trigger scan"),
   });
 
@@ -1180,12 +1177,15 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
               </TooltipContent>
             </Tooltip>
           )}
-          {isAuthenticated && !isMcpRepo && (
+          {/* The backend refuses to delete a cached copy; the detail dialog of a
+              remote repository offers "Invalidate cache" (artifact-keeper#7657). */}
+          {isAuthenticated && !isMcpRepo && !a.cache_cached_at && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon-xs"
+                  aria-label={`Delete ${a.name}`}
                   className="text-destructive hover:text-destructive"
                   onClick={() => deleteMutation.mutate(a.path)}
                 >
@@ -2292,7 +2292,7 @@ export function RepoDetailContent({ repoKey, standalone = false }: RepoDetailCon
                       Delete in the MCP registry
                     </Button>
                   )
-                ) : (
+                ) : !selectedArtifact.cache_cached_at && (
                   <Button
                     variant="destructive"
                     onClick={() => {

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   User,
   Key,
@@ -18,12 +18,12 @@ import QRCode from "react-qr-code";
 import { profileApi } from "@/lib/api/profile";
 import { totpApi } from "@/lib/api/totp";
 import type { TotpSetupResponse } from "@/lib/api/totp";
+import { apiErrorMessage } from "@/lib/api/fetch";
 import { useAuth } from "@/providers/auth-provider";
 import {
   toUserMessage,
   isPasswordReuseError,
   PASSWORD_REUSE_MESSAGE,
-  mutationErrorToast,
 } from "@/lib/error-utils";
 
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,15 @@ export default function ProfilePage() {
 
   // -- General tab state --
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
+
+  // An account from an identity provider takes its name from there, so the
+  // backend refuses a change. Until the provider is known the field stays open.
+  const { data: authProvider } = useQuery({
+    queryKey: ["profile", "auth-provider", user?.id],
+    queryFn: () => profileApi.getAuthProvider(),
+    enabled: !!user,
+  });
+  const isExternalAccount = !!authProvider && authProvider !== "local";
 
   // -- Security tab state --
   const [currentPassword, setCurrentPassword] = useState("");
@@ -80,13 +88,14 @@ export default function ProfilePage() {
 
   // -- Mutations --
   const profileMutation = useMutation({
-    mutationFn: (data: { display_name?: string; email?: string }) =>
-      profileApi.update(data),
+    mutationFn: (data: { display_name: string }) => profileApi.update(data),
     onSuccess: () => {
       refreshUser();
       toast.success("Profile updated successfully");
     },
-    onError: mutationErrorToast("Failed to update profile"),
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err) ?? toUserMessage(err, "Failed to update profile"));
+    },
   });
 
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -145,7 +154,7 @@ export default function ProfilePage() {
             <CardHeader>
               <CardTitle>Profile Information</CardTitle>
               <CardDescription>
-                Update your display name and email address.
+                Your account details.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -153,10 +162,7 @@ export default function ProfilePage() {
                 className="space-y-4 max-w-md"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  profileMutation.mutate({
-                    display_name: displayName,
-                    email,
-                  });
+                  profileMutation.mutate({ display_name: displayName });
                 }}
               >
                 <div className="space-y-2">
@@ -178,21 +184,36 @@ export default function ProfilePage() {
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Your display name"
+                    disabled={isExternalAccount}
+                    className={isExternalAccount ? "bg-muted" : undefined}
                   />
+                  {isExternalAccount && (
+                    <p className="text-xs text-muted-foreground">
+                      Your name comes from your identity provider and is updated
+                      at the next sign-in.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
                     type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    value={user?.email ?? ""}
+                    disabled
+                    className="bg-muted"
                   />
+                  <p className="text-xs text-muted-foreground">
+                    {isExternalAccount
+                      ? "Your email address comes from your identity provider."
+                      : "An administrator can change it on the Users page."}
+                  </p>
                 </div>
-                <Button type="submit" disabled={profileMutation.isPending}>
-                  {profileMutation.isPending ? "Saving..." : "Save Changes"}
-                </Button>
+                {!isExternalAccount && (
+                  <Button type="submit" disabled={profileMutation.isPending}>
+                    {profileMutation.isPending ? "Saving..." : "Save Changes"}
+                  </Button>
+                )}
               </form>
             </CardContent>
           </Card>
@@ -397,16 +418,19 @@ export default function ProfilePage() {
                     >
                       <p className="text-sm font-medium">Confirm disable 2FA</p>
                       {totpError && <p className="text-sm text-destructive">{totpError}</p>}
-                      <div className="space-y-2">
-                        <Label>Password</Label>
-                        <Input
-                          type="password"
-                          value={totpDisablePassword}
-                          onChange={(e) => setTotpDisablePassword(e.target.value)}
-                          placeholder="Your password"
-                          required
-                        />
-                      </div>
+                      {/* Only local accounts have a password to confirm. */}
+                      {!isExternalAccount && (
+                        <div className="space-y-2">
+                          <Label>Password</Label>
+                          <Input
+                            type="password"
+                            value={totpDisablePassword}
+                            onChange={(e) => setTotpDisablePassword(e.target.value)}
+                            placeholder="Your password"
+                            required
+                          />
+                        </div>
+                      )}
                       <div className="space-y-2">
                         <Label>TOTP Code</Label>
                         <Input

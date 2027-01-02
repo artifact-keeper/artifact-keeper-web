@@ -1,5 +1,22 @@
-import { describe, it, expect } from "vitest";
-import { isScanIncomplete, isScanFailed, isScanClean, isScanNotCataloged, isScanRowVisible } from "../scan-utils";
+import { describe, it, expect, vi } from "vitest";
+
+const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), info: vi.fn() } }));
+vi.mock("sonner", () => ({ toast }));
+
+import { isScanIncomplete, isScanFailed, isScanClean, isScanNotCataloged, isScanRowVisible, toastScanTriggered } from "../scan-utils";
+
+describe("toastScanTriggered (artifact-keeper#7663)", () => {
+  it("shows the server's message when nothing was queued", () => {
+    toastScanTriggered({ artifacts_queued: 0, message: "A scan is already running" });
+    expect(toast.info).toHaveBeenCalledWith("A scan is already running");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("says how many artifacts were queued", () => {
+    toastScanTriggered({ artifacts_queued: 2, message: "x" });
+    expect(toast.success).toHaveBeenCalledWith("Scan queued for 2 artifact(s).");
+  });
+});
 
 describe("isScanIncomplete", () => {
   it("returns false for completed scans", () => {

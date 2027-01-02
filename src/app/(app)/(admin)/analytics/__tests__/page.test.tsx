@@ -9,10 +9,11 @@ vi.mock("@/providers/auth-provider", () => ({
 }));
 
 const mockUseQuery = vi.hoisted(() => vi.fn());
+const mockInvalidate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: any) => mockUseQuery(opts),
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -142,6 +143,19 @@ describe("AnalyticsPage local/remote accounting", () => {
   });
 
   afterEach(cleanup);
+
+  it("names the start of the growth period (artifact-keeper#7703)", async () => {
+    await renderPage();
+    const card = screen.getByText("Growth").closest("[data-slot=card]")!;
+    expect(card.textContent).toContain("Since 2026-04-01");
+  });
+
+  it("reloads every query of the page with Refresh (#1436)", async () => {
+    await renderPage();
+    const used = new Set(mockUseQuery.mock.calls.map(([opts]) => opts.queryKey[0]));
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(new Set(mockInvalidate.mock.calls.map(([arg]) => arg.queryKey[0]))).toEqual(used);
+  });
 
   it("counts proxy storage once in the stat card and its breakdown", async () => {
     await renderPage();

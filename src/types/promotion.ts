@@ -137,7 +137,7 @@ export interface StagingArtifact {
   download_count: number;
   created_at: string;
   // Policy evaluation status
-  policy_status?: 'passing' | 'failing' | 'pending' | 'warning';
+  policy_status?: 'passing' | 'failing' | 'pending' | 'warning' | 'rejected';
   policy_result?: PolicyEvaluationResult;
 }
 
@@ -147,6 +147,7 @@ export const POLICY_STATUS_COLORS = {
   failing: 'bg-red-500/10 text-red-500 border-red-500/20',
   warning: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
   pending: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
+  rejected: 'bg-red-500/10 text-red-500 border-red-500/20',
 } as const;
 
 // Severity colors for violations

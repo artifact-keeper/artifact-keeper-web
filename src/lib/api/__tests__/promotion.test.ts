@@ -332,6 +332,34 @@ describe("promotionApi", () => {
     ).rejects.toBe("fail");
   });
 
+  it("listRejectedContent reads every page and needs the checksum (artifact-keeper#7654)", async () => {
+    const entry = (artifact_id: string, policy_result: unknown) => ({
+      ...SDK_HISTORY.items[0],
+      artifact_id,
+      status: "rejected",
+      policy_result,
+    });
+    const pages = [
+      [entry("a1", { rejected_checksum_sha256: "aa" }), entry("old", null)],
+      [entry("a2", { rejected_checksum_sha256: "bb" })],
+    ];
+    mockPromotionHistory.mockImplementation(({ query }: { query: { page: number } }) =>
+      Promise.resolve({
+        data: {
+          items: pages[query.page - 1],
+          pagination: { page: query.page, per_page: 100, total: 3, total_pages: 2 },
+        },
+        error: undefined,
+      }),
+    );
+    const { promotionApi } = await import("../promotion");
+    expect([...(await promotionApi.listRejectedContent("staging-1"))]).toEqual(["a1:aa", "a2:bb"]);
+    expect(mockPromotionHistory).toHaveBeenCalledWith({
+      path: { key: "staging-1" },
+      query: { page: 1, per_page: 100, status: "rejected" },
+    });
+  });
+
   it("rejectArtifact calls fetch and returns response", async () => {
     const mockResponse = {
       ok: true,

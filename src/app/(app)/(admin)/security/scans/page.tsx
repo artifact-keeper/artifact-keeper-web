@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCw, Zap } from "lucide-react";
-import { toast } from "sonner";
 
 import "@/lib/sdk-client";
 import { listScanConfigs } from "@artifact-keeper/sdk";
@@ -20,6 +19,7 @@ import {
   isScanNotCataloged,
   isScanRowVisible,
   NOT_CATALOGED_EXPLANATION,
+  toastScanTriggered,
 } from "@/lib/scan-utils";
 import type { ScanResult } from "@/types/security";
 
@@ -193,7 +193,7 @@ export default function SecurityScansPage() {
       setSelectedRepoId(undefined);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
-      toast.success(`Scan queued for ${res.artifacts_queued} artifact(s).`);
+      toastScanTriggered(res);
     },
     onError: mutationErrorToast("Failed to trigger scan"),
   });

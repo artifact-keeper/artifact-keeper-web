@@ -50,7 +50,14 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 const mockToastSuccess = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => mockToastSuccess(...a), error: vi.fn() } }));
+const mockToastWarning = vi.fn();
+vi.mock("sonner", () => ({
+  toast: {
+    success: (...a: unknown[]) => mockToastSuccess(...a),
+    warning: (...a: unknown[]) => mockToastWarning(...a),
+    error: vi.fn(),
+  },
+}));
 
 const api = { list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), evaluate: vi.fn() };
 vi.mock("@/lib/api/promotion-rules", () => ({
@@ -121,7 +128,15 @@ const RULE = {
   created_at: "x",
   updated_at: "y",
 };
-const REPOS = { items: [{ id: "src", key: "staging-npm" }, { id: "tgt", key: "release-npm" }] };
+const REPOS = {
+  items: [
+    { id: "src", key: "staging-npm", repo_type: "staging", format: "npm" },
+    { id: "tgt", key: "release-npm", repo_type: "local", format: "npm" },
+    { id: "pypi", key: "release-pypi", repo_type: "local", format: "pypi" },
+    { id: "proxy", key: "remote-npm", repo_type: "remote", format: "npm" },
+    { id: "group", key: "virtual-npm", repo_type: "virtual", format: "npm" },
+  ],
+};
 
 const saveMutate = () => mutateFns[mutateFns.length - 3];
 const deleteMutate = () => mutateFns[mutateFns.length - 2];
@@ -187,6 +202,28 @@ describe("PromotionRulesPage", () => {
         form: expect.objectContaining({ name: "promote-x", source_repo_id: "src", target_repo_id: "tgt" }),
       }),
     );
+  });
+
+  it("offers only pairs that can be promoted (artifact-keeper#7715)", async () => {
+    const user = userEvent.setup();
+    reposData = REPOS;
+    render(<PromotionRulesPage />);
+    await user.click(screen.getByRole("button", { name: /new rule/i }));
+    const keys = (label: string) =>
+      within(screen.getByLabelText(label))
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+        .filter(Boolean);
+    expect(keys("Source repository")).toEqual(["staging-npm", "release-npm", "release-pypi"]);
+
+    await user.selectOptions(screen.getByLabelText("Source repository"), "src");
+    expect(keys("Target repository")).toEqual(["release-npm"]);
+    await user.selectOptions(screen.getByLabelText("Target repository"), "tgt");
+
+    // The same repository is no target for itself, and the choice is dropped.
+    await user.selectOptions(screen.getByLabelText("Source repository"), "tgt");
+    expect(keys("Target repository")).toEqual([]);
+    expect(screen.getByLabelText("Target repository")).toHaveValue("");
   });
 
   it("captures every gate field on create", async () => {
@@ -284,9 +321,19 @@ describe("PromotionRulesPage", () => {
     expect(updateArg).not.toHaveProperty("target_repo_id");
     // gates must survive the update (PUT replace semantics — dropping them would wipe the gate)
     expect(updateArg).toMatchObject({ name: "y", max_cve_severity: "high", min_health_score: 90, max_artifact_age_days: 30, allowed_licenses: ["MIT"] });
+    // emptied numbers are removed, not left out (artifact-keeper#7690)
+    save.mutationFn({ id: "r1", form: { name: "y", source_repo_id: "s", target_repo_id: "t", auto_promote: false, require_signature: true, is_enabled: true, max_cve_severity: "any", min_health_score: undefined, min_staging_hours: undefined, max_artifact_age_days: undefined, allowed_licenses: "" } });
+    expect(api.update.mock.calls[1][1]).toMatchObject({ max_cve_severity: null, min_health_score: null, min_staging_hours: null, max_artifact_age_days: null });
     del.mutationFn("r1");
     expect(api.remove).toHaveBeenCalledWith("r1");
-    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 1, failed: 0, total: 1 });
+    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 1, failed: 0, total: 1, warnings: [] });
     expect(mockToastSuccess).toHaveBeenCalled();
+    expect(mockToastWarning).not.toHaveBeenCalled();
+    // artifact-keeper#7692
+    evaluate.onSuccess?.({ rule_name: "promote-stable", passed: 2, failed: 0, total: 2, warnings: [{ message: "No license is known", artifacts: 2 }] });
+    expect(mockToastWarning).toHaveBeenCalledWith(
+      '"promote-stable": 2/2 pass, 0 fail',
+      { description: "2 artifacts: No license is known" },
+    );
   });
 });

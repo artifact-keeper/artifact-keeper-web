@@ -156,6 +156,18 @@ describe("ArtifactVersionsSection", () => {
     expect(screen.getByText("unknown")).toBeInTheDocument();
   });
 
+  it("shows the uploader's name instead of the ID (artifact-keeper#7717)", async () => {
+    mockList.mockResolvedValue({
+      repository_key: "configs",
+      path: artifact.path,
+      items: [{ ...V2, uploaded_by: "user-1", uploaded_by_username: "alice" }],
+    });
+    renderSection();
+
+    expect(await screen.findByText("alice")).toBeInTheDocument();
+    expect(screen.queryByText("user-1")).not.toBeInTheDocument();
+  });
+
   it("renders the empty state when there is no recorded history", async () => {
     mockList.mockResolvedValue({
       repository_key: "configs",

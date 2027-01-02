@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock sdk-client (side-effect import)
-vi.mock("@/lib/sdk-client", () => ({}));
+vi.mock("@/lib/sdk-client", () => ({
+  getActiveInstanceBaseUrl: () => "",
+  CSRF_HEADER_NAME: "X-Requested-With",
+  CSRF_HEADER_VALUE: "XMLHttpRequest",
+}));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
 
 // Mock SDK functions
 const mockGetCurrentUser = vi.fn();
@@ -63,71 +70,67 @@ describe("profileApi", () => {
     await expect(profileApi.get()).rejects.toBe("unauthorized");
   });
 
-  // ---- update ----
+  // ---- update (artifact-keeper#7666) ----
 
-  it("update fetches current user then calls updateUser", async () => {
-    const sdkUser = {
-      id: "user-1",
-      username: "admin",
-      email: "old@test.com",
-      is_admin: false,
-      totp_enabled: false,
-    };
-    const updatedSdkUser = { ...sdkUser, email: "new@test.com" };
-    mockGetCurrentUser.mockResolvedValue({ data: sdkUser, error: undefined });
-    mockUpdateUser.mockResolvedValue({ data: updatedSdkUser, error: undefined });
+  const meRecord = {
+    id: "user-1",
+    username: "jane",
+    email: "jane@test.com",
+    display_name: "Jane",
+    auth_provider: "local",
+    is_admin: false,
+  };
 
-    const { profileApi } = await import("../profile");
-    const result = await profileApi.update({ email: "new@test.com" });
-
-    expect(mockGetCurrentUser).toHaveBeenCalled();
-    expect(mockUpdateUser).toHaveBeenCalledWith({
-      path: { id: "user-1" },
-      body: {
-        display_name: undefined,
-        email: "new@test.com",
-        current_password: undefined,
-        new_password: undefined,
-      },
-    });
-    expect(result).toEqual({
-      id: "user-1",
-      username: "admin",
-      email: "new@test.com",
-      display_name: undefined,
-      is_admin: false,
-      is_active: undefined,
-      must_change_password: undefined,
-      auth_provider: undefined,
-      totp_enabled: false,
-    });
-  });
-
-  it("update throws when getCurrentUser fails", async () => {
-    mockGetCurrentUser.mockResolvedValue({
-      data: undefined,
-      error: "unauthorized",
-    });
+  it("update sends only the display name to PATCH /users/me", async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify(meRecord)));
 
     const { profileApi } = await import("../profile");
-    await expect(
-      profileApi.update({ display_name: "New Name" })
-    ).rejects.toBe("unauthorized");
+    const result = await profileApi.update({ display_name: "Jane" });
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("/api/v1/users/me");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ display_name: "Jane" });
+    expect(result.display_name).toBe("Jane");
     expect(mockUpdateUser).not.toHaveBeenCalled();
   });
 
-  it("update throws when updateUser fails", async () => {
-    const mockUser = { id: "user-1", username: "admin" };
-    mockGetCurrentUser.mockResolvedValue({ data: mockUser, error: undefined });
-    mockUpdateUser.mockResolvedValue({
-      data: undefined,
-      error: "validation error",
-    });
+  it("update uses the administrator route on a backend without PATCH /users/me", async () => {
+    mockFetch.mockResolvedValue(new Response("", { status: 405 }));
+    mockGetCurrentUser.mockResolvedValue({ data: meRecord, error: undefined });
+    mockUpdateUser.mockResolvedValue({ data: meRecord, error: undefined });
 
     const { profileApi } = await import("../profile");
-    await expect(
-      profileApi.update({ email: "bad-email" })
-    ).rejects.toBe("validation error");
+    await profileApi.update({ display_name: "Jane" });
+
+    expect(mockUpdateUser).toHaveBeenCalledWith({
+      path: { id: "user-1" },
+      body: { display_name: "Jane" },
+    });
+  });
+
+  it("update passes on a refusal without trying the administrator route", async () => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify({ message: "managed by your identity provider" }), {
+        status: 400,
+      }),
+    );
+
+    const { profileApi } = await import("../profile");
+    await expect(profileApi.update({ display_name: "Jane" })).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("getAuthProvider reads the caller's own record", async () => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify({ ...meRecord, auth_provider: "oidc" })),
+    );
+
+    const { profileApi } = await import("../profile");
+    await expect(profileApi.getAuthProvider()).resolves.toBe("oidc");
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/v1/users/me");
   });
 
   // ---- listApiKeys ----

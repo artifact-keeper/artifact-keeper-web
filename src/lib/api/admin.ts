@@ -16,7 +16,7 @@ import type {
 } from '@artifact-keeper/sdk';
 import type { AdminStats, User, HealthResponse } from '@/types';
 import type { ApiKey } from '@/lib/api/profile';
-import { assertData } from '@/lib/api/fetch';
+import { apiFetch, assertData } from '@/lib/api/fetch';
 import { unwrap } from '@/lib/sdk-utils';
 import { parseInstanceQuota } from '@/lib/quota';
 
@@ -196,6 +196,13 @@ export const adminApi = {
     await unwrap(sdkRevokeUserApiToken({
       path: { id: userId, token_id: tokenId },
     }));
+  },
+
+  /** Turn off another user's 2FA; not in the SDK (artifact-keeper#7669). */
+  resetUserTotp: async (userId: string): Promise<void> => {
+    await apiFetch<void>(`/api/v1/users/${encodeURIComponent(userId)}/totp/reset`, {
+      method: 'POST',
+    });
   },
 };
 

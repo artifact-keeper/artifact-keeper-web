@@ -70,13 +70,15 @@ interface StagingDetailContentProps {
 }
 
 // Transform base artifact to staging artifact with mock policy status
-function toStagingArtifact(artifact: Artifact): StagingArtifact {
+function toStagingArtifact(artifact: Artifact, rejected?: Set<string>): StagingArtifact {
   // In a real implementation, policy_status would come from the backend
   // For now we'll derive it based on artifact metadata if available
   const policyStatus = artifact.metadata?.policy_status as StagingArtifact["policy_status"] | undefined;
   return {
     ...artifact,
-    policy_status: policyStatus ?? "pending",
+    policy_status: rejected?.has(`${artifact.id}:${artifact.checksum_sha256}`)
+      ? "rejected"
+      : policyStatus ?? "pending",
     policy_result: artifact.metadata?.policy_result as StagingArtifact["policy_result"] | undefined,
   };
 }
@@ -121,9 +123,16 @@ export function StagingDetailContent({
     enabled: !!repoKey,
   });
 
+  // Under the history key, so a new rejection or promotion refreshes it.
+  const { data: rejected } = useQuery({
+    queryKey: ["promotion-history", repoKey, "rejected-content"],
+    queryFn: () => promotionApi.listRejectedContent(repoKey),
+    enabled: !!repoKey,
+  });
+
   const artifacts: StagingArtifact[] = useMemo(
-    () => (artifactsData?.items ?? []).map(toStagingArtifact),
-    [artifactsData?.items]
+    () => (artifactsData?.items ?? []).map((a) => toStagingArtifact(a, rejected)),
+    [artifactsData?.items, rejected]
   );
 
   const selectedArtifacts = useMemo(
@@ -457,6 +466,7 @@ function ArtifactRow({
     failing: <XCircle className="size-3.5 text-red-500" />,
     warning: <AlertTriangle className="size-3.5 text-yellow-500" />,
     pending: <Clock className="size-3.5 text-gray-500" />,
+    rejected: <XCircle className="size-3.5 text-red-500" />,
   };
 
   return (

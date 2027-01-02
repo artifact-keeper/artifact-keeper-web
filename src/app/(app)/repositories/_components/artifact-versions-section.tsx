@@ -196,7 +196,7 @@ export function ArtifactVersionsSection({
               {showUploader && (
                 <TableCell>
                   <span className="text-xs text-muted-foreground">
-                    {v.uploaded_by ?? "unknown"}
+                    {v.uploaded_by_username ?? v.uploaded_by ?? "unknown"}
                   </span>
                 </TableCell>
               )}

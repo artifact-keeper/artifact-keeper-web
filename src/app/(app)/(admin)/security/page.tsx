@@ -37,6 +37,7 @@ import {
   TrendChart,
 } from "@/components/dt";
 import { aggregateHistories } from "@/lib/dt-utils";
+import { toastScanTriggered } from "@/lib/scan-utils";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -238,12 +239,13 @@ export default function SecurityDashboardPage() {
 
   const triggerScanMutation = useMutation({
     mutationFn: securityApi.triggerScan,
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["security"] });
       setTriggerOpen(false);
       setSelectedRepoId(undefined);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
+      toastScanTriggered(res);
     },
     onError: mutationErrorToast("Failed to trigger scan"),
   });

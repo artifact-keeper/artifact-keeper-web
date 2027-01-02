@@ -9,8 +9,13 @@ import type {
 // Re-export the generated SDK types (regenerated from the OpenAPI spec) under
 // this module's historical names. The zod schema below still validates at the
 // trust boundary.
-export type ArtifactVersionEntry = ArtifactVersionResponse;
-export type ArtifactVersionList = ArtifactVersionListResponse;
+export type ArtifactVersionEntry = ArtifactVersionResponse & {
+  /** Not in the SDK yet; null on backends before 1.13.11 (artifact-keeper#7717). */
+  uploaded_by_username?: string | null;
+};
+export type ArtifactVersionList = Omit<ArtifactVersionListResponse, "items"> & {
+  items: ArtifactVersionEntry[];
+};
 
 /**
  * Client for the generic-artifact version-history endpoints (#571, backend
@@ -44,6 +49,7 @@ const VersionEntrySchema = z
     checksum_sha256: z.string(),
     content_type: z.string(),
     uploaded_by: z.string().nullish(),
+    uploaded_by_username: z.string().nullish(),
     created_at: z.string(),
   })
   .passthrough();
@@ -73,6 +79,7 @@ export function parseVersionList(data: unknown): ArtifactVersionList {
       checksum_sha256: v.checksum_sha256,
       content_type: v.content_type,
       uploaded_by: v.uploaded_by ?? null,
+      uploaded_by_username: v.uploaded_by_username ?? null,
       created_at: v.created_at,
     })),
   };
