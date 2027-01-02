@@ -32,6 +32,19 @@ describe("toUserMessage", () => {
     );
   });
 
+  it("shows the backend's message of an ApiError, not the raw JSON (#1471)", () => {
+    const body = '{"code":"VALIDATION_ERROR","message":"SMTP is not configured."}';
+    const err = Object.assign(new Error(`API error 400: ${body}`), { status: 400, body });
+    expect(toUserMessage(err, FALLBACK)).toBe("SMTP is not configured.");
+  });
+
+  it("keeps the ApiError text when the body is not JSON with a message", () => {
+    for (const body of ["<html>", '{"code":"X"}', '{"message":""}', ""]) {
+      const err = Object.assign(new Error(`API error 400: ${body}`), { status: 400, body });
+      expect(toUserMessage(err, FALLBACK)).toBe(`API error 400: ${body}`);
+    }
+  });
+
   // ---- 2. Plain strings ----
 
   it("returns a non-empty string directly", () => {

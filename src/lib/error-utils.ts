@@ -16,7 +16,7 @@
  */
 
 import { toast } from "sonner";
-import { bodyCode, overloadRetryAfter } from "@/lib/api/overload";
+import { bodyCode, bodyMessage, overloadRetryAfter } from "@/lib/api/overload";
 
 /** Return the value if it is a non-empty string, otherwise undefined. */
 function nonEmptyString(value: unknown): string | undefined {
@@ -67,7 +67,12 @@ function extractHttpStatus(error: Record<string, unknown>): number | undefined {
 function extractDetail(error: unknown): string | undefined {
   if (typeof error === 'string') return nonEmptyString(error);
 
-  if (error instanceof Error) return nonEmptyString(error.message);
+  if (error instanceof Error) {
+    // `ApiError` keeps the raw body; its message is that body in an envelope (#1471).
+    const { body } = error as { body?: unknown };
+    const said = typeof body === 'string' ? bodyMessage(body) : undefined;
+    return said ?? nonEmptyString(error.message);
+  }
 
   if (!isPlainObject(error)) return undefined;
 

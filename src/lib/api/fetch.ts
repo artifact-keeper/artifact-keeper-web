@@ -6,6 +6,7 @@ import {
   renewSession,
 } from '@/lib/sdk-client';
 import {
+  bodyMessage,
   fetchWithOverloadRetry,
   isOverloadStatus,
   retryAfterSeconds,
@@ -88,15 +89,7 @@ export class ApiError extends Error {
  */
 export function apiErrorMessage(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(error.body);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== 'object') return null;
-  const message = (parsed as { message?: unknown }).message;
-  return typeof message === 'string' && message.length > 0 ? message : null;
+  return bodyMessage(error.body) ?? null;
 }
 
 /**
