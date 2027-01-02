@@ -2376,7 +2376,7 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(submitData.trusted_gpg_key).toBeUndefined();
   });
 
-  it('shows Debian config and submits apt metadata + filter arrays', async () => {
+  it('shows Debian config for the repository type and submits only that (#1415)', async () => {
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
@@ -2391,6 +2391,13 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(within(dialog).getByText('Debian / APT Configuration')).toBeTruthy();
 
     await user.type(within(dialog).getByLabelText(/^origin$/i), 'acme');
+    expect(within(dialog).queryByLabelText(/distributions/i)).toBeNull();
+
+    const typeSelect = within(dialog).getAllByTestId('mock-select')[1];
+    fireEvent.change(typeSelect, { target: { value: 'virtual' } });
+    expect(within(dialog).queryByText('Debian / APT Configuration')).toBeNull();
+    fireEvent.change(typeSelect, { target: { value: 'remote' } });
+    expect(within(dialog).queryByLabelText(/^origin$/i)).toBeNull();
     await user.type(
       within(dialog).getByLabelText(/distributions/i),
       'bookworm, bullseye'
@@ -2401,12 +2408,12 @@ describe('RepoDialogs - 1.6.0 format-specific config (#602)', () => {
     expect(onCreateSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
         format: 'debian',
-        apt_origin: 'acme',
         debian: expect.objectContaining({
           distribution_paths: ['bookworm', 'bullseye'],
         }),
       })
     );
+    expect(onCreateSubmit.mock.calls[0][0]).not.toHaveProperty('apt_origin');
   });
 
   it('shows npm scope policy only for npm remote and submits it', async () => {

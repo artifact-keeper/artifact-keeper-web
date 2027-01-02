@@ -531,8 +531,11 @@ export function RepoDialogs({
               // matches the selected format so other formats send nothing.
               if (hasRpmTrustedKeyConfig(createForm.format)) {
                 Object.assign(submitData, buildRpmConfigFields(rpmConfig));
-              } else if (hasDebianConfig(createForm.format)) {
-                Object.assign(submitData, buildDebianConfigFields(debianConfig));
+              } else if (hasDebianConfig(createForm.format, createForm.repo_type)) {
+                Object.assign(
+                  submitData,
+                  buildDebianConfigFields(debianConfig, createForm.repo_type),
+                );
               } else if (
                 hasNpmScopePolicy(createForm.format, createForm.repo_type) &&
                 hasNpmScopePolicyInput(npmScopePolicy)
@@ -867,11 +870,12 @@ export function RepoDialogs({
             )}
 
             {/* Advanced Debian/APT config (#2407/#2460/#2489/#2459) */}
-            {hasDebianConfig(createForm.format) && (
+            {hasDebianConfig(createForm.format, createForm.repo_type) && (
               <div className="space-y-3 border-t pt-4">
                 <Label>Debian / APT Configuration</Label>
                 <DebianConfigFields
                   idPrefix="create"
+                  repoType={createForm.repo_type}
                   value={debianConfig}
                   onChange={setDebianConfig}
                 />

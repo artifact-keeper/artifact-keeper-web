@@ -296,6 +296,41 @@ describe("npm scope policy (#1400)", () => {
   });
 });
 
+describe("Debian settings (#1415)", () => {
+  it("saves and clears the metadata of a hosted repository without the proxy filters", async () => {
+    Object.assign(stored, { format: "debian", apt_origin: "acme", apt_label: "Acme" });
+    await openSettings();
+    expect(screen.queryByLabelText("Components")).toBeNull();
+    type("Origin", "");
+    type("Version", "12");
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({ apt_origin: "", apt_release_version: "12" });
+  });
+
+  it("saves the filters of a Remote without the metadata", async () => {
+    Object.assign(stored, {
+      format: "debian",
+      repo_type: "remote",
+      upstream_url: "https://deb.debian.org/debian",
+    });
+    await openSettings();
+    expect(screen.queryByLabelText("Origin")).toBeNull();
+    type("Components", "main, contrib");
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({
+      debian: { distribution_paths: [], components: ["main", "contrib"], architectures: [] },
+    });
+  });
+
+  it("offers nothing for a Virtual", async () => {
+    Object.assign(stored, { format: "debian", repo_type: "virtual" });
+    await openSettings();
+    expect(screen.queryByText("Debian / APT Configuration")).toBeNull();
+  });
+});
+
 describe("routing rules (#1500)", () => {
   const a = { path_pattern: "a/(.+)", rewrite_to: "x/$1" };
   const b = { path_pattern: "b/(.+)", rewrite_to: "y/$1" };

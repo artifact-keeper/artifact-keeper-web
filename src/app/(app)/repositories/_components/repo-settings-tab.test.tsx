@@ -2025,8 +2025,6 @@ const debianRepo: Repository = {
   format: "debian",
   repo_type: "remote",
   upstream_url: "https://deb.example.com",
-  apt_origin: "acme",
-  apt_label: "Acme Mirror",
   debian: {
     distribution_paths: ["bookworm"],
     components: ["main"],
@@ -2138,9 +2136,8 @@ describe("RepoSettingsTab - 1.6.0 format-specific config (#602)", () => {
     });
 
     expect(screen.getByText("Debian / APT Configuration")).toBeTruthy();
-    expect(
-      (screen.getByLabelText(/^origin$/i) as HTMLInputElement).value
-    ).toBe("acme");
+    // Release metadata is refused on a Remote (#1415).
+    expect(screen.queryByLabelText(/^origin$/i)).toBeNull();
     expect(
       (screen.getByLabelText(/distributions/i) as HTMLInputElement).value
     ).toBe("bookworm");
@@ -2153,13 +2150,13 @@ describe("RepoSettingsTab - 1.6.0 format-specific config (#602)", () => {
     await waitFor(() => {
       expect(mockUpdate).toHaveBeenCalledWith(
         "deb-proxy",
-        expect.objectContaining({
-          apt_origin: "acme",
-          debian: expect.objectContaining({
+        {
+          debian: {
             components: ["main", "contrib"],
             distribution_paths: ["bookworm"],
-          }),
-        })
+            architectures: ["amd64"],
+          },
+        }
       );
     });
   });

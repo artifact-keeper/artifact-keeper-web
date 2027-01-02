@@ -258,7 +258,7 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
 
   // -- 1.6.0 format-specific config (#602) --
   const isRpm = hasRpmTrustedKeyConfig(repository.format);
-  const isDebian = hasDebianConfig(repository.format);
+  const isDebian = hasDebianConfig(repository.format, repository.repo_type);
   const isNpmScoped = hasNpmScopePolicy(
     repository.format,
     repository.repo_type
@@ -539,7 +539,10 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
     }
     if (depthChanged && parsedDepth !== null) fields.repodata_depth = parsedDepth;
     if (isDebian && debianChanged) {
-      Object.assign(fields, buildDebianConfigFields(debianConfig));
+      Object.assign(
+        fields,
+        buildDebianConfigFields(debianConfig, repository.repo_type, debianDefaults)
+      );
     }
     if (isNpmScoped && npmChanged) {
       Object.assign(fields, buildNpmScopePolicyFields(npmScopePolicy), {
@@ -580,6 +583,7 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
     isDebian,
     debianChanged,
     debianConfig,
+    debianDefaults,
     isNpmScoped,
     npmChanged,
     npmScopePolicy,
@@ -1255,12 +1259,14 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
                 Debian / APT Configuration
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Proxy distro/component/architecture filters and Release-file
-                metadata.
+                {repository.repo_type === "remote"
+                  ? "Proxy distro/component/architecture filters."
+                  : "Release-file metadata."}
               </p>
             </div>
             <DebianConfigFields
               idPrefix="settings"
+              repoType={repository.repo_type}
               value={debianConfig}
               onChange={(v) => setDebianOverrides(v)}
             />
