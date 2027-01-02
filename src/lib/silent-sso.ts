@@ -38,6 +38,28 @@
  * straight back in (#1272).
  */
 
+/** Redirects to /login held back while a probe may still start or is running; null: none are. */
+let heldRedirects: Set<() => void> | null = null;
+
+/** Hold redirects to /login back: they would win the race against the probe (#1382). */
+export function holdLoginRedirects(): void {
+  heldRedirects ??= new Set();
+}
+
+/** No probe (any more): let the held redirects go. */
+export function releaseLoginRedirects(): void {
+  const held = heldRedirects;
+  heldRedirects = null;
+  held?.forEach((redirect) => redirect());
+}
+
+/** Run `redirect` now, or once the probe is over. Returns a way to withdraw it. */
+export function redirectAfterSilentSso(redirect: () => void): () => void {
+  if (heldRedirects) heldRedirects.add(redirect);
+  else redirect();
+  return () => void heldRedirects?.delete(redirect);
+}
+
 /** sessionStorage key recording that this browser session already probed. */
 export const SILENT_SSO_ATTEMPTED_KEY = "ak.silent-sso.attempted";
 

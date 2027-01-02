@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/providers/auth-provider";
+import { redirectAfterSilentSso } from "@/lib/silent-sso";
 import type { User } from "@/types";
 
 /** Global capability that lets a non-admin decide package exceptions. */
@@ -50,7 +51,7 @@ export function RequireCapability({
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.replace("/login");
+        return redirectAfterSilentSso(() => router.replace("/login"));
       } else if (!allowed) {
         router.replace("/error/403");
       }

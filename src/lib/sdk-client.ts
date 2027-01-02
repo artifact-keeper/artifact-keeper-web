@@ -13,6 +13,7 @@
  */
 
 import { client } from '@artifact-keeper/sdk/client';
+import { redirectAfterSilentSso } from './silent-sso';
 import {
   recentlyBecameVisible,
   UNFREEZE_REFRESH_RETRY_DELAY_MS,
@@ -275,9 +276,11 @@ function isProxiedRequest(url: string): boolean {
 }
 
 function goToLogin(): void {
-  if (!window.location.pathname.startsWith('/login')) {
-    window.location.href = '/login';
-  }
+  redirectAfterSilentSso(() => {
+    if (!window.location.pathname.startsWith('/login')) {
+      window.location.href = '/login';
+    }
+  });
 }
 
 /**

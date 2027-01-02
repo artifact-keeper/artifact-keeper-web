@@ -833,6 +833,19 @@ describe("sdk-client", () => {
       expect(result.status).toBe(401);
     });
 
+    it("waits for a silent SSO attempt before going to /login (#1382)", async () => {
+      setupBrowserEnv();
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 401 })));
+      await import("../sdk-client");
+      const { holdLoginRedirects, releaseLoginRedirects } = await import("../silent-sso");
+
+      holdLoginRedirects();
+      await send401(saveRequest());
+      expect(window.location.href).toBe("/");
+      releaseLoginRedirects();
+      expect(window.location.href).toBe("/login");
+    });
+
     it("does not redirect to /login when already on /login and refresh fails", async () => {
       setupBrowserEnv({ pathname: "/login", href: "/login" });
       mockStorage["ak_active_instance"] = "local";

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/providers/auth-provider";
+import { redirectAfterSilentSso } from "@/lib/silent-sso";
 
 export function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -11,7 +12,7 @@ export function RequireAdmin({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.replace("/login");
+        return redirectAfterSilentSso(() => router.replace("/login"));
       } else if (!user?.is_admin) {
         router.replace("/error/403");
       }
