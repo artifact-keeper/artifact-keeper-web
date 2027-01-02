@@ -270,11 +270,18 @@ export default function ProfilePage() {
           <Card>
             <CardHeader>
               <CardTitle>Change Password</CardTitle>
-              <CardDescription>
-                Update your password. Must be at least 8 characters.
-              </CardDescription>
+              {!isExternalAccount && (
+                <CardDescription>
+                  Update your password. Must be at least 8 characters.
+                </CardDescription>
+              )}
             </CardHeader>
             <CardContent>
+              {isExternalAccount ? (
+                <p className="text-sm text-muted-foreground">
+                  Your password is managed by your identity provider.
+                </p>
+              ) : (
               <form
                 className="space-y-4 max-w-md"
                 onSubmit={(e) => {
@@ -341,6 +348,7 @@ export default function ProfilePage() {
                     : "Change Password"}
                 </Button>
               </form>
+              )}
             </CardContent>
           </Card>
 

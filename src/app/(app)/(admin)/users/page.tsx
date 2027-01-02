@@ -104,6 +104,11 @@ const EMPTY_CREATE: CreateUserForm = {
 
 // -- page --
 
+/** The backend refuses a password reset for these: they have no local password. */
+function isExternalAccount(u: User): boolean {
+  return !!u.auth_provider && u.auth_provider !== "local";
+}
+
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -448,17 +453,24 @@ export default function UsersPage() {
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Reset password for ${u.username}`}
-                onClick={() => handleResetPassword(u)}
-                disabled={isSelf(u)}
-              >
-                <KeyRound className="size-3.5" />
-              </Button>
+              {/* span wrapper so the tooltip also shows on the disabled button */}
+              <span className="inline-flex">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Reset password for ${u.username}`}
+                  onClick={() => handleResetPassword(u)}
+                  disabled={isSelf(u) || isExternalAccount(u)}
+                >
+                  <KeyRound className="size-3.5" />
+                </Button>
+              </span>
             </TooltipTrigger>
-            <TooltipContent>Reset Password</TooltipContent>
+            <TooltipContent>
+              {isExternalAccount(u)
+                ? "The password is managed by the identity provider"
+                : "Reset Password"}
+            </TooltipContent>
           </Tooltip>
           {canResetTotp && (
             <Tooltip>

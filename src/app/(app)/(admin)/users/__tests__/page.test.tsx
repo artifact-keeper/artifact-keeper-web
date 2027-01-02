@@ -934,16 +934,17 @@ describe("UsersPage", () => {
     expect(jdoeToggleBtn).not.toBeDisabled();
   });
 
-  it("disables reset password button for own account", () => {
-    setupMocks();
+  it("offers a password reset only for other local accounts (#1473)", () => {
+    const local = { ...regularUser, id: "user-3", username: "localuser", auth_provider: "local" };
+    const older = { ...regularUser, id: "user-4", username: "olderuser", auth_provider: undefined };
+    setupMocks({ users: [adminUser, regularUser, local, older] });
     render(<UsersPage />);
 
-    const resetIcons = screen.getAllByTestId("icon-KeyRound");
-    const adminResetBtn = resetIcons[0].closest("button");
-    expect(adminResetBtn).toBeDisabled();
-
-    const jdoeResetBtn = resetIcons[1].closest("button");
-    expect(jdoeResetBtn).not.toBeDisabled();
+    const disabled = screen
+      .getAllByTestId("icon-KeyRound")
+      .map((icon) => icon.closest("button")!.disabled);
+    // own account, LDAP account, local account, backend without auth_provider
+    expect(disabled).toEqual([true, true, false, false]);
   });
 
   // -- Mutation callback tests --
