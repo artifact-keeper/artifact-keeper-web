@@ -127,7 +127,7 @@ interface RepoDialogsProps {
   editOpen: boolean;
   onEditOpenChange: (open: boolean) => void;
   editRepo: Repository | null;
-  onEditSubmit: (key: string, data: { key?: string; name: string; description: string; visibility?: RepositoryVisibility; quota_bytes?: number }, upstreamAuth?: UpstreamAuthPayload) => void;
+  onEditSubmit: (key: string, data: { key?: string; name: string; description: string; visibility?: RepositoryVisibility; quota_bytes?: number | null }, upstreamAuth?: UpstreamAuthPayload) => void;
   editPending: boolean;
   onUpstreamAuthUpdate?: (key: string, payload: UpstreamAuthPayload) => void;
   upstreamAuthPending?: boolean;
@@ -940,6 +940,7 @@ export function RepoDialogs({
                   editRepo.repo_type === "remote" &&
                   editAuthMode === "edit" &&
                   (editAuthType !== "none" || editRepo.upstream_auth_configured);
+                const quotaBytes = quotaToBytes(editQuotaValue, editQuotaUnit);
                 const data = {
                   ...rest,
                   ...(editKeyChanged ? { key: formKey } : {}),
@@ -947,7 +948,8 @@ export function RepoDialogs({
                   // guest access is disabled makes the backend coerce the
                   // repository to `private` on an unrelated edit.
                   ...(visibility !== resolveVisibility(editRepo) ? { visibility } : {}),
-                  quota_bytes: quotaToBytes(editQuotaValue, editQuotaUnit) ?? undefined,
+                  // `null` removes the quota (#1401).
+                  ...(quotaBytes !== (editRepo.quota_bytes || null) ? { quota_bytes: quotaBytes } : {}),
                 };
                 if (saveAuth) {
                   onEditSubmit(

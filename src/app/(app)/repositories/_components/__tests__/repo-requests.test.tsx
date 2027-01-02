@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+
+/**
+ * What the repository forms really send: the components, the API modules and
+ * the SDK client are the real ones, only `fetch` is replaced. It answers from
+ * one stored repository and keeps to the backend's rules for an update, so an
+ * omitted field stays and `null` clears.
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: true, user: { is_admin: true } }),
+}));
+vi.mock("@/providers/system-config-provider", () => ({
+  useFeatureFlags: () => ({ guestAccessEnabled: true }),
+}));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => true }));
+vi.mock("../repo-list-item", () => ({
+  RepoListItem: ({ repo, onEdit }: { repo: Repository; onEdit?: (r: Repository) => void }) => (
+    <button onClick={() => onEdit?.(repo)}>Edit {repo.key}</button>
+  ),
+}));
+vi.mock("../repo-detail-panel", () => ({ RepoDetailPanel: () => null }));
+
+// Radix Select as a native <select>.
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ value, onValueChange, disabled, children }: {
+    value?: string;
+    onValueChange?: (v: string) => void;
+    disabled?: boolean;
+    children: React.ReactNode;
+  }) => (
+    <select value={value} disabled={disabled} onChange={(e) => onValueChange?.(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SelectGroup: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => (
+    <option value={value}>{children}</option>
+  ),
+}));
+
+import { client } from "@artifact-keeper/sdk/client";
+import "@/lib/sdk-client";
+import { repositoriesApi } from "@/lib/api/repositories";
+import type { Repository } from "@/types";
+import { RepoSettingsTab } from "../repo-settings-tab";
+import { RepositoriesContent } from "../repositories-content";
+
+interface Sent {
+  method: string;
+  path: string;
+  body: unknown;
+}
+/** Every request that changes something, in order. */
+let sent: Sent[];
+/** The one repository on the server. */
+let stored: Record<string, unknown>;
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+async function server(input: Request | string | URL, init?: RequestInit): Promise<Response> {
+  const isRequest = input instanceof Request;
+  const url = new URL(isRequest ? input.url : String(input), "http://localhost:3000");
+  const method = (isRequest ? input.method : init?.method) ?? "GET";
+  const text = isRequest ? await input.text() : String(init?.body ?? "");
+  const body = text ? (JSON.parse(text) as Record<string, unknown>) : undefined;
+  if (method !== "GET") sent.push({ method, path: url.pathname, body });
+
+  const own = `/api/v1/repositories/${stored.key as string}`;
+  if (url.pathname === "/api/v1/repositories" && method === "GET") {
+    return json({
+      items: [stored],
+      pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 },
+    });
+  }
+  if (url.pathname === own && method === "GET") return json(stored);
+  if (url.pathname === own && method === "PATCH") {
+    stored = { ...stored, ...body };
+    return json(stored);
+  }
+  return json({ code: "NOT_FOUND", message: "Not found" }, 404);
+}
+
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  client.setConfig({ baseUrl: "http://localhost:3000", fetch: server as typeof fetch });
+});
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", server);
+  sent = [];
+  stored = {
+    id: "r1",
+    key: "demo",
+    name: "Demo",
+    description: "A repository",
+    format: "generic",
+    repo_type: "local",
+    visibility: "private",
+    is_public: false,
+    storage_used_bytes: 0,
+    quota_bytes: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function renderWithClient(ui: React.ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+
+/** The Settings tab over the fetched repository, as the detail page shows it. */
+function Settings() {
+  const { data } = useQuery({
+    queryKey: ["repository", "demo"],
+    queryFn: () => repositoriesApi.get("demo"),
+  });
+  return data ? <RepoSettingsTab repository={data} /> : null;
+}
+
+async function openSettings() {
+  renderWithClient(<Settings />);
+  await screen.findByLabelText("Repository Key");
+}
+
+async function openEditDialog() {
+  renderWithClient(<RepositoriesContent />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit demo" }));
+  await screen.findByRole("dialog");
+}
+
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+/** The `select` that offers `option`. */
+const pick = (option: string, from = screen.getAllByRole("combobox")) => {
+  const select = from.find((s) =>
+    Array.from((s as HTMLSelectElement).options).some((o) => o.value === option),
+  );
+  fireEvent.change(select!, { target: { value: option } });
+};
+
+describe("storage quota", () => {
+  const GB = 1024 ** 3;
+
+  it("Settings removes a cleared quota (#1401)", async () => {
+    stored.quota_bytes = 5 * GB;
+    await openSettings();
+    type("Storage Quota", "");
+    click("Save Changes");
+
+    await screen.findByText(/no quota set/);
+    expect(sent).toEqual([
+      { method: "PATCH", path: "/api/v1/repositories/demo", body: { quota_bytes: null } },
+    ]);
+    expect(screen.queryByText("You have unsaved changes")).toBeNull();
+  });
+
+  it("Settings does not take an invalid number for an empty field (#1401)", async () => {
+    stored.quota_bytes = 5 * GB;
+    await openSettings();
+    type("Storage Quota", "-5");
+
+    expect(screen.getByText(/Enter a positive number/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save Changes" })).toHaveProperty("disabled", true);
+    expect(sent).toEqual([]);
+  });
+
+  it("the Edit dialog removes a cleared quota (#1401)", async () => {
+    stored.quota_bytes = 5 * GB;
+    await openEditDialog();
+    type("Storage Quota", "");
+    click("Save Changes");
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      method: "PATCH",
+      path: "/api/v1/repositories/demo",
+      body: { name: "Demo", description: "A repository", quota_bytes: null },
+    });
+  });
+
+  it("the Edit dialog sends a new quota in bytes, and none when it was not changed (#1401)", async () => {
+    stored.quota_bytes = 5 * GB;
+    await openEditDialog();
+    type("Storage Quota", "20");
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toHaveProperty("quota_bytes", 20 * GB);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    cleanup();
+    await openEditDialog();
+    type("Name", "Renamed");
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].body).toEqual({ name: "Renamed", description: "A repository" });
+  });
+});

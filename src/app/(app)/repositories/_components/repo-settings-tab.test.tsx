@@ -754,7 +754,7 @@ describe("RepoSettingsTab - Storage Section", () => {
     });
   });
 
-  it("sends update without quota_bytes when quota is cleared", async () => {
+  it("sends a null quota_bytes when quota is cleared (#1401)", async () => {
     mockUpdate.mockResolvedValue({
       ...baseRepo,
       quota_bytes: undefined,
@@ -771,7 +771,9 @@ describe("RepoSettingsTab - Storage Section", () => {
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => {
-      expect(mockUpdate).toHaveBeenCalledWith("maven-releases", {});
+      expect(mockUpdate).toHaveBeenCalledWith("maven-releases", {
+        quota_bytes: null,
+      });
     });
   });
 

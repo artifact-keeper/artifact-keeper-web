@@ -1442,7 +1442,7 @@ describe('RepoDialogs - Storage Quota', () => {
     );
   });
 
-  it('sends undefined quota_bytes when edit quota is cleared', async () => {
+  it('sends a null quota_bytes when edit quota is cleared (#1401)', async () => {
     const onEditSubmit = vi.fn();
     const user = userEvent.setup();
     const repoWith5GB = {
@@ -1468,7 +1468,7 @@ describe('RepoDialogs - Storage Quota', () => {
 
     expect(onEditSubmit).toHaveBeenCalledTimes(1);
     const submitData = onEditSubmit.mock.calls[0][1];
-    expect(submitData.quota_bytes).toBeUndefined();
+    expect(submitData.quota_bytes).toBeNull();
   });
 });
 

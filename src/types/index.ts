@@ -273,7 +273,8 @@ export interface CreateRepositoryRequest extends McpRepositorySettings {
   is_public?: boolean;
   /** Opt a Generic/Mlmodel repository into first-class versioning (#571). */
   versioning_enabled?: boolean;
-  quota_bytes?: number;
+  /** `null` removes the stored quota (update only). Omit to leave it unchanged. */
+  quota_bytes?: number | null;
   // For remote repositories
   upstream_url?: string;
   upstream_auth_type?: string;

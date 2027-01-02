@@ -52,7 +52,6 @@ import { SigningSettings } from "./signing-settings";
 import type {
   Repository,
   DebianRepoConfig,
-  CreateRepositoryRequest,
   RepositoryVisibility,
 } from "@/types";
 import type { McpRepositorySettings } from "@/types/mcp";
@@ -177,6 +176,7 @@ export interface UpdateRepositoryFields extends Partial<McpRepositorySettings> {
    * `internal`.
    */
   visibility?: RepositoryVisibility;
+  /** A number to set the quota, `null` to remove it (#1401). */
   quota_bytes?: number | null;
   /** First-class artifact versioning opt-in (#571, Generic/Mlmodel only). */
   versioning_enabled?: boolean;
@@ -194,19 +194,6 @@ export interface UpdateRepositoryFields extends Partial<McpRepositorySettings> {
   npm_allowed_scopes?: string[];
   npm_allowed_name_patterns?: string[];
   npm_allow_unscoped?: boolean;
-}
-
-/** Convert UpdateRepositoryFields to the shape repositoriesApi.update expects. */
-function toUpdatePayload(
-  fields: UpdateRepositoryFields
-): Partial<CreateRepositoryRequest> {
-  const { quota_bytes, ...rest } = fields;
-  // The SDK type does not accept null for quota_bytes, so strip it. A `null`
-  // trusted_gpg_key IS preserved (three-way clear semantics, #2568).
-  if (quota_bytes != null) {
-    return { ...rest, quota_bytes };
-  }
-  return rest;
 }
 
 interface RepoSettingsTabProps {
@@ -259,7 +246,10 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   const [quotaOverrides, setQuotaOverrides] = useState<{
     value?: string;
     unit?: QuotaUnit;
+    /** A negative or unreadable number: its text reads as empty, which removes the quota. */
+    invalid?: boolean;
   }>({});
+  const quotaInvalid = quotaOverrides.invalid ?? false;
   const quotaValue = quotaOverrides.value ?? quotaDefaults.value;
   const quotaUnit = quotaOverrides.unit ?? quotaDefaults.unit;
 
@@ -428,8 +418,9 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     )
       return true;
     const currentQuotaBytes = quotaToBytes(quotaValue, quotaUnit);
-    const originalQuotaBytes = repository.quota_bytes ?? null;
-    if (currentQuotaBytes !== originalQuotaBytes) return true;
+    // 0 is the backend's other spelling of "no limit".
+    const originalQuotaBytes = repository.quota_bytes || null;
+    if (quotaInvalid || currentQuotaBytes !== originalQuotaBytes) return true;
     if (cacheTtlChanged) return true;
     if (rpmChanged || debianChanged || npmChanged || depthChanged) return true;
     if (mcpChanged) return true;
@@ -439,6 +430,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     isRemote,
     quotaValue,
     quotaUnit,
+    quotaInvalid,
     repository,
     cacheTtlChanged,
     rpmChanged,
@@ -451,7 +443,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   // -- Save mutation --
   const saveMutation = useMutation({
     mutationFn: (fields: UpdateRepositoryFields) =>
-      repositoriesApi.update(repository.key, toUpdatePayload(fields)),
+      repositoriesApi.update(repository.key, fields),
     onSuccess: (updatedRepo) => {
       queryClient.invalidateQueries({ queryKey: ["repository", repository.key] });
       queryClient.invalidateQueries({ queryKey: ["repositories"] });
@@ -492,7 +484,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
   });
 
   const handleSave = useCallback(async () => {
-    if (depthInvalid) return;
+    if (depthInvalid || quotaInvalid) return;
     // The general-fields update and the cache-TTL update are two separate
     // backend endpoints, so dispatch them independently. We deliberately do
     // NOT short-circuit one on the other's failure: a bad TTL value
@@ -520,7 +512,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     }
 
     const newQuota = quotaToBytes(quotaValue, quotaUnit);
-    const originalQuota = repository.quota_bytes ?? null;
+    const originalQuota = repository.quota_bytes || null;
     if (newQuota !== originalQuota) {
       fields.quota_bytes = newQuota;
     }
@@ -576,6 +568,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
     mcpChanged,
     mcpChangedFields,
     depthInvalid,
+    quotaInvalid,
     depthChanged,
     parsedDepth,
   ]);
@@ -1052,9 +1045,15 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                 placeholder="No limit"
                 value={quotaValue}
                 onChange={(e) =>
-                  setQuotaOverrides((o) => ({ ...o, value: e.target.value }))
+                  setQuotaOverrides((o) => ({
+                    ...o,
+                    value: e.target.value,
+                    invalid: !e.target.validity.valid,
+                  }))
                 }
                 className="flex-1"
+                aria-invalid={quotaInvalid}
+                aria-describedby="settings-quota-error"
               />
               <Select
                 value={quotaUnit}
@@ -1073,6 +1072,13 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
             </div>
             <p className="text-xs text-muted-foreground">
               Maximum storage for this repository. Leave empty for no limit.
+            </p>
+            <p
+              id="settings-quota-error"
+              role="alert"
+              className="text-sm text-destructive empty:hidden"
+            >
+              {quotaInvalid ? "Enter a positive number, or leave the field empty for no limit." : ""}
             </p>
           </div>
 
@@ -2015,6 +2021,7 @@ export function RepoSettingsTab({ repository }: RepoSettingsTabProps) {
                 !form.name.trim() ||
                 !form.key.trim() ||
                 depthInvalid ||
+                quotaInvalid ||
                 (cacheTtlChanged && !cacheTtlIsValid)
               }
             >
