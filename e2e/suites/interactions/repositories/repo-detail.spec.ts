@@ -71,12 +71,13 @@ test.describe('Repository Detail Page', () => {
     await expect(artifactsTab).toBeVisible({ timeout: 10000 });
     await artifactsTab.first().click();
 
-    // Should show either an artifacts table or an empty state message
-    const hasTable = await page.locator('table').first().isVisible({ timeout: 5000 }).catch(() => false);
-    const hasEmptyState = await page.getByText(/no artifacts|empty|no items|no data|upload/i).first()
-      .isVisible({ timeout: 5000 }).catch(() => false);
-
-    expect(hasTable || hasEmptyState).toBeTruthy();
+    // Should show either an artifacts table or an empty state message. Only the
+    // tab itself counts: the page around it has words of its own ("Upload").
+    const panel = page.getByRole('tabpanel', { name: /artifacts/i });
+    const content = panel
+      .locator('table')
+      .or(panel.getByText(/no (artifacts|image tags|maven components)/i));
+    await expect(content.first()).toBeVisible({ timeout: 10000 });
   });
 
   test('search input on artifacts tab works', async ({ page }) => {
