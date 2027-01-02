@@ -67,7 +67,6 @@ const FORMAT_EXPECTATIONS: [string, string, "exact" | "contains"][] = [
   // R
   ["cran", 'install.packages("my-package")', "exact"],
   // IDE extensions
-  ["vscode", "code --install-extension my-package@1.2.3", "exact"],
   // AI agent plugins (artifact-keeper#5251)
   ["agentplugins", "ak agent plugins install my-package --repo <repo> --harness claude --version 1.2.3", "exact"],
   // Windows
@@ -217,6 +216,47 @@ describe("getInstallCommand", () => {
       expect(getInstallCommand(pkg, ver, "npm", location)).toBe(
         "npm install my-package@1.2.3"
       );
+    });
+  });
+
+  describe("vscode (#1371)", () => {
+    const location = { host: "registry.example.com", repoKey: "my-vscode" };
+
+    it("downloads the extension from this repository and installs the file", () => {
+      expect(getInstallCommand("example.demo", "1.0.0", "vscode", location)).toBe(
+        'curl -fL -H "Authorization: Bearer $AK_TOKEN" -o example.demo-1.0.0.vsix ' +
+          "https://registry.example.com/vscode/my-vscode/extensions/example/demo/1.0.0/download &&\n" +
+          "code --install-extension example.demo-1.0.0.vsix",
+      );
+    });
+
+    it("keeps the scheme of the registry and dots in the extension name", () => {
+      const command = getInstallCommand("example.demo.tools", "1.0.0+b1", "vscode", {
+        ...location,
+        host: "localhost:3000",
+        protocol: "http:",
+      });
+      expect(command).toContain(
+        "http://localhost:3000/vscode/my-vscode/extensions/example/demo.tools/1.0.0%2Bb1/download",
+      );
+      expect(command).toContain("code --install-extension example.demo.tools-1.0.0+b1.vsix");
+    });
+
+    it("uses placeholders when the location is unknown, never the default gallery", () => {
+      const command = getInstallCommand("example.demo", "1.0.0", "vscode");
+      expect(command).toContain("https://<registry>/vscode/<repo>/extensions/example/demo/1.0.0/download");
+      expect(command).not.toContain("example.demo@");
+    });
+
+    it.each([
+      ["example.demo$(id)", "1.0.0"],
+      ["example.demo", "1.0.0;id"],
+      ["example.demo", "../1.0.0"],
+      ["example.a/../../demo", "1.0.0"],
+      ["no-publisher", "1.0.0"],
+      ["example.demo", undefined],
+    ])("offers no command for %s %s", (name, version) => {
+      expect(getInstallCommand(name, version, "vscode", location)).toBeNull();
     });
   });
 

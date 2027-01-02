@@ -23,6 +23,7 @@ export function PackageInstallCommand({
   const nativeCommand = getInstallCommand(packageName, version, format, {
     host: currentRegistryHost(),
     repoKey: repositoryKey,
+    protocol: typeof window === "undefined" ? undefined : window.location.protocol,
   });
   const root = packageFilesRootPath(format, packageName);
   const baseUrl = typeof window === "undefined" ? "" : new URL(
@@ -88,7 +89,7 @@ export function PackageInstallCommand({
         <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs font-mono">{command}</pre>
         {copy}
       </div>
-      {nativeCommand === null && (
+      {command.includes("$AK_TOKEN") && (
         <p className="mt-2 text-xs text-muted-foreground">
           Set AK_TOKEN to an API token with read access. For a public repository, remove the -H option.
           {skipped && ` ${skipped}`}

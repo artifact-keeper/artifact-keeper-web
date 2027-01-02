@@ -10,6 +10,8 @@ export interface InstallLocation {
   /** Registry host as the client sees it, e.g. `window.location.host`. */
   host?: string;
   repoKey?: string;
+  /** Scheme the host is reached on, `https:` unless given. */
+  protocol?: string;
 }
 
 /** The registry host the browser reached the UI on, or undefined server-side. */
@@ -33,7 +35,7 @@ export function getInstallCommand(
   location: InstallLocation = {}
 ): string | null {
   const v = version || "latest";
-  const { host, repoKey } = location;
+  const { host, repoKey, protocol = "https:" } = location;
   // `host/repoKey/name` is how the OCI surface addresses a repository's image;
   // the Setup Guide emits the same shape for `docker pull` and `helm push`.
   const ociRef =
@@ -128,8 +130,23 @@ export function getInstallCommand(
       return `knife supermarket install ${packageName} ${v}`;
     case "conan":
       return `conan install ${packageName}/${v}@`;
-    case "vscode":
-      return `code --install-extension ${packageName}@${v}`;
+    case "vscode": {
+      // `code --install-extension <id>` asks the gallery that VS Code is set up
+      // for, by default the public Marketplace. Only a public repository can be
+      // such a gallery, so the file is downloaded from this one and installed.
+      const [publisher, ...rest] = packageName.split(".");
+      const name = rest.join(".");
+      if (!version || !isShellSafe(publisher, name, version) || /\//.test(packageName + version)) return null;
+      const base = host && repoKey
+        ? `${protocol}//${host}/vscode/${encodeURIComponent(repoKey)}`
+        : "https://<registry>/vscode/<repo>";
+      const file = `${packageName}-${version}.vsix`;
+      const url = `${base}/extensions/${publisher}/${name}/${encodeURIComponent(version)}/download`;
+      return (
+        `curl -fL -H "Authorization: Bearer $AK_TOKEN" -o ${file} ${url} &&\n` +
+        `code --install-extension ${file}`
+      );
+    }
     case "agentplugins": {
       // `ak agent plugins install` resolves the version itself; pin it only
       // when one is known (artifact-keeper#5251).
