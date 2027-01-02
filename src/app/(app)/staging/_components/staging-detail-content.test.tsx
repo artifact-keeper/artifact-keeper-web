@@ -137,3 +137,28 @@ describe("StagingDetailContent search (#1430)", () => {
     expect(mockListArtifacts).toHaveBeenLastCalledWith("stg", { page: 1, per_page: 20, q: "bee-1" });
   });
 });
+
+describe("StagingDetailContent status (#1431)", () => {
+  it("names the last promotion, unless the content was rejected", async () => {
+    const promotion = { target_repo_key: "release", promoted_at: "2026-02-01", status: "promoted" };
+    const row = (id: string, over: object) => ({ ...ARTIFACTS[0], id, name: id, ...over });
+    mockListArtifacts.mockResolvedValue({
+      items: [
+        row("promoted", { last_promotion: promotion }),
+        row("hidden-target", { last_promotion: { ...promotion, target_repo_key: null } }),
+        row("rejected-later", { last_promotion: promotion }),
+        // uploaded metadata says nothing about a review
+        row("untouched", { metadata: { policy_status: "passing" } }),
+      ],
+      pagination: { page: 1, per_page: 20, total: 4, total_pages: 1 },
+    });
+    mockListRejected.mockResolvedValue(new Set(["rejected-later:aa"]));
+    renderContent();
+    await screen.findByText("Rejected");
+    const status = (name: string) => screen.getByText(name).closest("tr")?.children[5].textContent;
+    expect(status("promoted")).toBe("Promoted to release");
+    expect(status("hidden-target")).toBe("Promoted");
+    expect(status("rejected-later")).toBe("Rejected");
+    expect(status("untouched")).toBe("Pending");
+  });
+});

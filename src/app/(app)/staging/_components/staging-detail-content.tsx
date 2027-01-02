@@ -19,7 +19,6 @@ import {
 
 import { repositoriesApi } from "@/lib/api/repositories";
 import { promotionApi } from "@/lib/api/promotion";
-import type { Artifact } from "@/types";
 import type { StagingArtifact, PolicyViolation } from "@/types/promotion";
 import { POLICY_STATUS_COLORS, SEVERITY_COLORS } from "@/types/promotion";
 import { formatBytes } from "@/lib/utils";
@@ -69,18 +68,12 @@ interface StagingDetailContentProps {
   standalone?: boolean;
 }
 
-// Transform base artifact to staging artifact with mock policy status
-function toStagingArtifact(artifact: Artifact, rejected?: Set<string>): StagingArtifact {
-  // In a real implementation, policy_status would come from the backend
-  // For now we'll derive it based on artifact metadata if available
-  const policyStatus = artifact.metadata?.policy_status as StagingArtifact["policy_status"] | undefined;
-  return {
-    ...artifact,
-    policy_status: rejected?.has(`${artifact.id}:${artifact.checksum_sha256}`)
-      ? "rejected"
-      : policyStatus ?? "pending",
-    policy_result: artifact.metadata?.policy_result as StagingArtifact["policy_result"] | undefined,
-  };
+/** The review state of a listed artifact; "pending" still needs a decision. */
+function toStagingArtifact(artifact: StagingArtifact, rejected?: Set<string>): StagingArtifact {
+  let status: StagingArtifact["policy_status"] = "pending";
+  if (rejected?.has(`${artifact.id}:${artifact.checksum_sha256}`)) status = "rejected";
+  else if (artifact.last_promotion) status = "promoted";
+  return { ...artifact, policy_status: status };
 }
 
 export function StagingDetailContent({
@@ -379,7 +372,7 @@ export function StagingDetailContent({
                     <TableHead>Name</TableHead>
                     <TableHead>Version</TableHead>
                     <TableHead>Size</TableHead>
-                    <TableHead>Policy Status</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead>Created</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -479,6 +472,7 @@ function ArtifactRow({
     warning: <AlertTriangle className="size-3.5 text-yellow-500" />,
     pending: <Clock className="size-3.5 text-gray-500" />,
     rejected: <XCircle className="size-3.5 text-red-500" />,
+    promoted: <CheckCircle className="size-3.5 text-green-500" />,
   };
 
   return (
@@ -531,6 +525,9 @@ function ArtifactRow({
               {statusIcon[artifact.policy_status ?? "pending"]}
               <span className="ml-1">
                 {POLICY_STATUS_LABELS[artifact.policy_status ?? "pending"]}
+                {artifact.policy_status === "promoted" &&
+                  artifact.last_promotion?.target_repo_key &&
+                  ` to ${artifact.last_promotion.target_repo_key}`}
               </span>
             </Badge>
           </TableCell>

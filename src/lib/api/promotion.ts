@@ -36,6 +36,8 @@ import type {
   PromotionHistoryStatus,
   PromotionGateResult,
   PromotionScanState,
+  LastPromotion,
+  StagingArtifact,
 } from '@/types/promotion';
 import type {
   Repository,
@@ -98,11 +100,17 @@ function adaptArtifact(sdk: SdkArtifactResponse): Artifact {
   };
 }
 
-function adaptArtifactList(
+function adaptStagingArtifactList(
   sdk: SdkArtifactListResponse,
-): PaginatedResponse<Artifact> {
+): PaginatedResponse<StagingArtifact> {
   return {
-    items: sdk.items.map(adaptArtifact),
+    items: sdk.items.map((item) => ({
+      ...adaptArtifact(item),
+      // Not in the generated SDK yet (artifact-keeper#1758).
+      last_promotion:
+        (item as SdkArtifactResponse & { last_promotion?: LastPromotion | null })
+          .last_promotion ?? undefined,
+    })),
     pagination: sdk.pagination,
   };
 }
@@ -307,12 +315,12 @@ export const promotionApi = {
       /** Matches anywhere in the name or path, ignoring case. */
       q?: string;
     },
-  ): Promise<PaginatedResponse<Artifact>> => {
+  ): Promise<PaginatedResponse<StagingArtifact>> => {
     const data = await unwrap(sdkListArtifacts({
       path: { key: repoKey },
       query: params,
     }));
-    return adaptArtifactList(
+    return adaptStagingArtifactList(
       assertData(data, 'promotionApi.listStagingArtifacts'),
     );
   },
