@@ -137,7 +137,7 @@ export default function ReplicationPage() {
   const peerMap = new Map(peers.map((p) => [p.id, p]));
 
   const assignMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       peerId,
       repoId,
       mode,
@@ -145,12 +145,21 @@ export default function ReplicationPage() {
       peerId: string;
       repoId: string;
       mode: ReplicationModeOption;
-    }) =>
-      peersApi.assignRepository(peerId, {
+    }) => {
+      // Saving replaces the stored schedule and filter, which can be set only
+      // over the API. Read them now and send them back. If that fails, the
+      // save fails too instead of dropping them (#1433).
+      const stored = (await peersApi.getRepositories(peerId)).find(
+        (s) => s.repository_id === repoId,
+      );
+      await peersApi.assignRepository(peerId, {
         repository_id: repoId,
         sync_enabled: mode !== "none",
         replication_mode: mode,
-      }),
+        replication_schedule: stored?.replication_schedule ?? undefined,
+        replication_filter: stored?.replication_filter ?? undefined,
+      });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["peer-repos", selectedPeerId],

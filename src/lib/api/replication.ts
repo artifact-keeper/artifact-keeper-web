@@ -90,6 +90,7 @@ export interface AssignRepoRequest {
   sync_enabled?: boolean;
   replication_mode?: ReplicationMode;
   replication_schedule?: string;
+  replication_filter?: Record<string, unknown>;
 }
 
 // One (peer, repo) subscription from the assigned-repos list. Carries the real
@@ -98,6 +99,10 @@ export interface AssignedSubscription {
   repository_id: string;
   replication_mode: ReplicationMode | null;
   sync_enabled: boolean;
+  // The page has no inputs for these two. Assigning overwrites both columns,
+  // so a caller that changes the mode has to send them back (#1433).
+  replication_schedule: string | null;
+  replication_filter: Record<string, unknown> | null;
 }
 
 // SDK ⇄ local adapters. Status fields use narrowEnum; nullable fields
@@ -176,7 +181,7 @@ function adaptAssignRequest(req: AssignRepoRequest): SdkAssignRepoRequest {
     replication_schedule: req.replication_schedule,
     // 1.2.1 made replication_filter required; an empty filter means
     // "replicate everything" (the web doesn't expose per-artifact filters yet).
-    replication_filter: {},
+    replication_filter: req.replication_filter ?? {},
   };
 }
 
@@ -243,11 +248,15 @@ export const peersApi = {
       repository_id: string;
       replication_mode: string | null;
       sync_enabled: boolean;
+      replication_schedule?: string | null;
+      replication_filter?: Record<string, unknown> | null;
     }>;
     return subs.map((s) => ({
       repository_id: s.repository_id,
       replication_mode: (s.replication_mode ?? null) as ReplicationMode | null,
       sync_enabled: s.sync_enabled,
+      replication_schedule: s.replication_schedule ?? null,
+      replication_filter: s.replication_filter ?? null,
     }));
   },
 
