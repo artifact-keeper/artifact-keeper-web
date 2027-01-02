@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import type { Repository } from "@/types";
+import { useState } from "react";
 import Link from "next/link";
 import { useCanListFindings } from "@/hooks/use-can-list-findings";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,7 @@ import { securityApi } from "@/lib/api/security";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { dtApi } from "@/lib/api/dependency-track";
 import { artifactsApi } from "@/lib/api/artifacts";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import type { RepoSecurityScore } from "@/types/security";
 import type { DtProjectMetrics } from "@/types/dependency-track";
 import {
@@ -67,6 +68,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/data-table"
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
 import { VulnDbPanel, VulnDbStaleNotice } from "@/components/security/vuln-db-panel";
 import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 // -- grade badge --
 
@@ -146,9 +148,7 @@ export default function SecurityDashboardPage() {
 
   const [triggerOpen, setTriggerOpen] = useState(false);
   const [scanMode, setScanMode] = useState<"repo" | "artifact">("repo");
-  const [selectedRepoId, setSelectedRepoId] = useState<string | undefined>(
-    undefined
-  );
+  const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | undefined>(
     undefined
   );
@@ -212,31 +212,18 @@ export default function SecurityDashboardPage() {
     enabled: !!dtEnabled && !!dtProjects && dtProjects.length > 0,
   });
 
-  const { data: reposPage } = useRepositories({ per_page: 100 });
-  const repos = reposPage?.items;
+  // Names for the scores table, which carries repository ids only.
+  const scoredRepos = useRepositoryLookup((scores ?? []).map((s) => s.repository_id));
+  const repoName = (id: string) => {
+    const repo = scoredRepos.get(id);
+    return repo && (repo.name || repo.key);
+  };
 
-  // Build a lookup map from repository ID to display name (key) for the scores table
-  const repoNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (repos) {
-      for (const r of repos) {
-        map.set(r.id, r.name || r.key);
-      }
-    }
-    return map;
-  }, [repos]);
-
-  // Find the repo key from repo id for the artifact list API call
-  const selectedRepoKey = selectedRepoId
-    ? (repos ?? []).find(
-        (r) => r.id === selectedRepoId
-      )?.key
-    : undefined;
 
   const { data: artifactsList, isLoading: artifactsLoading } = useQuery({
-    queryKey: ["artifacts-for-scan", selectedRepoKey],
-    queryFn: () => artifactsApi.list(selectedRepoKey!, { per_page: 100 }),
-    enabled: scanMode === "artifact" && !!selectedRepoKey,
+    queryKey: ["artifacts-for-scan", selectedRepo?.key],
+    queryFn: () => artifactsApi.list(selectedRepo!.key, { per_page: 100 }),
+    enabled: scanMode === "artifact" && !!selectedRepo,
   });
 
   const triggerScanMutation = useMutation({
@@ -244,7 +231,7 @@ export default function SecurityDashboardPage() {
     onSuccess: (res, request) => {
       queryClient.invalidateQueries({ queryKey: ["security"] });
       setTriggerOpen(false);
-      setSelectedRepoId(undefined);
+      setSelectedRepo(null);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
       toastScanTriggered(res, request);
@@ -257,9 +244,9 @@ export default function SecurityDashboardPage() {
     {
       id: "repository_id",
       header: "Repository",
-      accessor: (r) => repoNameMap.get(r.repository_id) ?? r.repository_id,
+      accessor: (r) => repoName(r.repository_id) ?? r.repository_id,
       cell: (r) => {
-        const name = repoNameMap.get(r.repository_id);
+        const name = repoName(r.repository_id);
         return name ? (
           <span className="text-sm font-medium">{name}</span>
         ) : (
@@ -306,7 +293,7 @@ export default function SecurityDashboardPage() {
           count={r.critical_count}
           level="critical"
           repositoryId={r.repository_id}
-          repositoryName={repoNameMap.get(r.repository_id)}
+          repositoryName={repoName(r.repository_id)}
           linked={canListFindings}
         />
       ),
@@ -321,7 +308,7 @@ export default function SecurityDashboardPage() {
           count={r.high_count}
           level="high"
           repositoryId={r.repository_id}
-          repositoryName={repoNameMap.get(r.repository_id)}
+          repositoryName={repoName(r.repository_id)}
           linked={canListFindings}
         />
       ),
@@ -336,7 +323,7 @@ export default function SecurityDashboardPage() {
           count={r.medium_count}
           level="medium"
           repositoryId={r.repository_id}
-          repositoryName={repoNameMap.get(r.repository_id)}
+          repositoryName={repoName(r.repository_id)}
           linked={canListFindings}
         />
       ),
@@ -351,7 +338,7 @@ export default function SecurityDashboardPage() {
           count={r.low_count}
           level="low"
           repositoryId={r.repository_id}
-          repositoryName={repoNameMap.get(r.repository_id)}
+          repositoryName={repoName(r.repository_id)}
           linked={canListFindings}
         />
       ),
@@ -366,7 +353,7 @@ export default function SecurityDashboardPage() {
           <Link
             href={`/security/findings?state=acknowledged&repository_id=${r.repository_id}`}
             className="text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring outline-none rounded"
-            aria-label={`View ${r.acknowledged_count} acknowledged vulnerabilities in ${repoNameMap.get(r.repository_id) ?? "this repository"}`}
+            aria-label={`View ${r.acknowledged_count} acknowledged vulnerabilities in ${repoName(r.repository_id) ?? "this repository"}`}
           >
             {r.acknowledged_count}
           </Link>
@@ -830,7 +817,7 @@ export default function SecurityDashboardPage() {
         onOpenChange={(o) => {
           setTriggerOpen(o);
           if (!o) {
-            setSelectedRepoId(undefined);
+            setSelectedRepo(null);
             setSelectedArtifactId(undefined);
             setScanMode("repo");
           }
@@ -881,29 +868,21 @@ export default function SecurityDashboardPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Repository</Label>
-              <Select
-                value={selectedRepoId ?? ""}
-                onValueChange={(v) => {
-                  setSelectedRepoId(v || undefined);
+              <Label htmlFor="trigger-scan-repository">Repository</Label>
+              <RepositoryPicker
+                id="trigger-scan-repository"
+                placeholder="Select a repository..."
+                value={selectedRepo?.id ?? ""}
+                getLabel={(r) => `${r.name || r.key} (${r.format})`}
+                onSelect={(r) => {
+                  setSelectedRepo(r);
                   setSelectedArtifactId(undefined);
                 }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a repository..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {(repos ?? []).map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.name || r.key} ({r.format})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </div>
 
             {/* Artifact selector (only in artifact mode) */}
-            {scanMode === "artifact" && selectedRepoId && (
+            {scanMode === "artifact" && selectedRepo && (
               <div className="space-y-2">
                 <Label>Artifact</Label>
                 <Select
@@ -945,7 +924,7 @@ export default function SecurityDashboardPage() {
               variant="outline"
               onClick={() => {
                 setTriggerOpen(false);
-                setSelectedRepoId(undefined);
+                setSelectedRepo(null);
                 setSelectedArtifactId(undefined);
                 setScanMode("repo");
               }}
@@ -955,12 +934,12 @@ export default function SecurityDashboardPage() {
             <Button
               disabled={
                 triggerScanMutation.isPending ||
-                (scanMode === "repo" ? !selectedRepoId : !selectedArtifactId)
+                (scanMode === "repo" ? !selectedRepo : !selectedArtifactId)
               }
               onClick={() => {
-                if (scanMode === "repo" && selectedRepoId) {
+                if (scanMode === "repo" && selectedRepo) {
                   triggerScanMutation.mutate({
-                    repository_id: selectedRepoId,
+                    repository_id: selectedRepo.id,
                   });
                 } else if (scanMode === "artifact" && selectedArtifactId) {
                   triggerScanMutation.mutate({

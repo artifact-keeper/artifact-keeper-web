@@ -3,6 +3,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 afterEach(() => cleanup());
 
@@ -35,11 +36,7 @@ vi.mock("@/lib/api/security", () => ({
 }));
 
 vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: { list: vi.fn() } }));
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: { items: [{ id: "r1", key: "libs", name: "libs", format: "npm" }] },
-  }),
-}));
+vi.mock("@/components/common/repository-picker");
 
 // Native-select stub so options are in the DOM and selection is deterministic
 // (this admin-page directory's convention; Radix Select is finicky in jsdom).
@@ -326,6 +323,7 @@ describe("SecurityScansPage scan-type filter (#858)", () => {
 
 describe("SecurityScansPage trigger dialog (#1461)", () => {
   it("offers a repository without a scan configuration, as the dashboard does", () => {
+    serveRepositories([{ id: "r1", key: "libs", name: "libs", format: "npm" }]);
     mockUseQuery.mockImplementation((opts: { queryKey: unknown[] }) => ({
       // What the page used to read to decide: no repository has a configuration.
       data: opts.queryKey?.[1] === "scan-configs" ? new Set() : undefined,

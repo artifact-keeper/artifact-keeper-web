@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -45,6 +46,7 @@ vi.mock("@/providers/auth-provider", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: any) => mockUseQuery(opts),
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
@@ -235,23 +237,21 @@ const IDLE = { isLoading: false, isFetching: false };
 function queryState({
   events = { data: undefined, ...IDLE },
   sample = { data: undefined, ...IDLE },
-  repositories = { data: undefined, ...IDLE },
 }: {
   events?: any;
   sample?: any;
-  repositories?: any;
 } = {}) {
   mockUseQuery.mockImplementation((opts: any) => {
     if (opts.queryKey?.[0] === "admin-downloads") {
       return opts.queryKey?.[1] === "sample" ? sample : events;
     }
-    if (opts.queryKey?.[0] === "repositories") return repositories;
     throw new Error(`Unexpected query key: ${JSON.stringify(opts.queryKey)}`);
   });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  serveRepositories([]);
   mockUseAuth.mockReturnValue({ user: ADMIN });
   mockList.mockResolvedValue(page([]));
   mockListByIp.mockResolvedValue(page([]));
@@ -305,13 +305,8 @@ describe("DownloadsPage", () => {
       path: "lodash/-/lodash-4.17.21.tgz",
       downloaded_at: "2026-07-10T11:00:00Z",
     };
-    queryState({
-      events: { data: page([proxyRow, hostedRow]), ...IDLE },
-      repositories: {
-        data: { items: [{ id: REPO_ID, key: "npm-remote" }] },
-        ...IDLE,
-      },
-    });
+    serveRepositories([{ id: REPO_ID, key: "npm-remote" }]);
+    queryState({ events: { data: page([proxyRow, hostedRow]), ...IDLE } });
 
     render(<DownloadsPage />);
 

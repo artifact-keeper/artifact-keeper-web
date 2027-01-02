@@ -11,6 +11,7 @@ afterEach(() => cleanup());
 // ---------------------------------------------------------------------------
 
 const mockUseQuery = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),

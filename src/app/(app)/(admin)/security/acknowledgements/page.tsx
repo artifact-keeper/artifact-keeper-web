@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Undo2 } from "lucide-react";
 
 import { useDocumentTitle } from "@/hooks/use-document-title";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { acknowledgementsApi } from "@/lib/api/acknowledgements";
 import { describeRevokeById, reportRevokeOutcome } from "@/lib/acknowledgements";
 import { isForbiddenError, mutationErrorToast } from "@/lib/error-utils";
@@ -64,8 +64,6 @@ export default function AcknowledgementsPage() {
   const [advisory, setAdvisory] = useState("");
   const [revokeId, setRevokeId] = useState<string | null>(null);
 
-  const { data: repositories } = useRepositories({ per_page: 1000 });
-
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [
       "security",
@@ -86,6 +84,8 @@ export default function AcknowledgementsPage() {
     retry: false,
   });
 
+  const repositories = useRepositoryLookup((data?.items ?? []).map((d) => d.repository_id));
+
   const revokeMutation = useMutation({
     mutationFn: (id: string) => acknowledgementsApi.revoke(id),
     onSuccess: (outcome) => {
@@ -98,7 +98,7 @@ export default function AcknowledgementsPage() {
 
   function repositoryLabel(id: string | null): string {
     if (id === null) return "Every repository";
-    return repositories?.items?.find((r) => r.id === id)?.key ?? id.slice(0, 8);
+    return repositories.get(id)?.key ?? id.slice(0, 8);
   }
 
   const columns: DataTableColumn<AcknowledgementDecision>[] = [

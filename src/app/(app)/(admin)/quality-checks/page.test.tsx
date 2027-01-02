@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -21,13 +22,10 @@ interface MutationConfig {
   onSuccess?: (...a: unknown[]) => void;
   onError?: (...a: unknown[]) => void;
 }
-const REPOS = {
-  items: [
-    { id: "r1", key: "npm-local", repo_type: "local" },
-    { id: "r2", key: "npm-virtual", repo_type: "virtual" },
-  ],
-  pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
-};
+const REPOS = [
+  { id: "r1", key: "npm-local", repo_type: "local" as const },
+  { id: "r2", key: "npm-virtual", repo_type: "virtual" as const },
+];
 const mutationConfigs: MutationConfig[] = [];
 const mutateFns: Array<ReturnType<typeof vi.fn>> = [];
 const mockInvalidate = vi.fn();
@@ -40,6 +38,8 @@ vi.mock("@/lib/api/artifacts", () => ({
   artifactsApi: { getById: (...a: unknown[]) => mockGetArtifact(...a) },
 }));
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQueries: ({ queries }: { queries: { queryFn: () => unknown }[] }) =>
     queries.map((q) => ({ data: q.queryFn() })),
@@ -55,7 +55,6 @@ vi.mock("@tanstack/react-query", () => ({
       }
       return { data: issuesData, isLoading: false };
     }
-    if (key === "repositories") return { data: REPOS };
     if (opts.enabled !== false) {
       try {
         opts.queryFn();
@@ -111,6 +110,7 @@ beforeEach(() => {
   isAdmin = true;
   checksResponse = { data: pageOf([]), isLoading: false };
   issuesData = [];
+  serveRepositories(REPOS);
 });
 afterEach(() => cleanup());
 
@@ -191,10 +191,9 @@ describe("QualityChecksPage", () => {
     const user = userEvent.setup();
     render(<QualityChecksPage />);
     expect(screen.getByRole("button", { name: /run checks/i })).toBeDisabled();
-    await user.click(screen.getByLabelText("Repository to check"));
     // a virtual repository has no artifacts to check
     expect(screen.queryByRole("option", { name: "npm-virtual" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("option", { name: "npm-local" }));
+    await user.selectOptions(screen.getByLabelText("Repository to check"), "npm-local");
     await user.click(screen.getByRole("button", { name: /run checks/i }));
     expect(triggerMutate()).toHaveBeenCalledWith("r1");
   });

@@ -21,9 +21,7 @@ const api = vi.hoisted(() => ({ list: vi.fn(), revoke: vi.fn() }));
 vi.mock("@/lib/api/acknowledgements", () => ({ acknowledgementsApi: api }));
 
 vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: { items: [{ id: "r1", key: "libs-prod" }] },
-  }),
+  useRepositoryLookup: () => new Map([["r1", { key: "libs-prod" }]]),
 }));
 
 interface Row {

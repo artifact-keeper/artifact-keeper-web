@@ -43,14 +43,11 @@ const decisions = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("@/lib/api/acknowledgements", () => ({ acknowledgementsApi: decisions }));
 
 vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: {
-      items: [
-        { id: "dev-repo", key: "libs-dev" },
-        { id: "prod-repo", key: "libs-prod" },
-      ],
-    },
-  }),
+  useRepositoryLookup: () =>
+    new Map([
+      ["dev-repo", { key: "libs-dev" }],
+      ["prod-repo", { key: "libs-prod" }],
+    ]),
 }));
 
 // Native select stub (this directory's convention), labelled by the trigger.

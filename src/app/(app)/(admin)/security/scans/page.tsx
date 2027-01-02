@@ -1,5 +1,6 @@
 "use client";
 
+import type { Repository } from "@/types";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import { RefreshCw, Zap } from "lucide-react";
 import { securityApi } from "@/lib/api/security";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { artifactsApi } from "@/lib/api/artifacts";
-import { useRepositories } from "@/hooks/use-repositories";
 import { scanDetailHref } from "@/lib/acknowledgements";
 import {
   isScanIncomplete,
@@ -49,6 +49,7 @@ import {
   scanTypeLabel,
 } from "@/components/common/scan-type-badge";
 import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 // -- status & severity color maps --
 
@@ -116,9 +117,7 @@ export default function SecurityScansPage() {
   // -- trigger scan dialog --
   const [triggerOpen, setTriggerOpen] = useState(false);
   const [scanMode, setScanMode] = useState<"repo" | "artifact">("repo");
-  const [selectedRepoId, setSelectedRepoId] = useState<string | undefined>(
-    undefined
-  );
+  const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | undefined>(
     undefined
   );
@@ -142,12 +141,6 @@ export default function SecurityScansPage() {
     retry: false,
   });
 
-  const { data: reposPage } = useRepositories(
-    { per_page: 100 },
-    { enabled: triggerOpen },
-  );
-  const repos = reposPage?.items;
-
   // A scanner that does not handle an artifact's format records one
   // `not_applicable` row per artifact it skipped, which on a mixed instance is
   // most of the list and is never what someone opening this page is looking
@@ -158,15 +151,11 @@ export default function SecurityScansPage() {
   const visibleScans = rows.filter((r) => isScanRowVisible(r.status, statusFilter));
   const hiddenCount = rows.length - visibleScans.length;
 
-  // Find the repo key from repo id for the artifact list API call
-  const selectedRepoKey = selectedRepoId
-    ? (repos ?? []).find((r) => r.id === selectedRepoId)?.key
-    : undefined;
 
   const { data: artifactsList, isLoading: artifactsLoading } = useQuery({
-    queryKey: ["artifacts-for-scan", selectedRepoKey],
-    queryFn: () => artifactsApi.list(selectedRepoKey!, { per_page: 100 }),
-    enabled: scanMode === "artifact" && !!selectedRepoKey,
+    queryKey: ["artifacts-for-scan", selectedRepo?.key],
+    queryFn: () => artifactsApi.list(selectedRepo!.key, { per_page: 100 }),
+    enabled: scanMode === "artifact" && !!selectedRepo,
   });
 
   const triggerScanMutation = useMutation({
@@ -174,7 +163,7 @@ export default function SecurityScansPage() {
     onSuccess: (res, request) => {
       queryClient.invalidateQueries({ queryKey: ["security", "scans"] });
       setTriggerOpen(false);
-      setSelectedRepoId(undefined);
+      setSelectedRepo(null);
       setSelectedArtifactId(undefined);
       setScanMode("repo");
       toastScanTriggered(res, request);
@@ -458,7 +447,7 @@ export default function SecurityScansPage() {
         onOpenChange={(o) => {
           setTriggerOpen(o);
           if (!o) {
-            setSelectedRepoId(undefined);
+            setSelectedRepo(null);
             setSelectedArtifactId(undefined);
             setScanMode("repo");
           }
@@ -509,29 +498,21 @@ export default function SecurityScansPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Repository</Label>
-              <Select
-                value={selectedRepoId ?? ""}
-                onValueChange={(v) => {
-                  setSelectedRepoId(v || undefined);
+              <Label htmlFor="trigger-scan-repository">Repository</Label>
+              <RepositoryPicker
+                id="trigger-scan-repository"
+                placeholder="Select a repository..."
+                value={selectedRepo?.id ?? ""}
+                getLabel={(r) => `${r.name || r.key} (${r.format})`}
+                onSelect={(r) => {
+                  setSelectedRepo(r);
                   setSelectedArtifactId(undefined);
                 }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a repository..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {(repos ?? []).map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.name || r.key} ({r.format})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </div>
 
             {/* Artifact selector (only in artifact mode) */}
-            {scanMode === "artifact" && selectedRepoId && (
+            {scanMode === "artifact" && selectedRepo && (
               <div className="space-y-2">
                 <Label>Artifact</Label>
                 <Select
@@ -573,7 +554,7 @@ export default function SecurityScansPage() {
               variant="outline"
               onClick={() => {
                 setTriggerOpen(false);
-                setSelectedRepoId(undefined);
+                setSelectedRepo(null);
                 setSelectedArtifactId(undefined);
                 setScanMode("repo");
               }}
@@ -583,12 +564,12 @@ export default function SecurityScansPage() {
             <Button
               disabled={
                 triggerScanMutation.isPending ||
-                (scanMode === "repo" ? !selectedRepoId : !selectedArtifactId)
+                (scanMode === "repo" ? !selectedRepo : !selectedArtifactId)
               }
               onClick={() => {
-                if (scanMode === "repo" && selectedRepoId) {
+                if (scanMode === "repo" && selectedRepo) {
                   triggerScanMutation.mutate({
-                    repository_id: selectedRepoId,
+                    repository_id: selectedRepo.id,
                   });
                 } else if (scanMode === "artifact" && selectedArtifactId) {
                   triggerScanMutation.mutate({

@@ -11,6 +11,7 @@ import type {
   CiOidcProvider,
   CiOidcIdentityMapping,
 } from "@/types/ci-oidc";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -37,10 +38,8 @@ vi.mock("@/lib/api/ci-oidc", () => ({
   ciOidcApi: mockCiOidcApi,
 }));
 
-const mockUseRepositories = vi.fn();
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: (...args: unknown[]) => mockUseRepositories(...args),
-}));
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -166,13 +165,10 @@ const MOCK_MAPPING: CiOidcIdentityMapping = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-const MOCK_REPOSITORIES = {
-  items: [
-    { id: "r1", key: "docker-local", name: "Docker Local" },
-    { id: "r2", key: "maven-local", name: "Maven Local" },
-  ],
-  pagination: { page: 1, per_page: 500, total: 2, total_pages: 1 },
-};
+const MOCK_REPOSITORIES = [
+  { id: "r1", key: "docker-local", name: "Docker Local" },
+  { id: "r2", key: "maven-local", name: "Maven Local" },
+];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -207,10 +203,7 @@ describe("CiOidcPage", () => {
     vi.clearAllMocks();
     mockCiOidcApi.list.mockResolvedValue([MOCK_PROVIDER]);
     mockCiOidcApi.listMappings.mockResolvedValue([MOCK_MAPPING]);
-    mockUseRepositories.mockReturnValue({
-      data: MOCK_REPOSITORIES,
-      isLoading: false,
-    });
+    serveRepositories(MOCK_REPOSITORIES);
 
     const mod = await import("../page");
     CiOidcPage = mod.default;
@@ -461,8 +454,8 @@ describe("CiOidcPage", () => {
       await screen.findByRole("button", { name: `Edit mapping ${mapping.name}` }),
     );
     await screen.findByText("Edit Identity Mapping");
-    const selects = screen.getAllByRole("combobox");
-    return { user, repoScopeSelect: selects[selects.length - 1] as HTMLSelectElement };
+    const scope = screen.getByRole("option", { name: /^All repositories/ }).closest("select")!;
+    return { user, repoScopeSelect: scope };
   }
 
   it("changes a prefilled issuer with the provider type, but keeps a typed one (#1484)", async () => {
@@ -522,9 +515,9 @@ describe("CiOidcPage", () => {
   it("sends the selected repository ids in selected mode, including an empty list", async () => {
     const { user } = await openMappingEdit(MOCK_MAPPING);
 
-    const checkboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(checkboxes.map((c) => c.checked)).toEqual([true, false]);
-    await user.click(checkboxes[1]);
+    expect(screen.getByRole("button", { name: "Remove docker-local" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Repositories" }), { target: { value: "r2" } });
+    expect(screen.getByRole("button", { name: "Remove maven-local" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
 
     await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalledTimes(1));
@@ -536,7 +529,7 @@ describe("CiOidcPage", () => {
       await screen.findByRole("button", { name: "Edit mapping Prod Deployment" }),
     );
     await screen.findByText("Edit Identity Mapping");
-    await user.click((screen.getAllByRole("checkbox") as HTMLInputElement[])[0]);
+    await user.click(screen.getByRole("button", { name: "Remove docker-local" }));
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
 
     await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalledTimes(2));

@@ -6,6 +6,7 @@ import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Mocks -- all vi.mock calls are hoisted by vitest
@@ -26,10 +27,8 @@ vi.mock("@/lib/api/permissions", () => ({
   permissionsApi: mockPermissionsApi,
 }));
 
-const mockRepositoriesApi = { list: vi.fn() };
-vi.mock("@/lib/api/repositories", () => ({
-  repositoriesApi: mockRepositoriesApi,
-}));
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 
 const mockGroupsApi = { list: vi.fn() };
 vi.mock("@/lib/api/groups", () => ({
@@ -407,10 +406,7 @@ beforeEach(async () => {
     pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
   });
   mockServiceAccountsApi.list.mockResolvedValue(MOCK_SERVICE_ACCOUNTS);
-  mockRepositoriesApi.list.mockResolvedValue({
-    items: MOCK_REPOS,
-    pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
-  });
+  serveRepositories(MOCK_REPOS);
 
   const mod = await import("./page");
   PermissionsPage = mod.default;

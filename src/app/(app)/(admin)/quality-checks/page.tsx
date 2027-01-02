@@ -15,8 +15,7 @@ import {
 import { artifactsApi } from "@/lib/api/artifacts";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
-import { useRepositories } from "@/hooks/use-repositories";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { DataTablePagination } from "@/components/common/data-table-pagination";
 
 import { Button } from "@/components/ui/button";
@@ -26,10 +25,6 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import {
   Dialog,
@@ -40,7 +35,10 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
+// A virtual repository has no artifacts of its own to check.
+const CHECKABLE = [{ repo_type: "local" }, { repo_type: "remote" }, { repo_type: "staging" }];
 const CHECKS_KEY = ["quality-checks"];
 
 function severityVariant(sev: string): "destructive" | "secondary" | "outline" {
@@ -60,10 +58,6 @@ export default function QualityChecksPage() {
   const [reason, setReason] = useState("");
   const [runRepoId, setRunRepoId] = useState("");
 
-  const { data: repos } = useRepositories({ per_page: 1000 }, { enabled: !!user?.is_admin });
-  // A virtual repository has no artifacts of its own to check.
-  const checkableRepos = (repos?.items ?? []).filter((repo) => repo.repo_type !== "virtual");
-
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -73,6 +67,7 @@ export default function QualityChecksPage() {
     enabled: !!user?.is_admin,
   });
   const rows = checks?.items ?? [];
+  const repos = useRepositoryLookup(rows.map((c) => c.repository_id));
 
   // A check carries the ids only, so the paths are read per artifact.
   const artifactIds = [...new Set(rows.map((c) => c.artifact_id))];
@@ -86,7 +81,7 @@ export default function QualityChecksPage() {
   });
   /** "npm-local / cookie/0.4.0/cookie-0.4.0.tgz", with the id for what is unknown. */
   const subject = (c: QualityCheck) => {
-    const repo = repos?.items.find((r) => r.id === c.repository_id)?.key ?? c.repository_id;
+    const repo = repos.get(c.repository_id)?.key ?? c.repository_id;
     const path = artifacts[artifactIds.indexOf(c.artifact_id)]?.data?.path ?? c.artifact_id;
     return `${repo} / ${path}`;
   };
@@ -156,27 +151,19 @@ export default function QualityChecksPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={runRepoId} onValueChange={setRunRepoId}>
-            <SelectTrigger className="w-56" aria-label="Repository to check">
-              <SelectValue placeholder="Select a repository" />
-            </SelectTrigger>
-            <SelectContent>
-              {checkableRepos.map((repo) => (
-                <SelectItem key={repo.id} value={repo.id}>{repo.key}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <RepositoryPicker
+            className="w-56"
+            aria-label="Repository to check"
+            value={runRepoId}
+            scopes={CHECKABLE}
+            onSelect={(r) => setRunRepoId(r?.id ?? "")}
+          />
           <Button onClick={() => triggerMutation.mutate(runRepoId)} disabled={!runRepoId || triggerMutation.isPending}>
             {triggerMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
             Run checks
           </Button>
         </div>
       </div>
-
-      <ListTruncationNotice
-        shown={repos?.items.length ?? 0}
-        total={repos?.pagination?.total ?? 0}
-      />
 
       {isLoading && (
         <div className="space-y-2" role="status" aria-busy="true">

@@ -8,9 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const api = vi.hoisted(() => ({ listScans: vi.fn(), triggerScan: vi.fn() }));
 vi.mock("@/lib/api/security", () => ({ securityApi: api }));
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({ data: undefined }),
-}));
+vi.mock("@/components/common/repository-picker");
 
 import SecurityScansPage from "./page";
 
