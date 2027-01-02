@@ -58,6 +58,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AuthSourceBadge, getAuthProviderLabel } from "@/components/common/auth-source-badge";
+import { TokenExpiredBadge } from "@/components/common/token-expired-badge";
 import { TokenScopeBadges } from "@/components/common/token-scope-badges";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -103,6 +104,11 @@ const EMPTY_CREATE: CreateUserForm = {
 };
 
 // -- page --
+
+/** The backend refuses a password reset for these: they have no local password. */
+function isExternalAccount(u: User): boolean {
+  return !!u.auth_provider && u.auth_provider !== "local";
+}
 
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
@@ -448,17 +454,24 @@ export default function UsersPage() {
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Reset password for ${u.username}`}
-                onClick={() => handleResetPassword(u)}
-                disabled={isSelf(u)}
-              >
-                <KeyRound className="size-3.5" />
-              </Button>
+              {/* span wrapper so the tooltip also shows on the disabled button */}
+              <span className="inline-flex">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Reset password for ${u.username}`}
+                  onClick={() => handleResetPassword(u)}
+                  disabled={isSelf(u) || isExternalAccount(u)}
+                >
+                  <KeyRound className="size-3.5" />
+                </Button>
+              </span>
             </TooltipTrigger>
-            <TooltipContent>Reset Password</TooltipContent>
+            <TooltipContent>
+              {isExternalAccount(u)
+                ? "The password is managed by the identity provider"
+                : "Reset Password"}
+            </TooltipContent>
           </Tooltip>
           {canResetTotp && (
             <Tooltip>
@@ -948,6 +961,7 @@ export default function UsersPage() {
                         <code className="rounded bg-muted px-1.5 py-0.5 text-xs shrink-0">
                           {token.key_prefix}...
                         </code>
+                        <TokenExpiredBadge expiresAt={token.expires_at} />
                       </div>
                       <TokenScopeBadges scopes={token.scopes} />
                       <div className="flex gap-4 text-xs text-muted-foreground">

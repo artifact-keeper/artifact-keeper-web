@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { peersApi } from "@/lib/api/replication";
 import type { PeerInstance, PeerConnection } from "@/lib/api/replication";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { useAuth } from "@/providers/auth-provider";
 import { formatBytes } from "@/lib/utils";
 import { useRepositories } from "@/hooks/use-repositories";
 import { refreshReplicationDashboard } from "./_lib/refresh";
@@ -84,7 +85,28 @@ type ReplicationModeOption = "push" | "pull" | "mirror" | "none";
 
 // -- page --
 
+/**
+ * The server answers the peer list with an empty one for everybody but an
+ * administrator, so do not present that as "no peers" (#1472).
+ */
 export default function ReplicationPage() {
+  const { user } = useAuth();
+  if (!user?.is_admin) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Replication Dashboard" />
+        <EmptyState
+          icon={Server}
+          title="Peers are visible to administrators only"
+          description="Ask an administrator if you need to know which peers exist."
+        />
+      </div>
+    );
+  }
+  return <ReplicationContent />;
+}
+
+function ReplicationContent() {
   const queryClient = useQueryClient();
   const [selectedPeerId, setSelectedPeerId] = useState<string>("__none__");
   const [topologyPeerId, setTopologyPeerId] = useState<string>("__none__");
@@ -137,7 +159,7 @@ export default function ReplicationPage() {
   const peerMap = new Map(peers.map((p) => [p.id, p]));
 
   const assignMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       peerId,
       repoId,
       mode,
@@ -145,17 +167,32 @@ export default function ReplicationPage() {
       peerId: string;
       repoId: string;
       mode: ReplicationModeOption;
-    }) =>
-      peersApi.assignRepository(peerId, {
+    }) => {
+      // Saving replaces the stored schedule and filter, which can be set only
+      // over the API. Read them now and send them back. If that fails, the
+      // save fails too instead of dropping them (#1433).
+      const stored = (await peersApi.getRepositories(peerId)).find(
+        (s) => s.repository_id === repoId,
+      );
+      await peersApi.assignRepository(peerId, {
         repository_id: repoId,
         sync_enabled: mode !== "none",
         replication_mode: mode,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["peer-repos", selectedPeerId],
+        replication_schedule: stored?.replication_schedule ?? undefined,
+        replication_filter: stored?.replication_filter ?? undefined,
       });
+    },
+    onSuccess: async (_data, { peerId, repoId, mode }) => {
       toast.success("Replication settings updated");
+      await queryClient.invalidateQueries({ queryKey: ["peer-repos", peerId] });
+      // The reloaded row shows the saved mode, so drop the local pick unless it
+      // was changed again in the meantime (#1512).
+      setRepoModes((prev) => {
+        if (prev[repoId] !== mode) return prev;
+        const next = { ...prev };
+        delete next[repoId];
+        return next;
+      });
     },
     onError: mutationErrorToast("Failed to update replication settings"),
   });

@@ -6,8 +6,10 @@ import { useSystemConfig } from "@/providers/system-config-provider";
 import { ssoApi } from "@/lib/api/sso";
 import {
   hasAttemptedSilentSso,
+  holdLoginRedirects,
   isSilentSsoExcludedPath,
   markSilentSsoAttempted,
+  releaseLoginRedirects,
   startSilentSignIn,
 } from "@/lib/silent-sso";
 
@@ -34,6 +36,10 @@ import {
  * visible IdP login page. Anonymous browsing is a first-class state for a
  * registry — that is what separates check-sso from a naive sole-provider
  * auto-redirect.
+ *
+ * While a probe is still possible or running, redirects to /login wait for its
+ * end: without guest access the first refused request would otherwise send the
+ * visitor there before the probe has started (#1382).
  */
 export function SilentSsoBootstrap() {
   const { user, isLoading, setupRequired } = useAuth();
@@ -46,19 +52,25 @@ export function SilentSsoBootstrap() {
 
   useEffect(() => {
     if (startedRef.current) return;
-    if (isLoading || configLoading) return;
-    if (user) return;
-    if (setupRequired) return;
-    if (!silentSsoEnabled) return;
-    if (isSilentSsoExcludedPath(window.location.pathname)) return;
-    if (hasAttemptedSilentSso()) return;
+    const possible =
+      !isSilentSsoExcludedPath(window.location.pathname) && !hasAttemptedSilentSso();
+    if (possible && (isLoading || configLoading)) {
+      holdLoginRedirects();
+      return;
+    }
+    if (!possible || user || setupRequired || !silentSsoEnabled) {
+      releaseLoginRedirects();
+      return;
+    }
 
     startedRef.current = true;
+    holdLoginRedirects();
     // Record the attempt BEFORE anything async: an interrupted round trip
     // must never produce a second attempt (or a loop) in this session.
     markSilentSsoAttempted();
 
     (async () => {
+      let leaving = false;
       try {
         const providers = await ssoApi.listProviders();
         const oidc = providers.find(
@@ -70,10 +82,12 @@ export function SilentSsoBootstrap() {
         // and nothing happened — the visitor stays anonymous, quietly. The
         // explicit "Sign in with …" button on /login is unaffected either
         // way.
-        await startSilentSignIn(oidc.login_url);
+        leaving = await startSilentSignIn(oidc.login_url);
       } catch {
         // Fail open: a providers-list failure or any unexpected error leaves
         // the visitor anonymous and the app fully usable.
+      } finally {
+        if (!leaving) releaseLoginRedirects();
       }
     })();
   }, [user, isLoading, configLoading, setupRequired, silentSsoEnabled]);

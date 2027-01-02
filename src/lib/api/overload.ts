@@ -54,18 +54,27 @@ export function retryAfterSeconds(response: Response): number | undefined {
   return parseRetryAfter(response.headers?.get?.('Retry-After'));
 }
 
-/** The `code` of a `{ code, message }` JSON body, or undefined. */
-export function bodyCode(text: string): string | undefined {
+function bodyField(text: string, field: 'code' | 'message'): string | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
     if (parsed !== null && typeof parsed === 'object') {
-      const code = (parsed as { code?: unknown }).code;
-      if (typeof code === 'string') return code;
+      const value = (parsed as Record<string, unknown>)[field];
+      if (typeof value === 'string') return value;
     }
   } catch {
     // not JSON
   }
   return undefined;
+}
+
+/** The `code` of a `{ code, message }` JSON body, or undefined. */
+export function bodyCode(text: string): string | undefined {
+  return bodyField(text, 'code');
+}
+
+/** The `message` of a `{ code, message }` JSON body, or undefined when missing or empty. */
+export function bodyMessage(text: string): string | undefined {
+  return bodyField(text, 'message') || undefined;
 }
 
 /**

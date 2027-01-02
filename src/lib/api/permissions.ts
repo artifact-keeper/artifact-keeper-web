@@ -20,7 +20,9 @@ export type PermissionAction = 'read' | 'write' | 'delete' | 'admin';
 // 'project' rules (backend migration 155) grant every repository in the
 // project; the backend lists them like any other rule.
 export type PermissionTargetType = 'repository' | 'group' | 'artifact' | 'project';
-export type PermissionPrincipalType = 'user' | 'service_account' | 'group';
+// 'anonymous' (artifact-keeper#1849) is everyone who is not signed in. Such a
+// rule has a nil principal_id and can only grant read.
+export type PermissionPrincipalType = 'user' | 'service_account' | 'group' | 'anonymous';
 
 /** What limits a rule, e.g. `allowed_cidrs` or `mcp_namespaces`; `{}` when nothing does. */
 export type PermissionConditions = Record<string, unknown>;
@@ -62,6 +64,7 @@ const PRINCIPAL_TYPES = new Set<PermissionPrincipalType>([
   'user',
   'service_account',
   'group',
+  'anonymous',
 ]);
 const TARGET_TYPES = new Set<PermissionTargetType>(['repository', 'group', 'artifact', 'project']);
 const ACTIONS = new Set<PermissionAction>(['read', 'write', 'delete', 'admin']);

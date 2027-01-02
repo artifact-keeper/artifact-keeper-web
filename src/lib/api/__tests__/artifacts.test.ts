@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+const mockRenewSession = vi.fn();
 vi.mock("@/lib/sdk-client", () => ({
   getActiveInstanceBaseUrl: () => "http://localhost:8080",
   CSRF_HEADER_NAME: "X-Requested-With",
   CSRF_HEADER_VALUE: "XMLHttpRequest",
+  renewSession: (...args: unknown[]) => mockRenewSession(...args),
 }));
 
 const mockListArtifacts = vi.fn();
@@ -1161,6 +1163,42 @@ describe("artifactsApi", () => {
       xhr.onload();
 
       await expect(promise).rejects.toThrow("Upload failed with status 502");
+    });
+
+    it("sends the file once more after the session was refreshed (#1381)", async () => {
+      mockRenewSession.mockResolvedValue(true);
+      const { artifactsApi } = await import("../artifacts");
+      const file = new File(["data"], "test.jar");
+
+      const promise = artifactsApi.upload("my-repo", file, "libs/test.jar");
+      xhrInstances[0].status = 401;
+      xhrInstances[0].responseText = '{"error":"GUEST_ACCESS_DISABLED"}';
+      await xhrInstances[0].onload();
+
+      expect(xhrInstances).toHaveLength(2);
+      const form = xhrInstances[1].send.mock.calls[0][0] as FormData;
+      expect(form.get("path")).toBe("libs/test.jar");
+      expect((form.get("file") as File).name).toBe("test.jar");
+
+      // A second 401 is final.
+      xhrInstances[1].status = 401;
+      xhrInstances[1].responseText = '{"message":"Session ended"}';
+      await xhrInstances[1].onload();
+      await expect(promise).rejects.toThrow("Session ended");
+      expect(xhrInstances).toHaveLength(2);
+    });
+
+    it("does not send the file again when the session cannot be refreshed", async () => {
+      mockRenewSession.mockResolvedValue(false);
+      const { artifactsApi } = await import("../artifacts");
+
+      const promise = artifactsApi.upload("my-repo", new File(["data"], "test.jar"));
+      xhrInstances[0].status = 401;
+      xhrInstances[0].responseText = '{"message":"Sign in"}';
+      xhrInstances[0].onload();
+
+      await expect(promise).rejects.toThrow("Sign in");
+      expect(xhrInstances).toHaveLength(1);
     });
 
     it("rejects with network error on onerror", async () => {

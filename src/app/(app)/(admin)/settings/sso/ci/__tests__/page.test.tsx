@@ -465,6 +465,26 @@ describe("CiOidcPage", () => {
     return { user, repoScopeSelect: selects[selects.length - 1] as HTMLSelectElement };
   }
 
+  it("changes a prefilled issuer with the provider type, but keeps a typed one (#1484)", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(await screen.findByRole("button", { name: /Add Provider/i }));
+    const issuer = (await screen.findByLabelText(/Issuer URL/i)) as HTMLInputElement;
+    const type = screen.getAllByRole("combobox")[0];
+    const choose = (value: string) => fireEvent.change(type, { target: { value } });
+
+    choose("github");
+    choose("gitlab");
+    expect(issuer.value).toBe("https://gitlab.com");
+    choose("github");
+    expect(issuer.value).toBe("https://token.actions.githubusercontent.com");
+
+    await user.clear(issuer);
+    await user.type(issuer, "https://git.example.com");
+    choose("gitlab");
+    expect(issuer.value).toBe("https://git.example.com");
+  });
+
   it("omits allowed_repo_ids when renaming an unrestricted mapping", async () => {
     const { user, repoScopeSelect } = await openMappingEdit({
       ...MOCK_MAPPING,
@@ -490,24 +510,13 @@ describe("CiOidcPage", () => {
     expect(body).not.toHaveProperty("allowed_repo_ids");
   });
 
-  it("does not let a restricted mapping switch back to all repositories", async () => {
+  it("removes the restriction when a mapping is set back to all repositories (#1492)", async () => {
     const { user, repoScopeSelect } = await openMappingEdit(MOCK_MAPPING);
-
-    const allOption = screen.getByRole("option", {
-      name: "All repositories",
-    }) as HTMLOptionElement;
-    expect(allOption.disabled).toBe(true);
-    expect(
-      screen.getByText(/not supported yet \(artifact-keeper#4198\)/),
-    ).toBeTruthy();
-
-    // Even if the value is forced, nothing is sent to the server.
     fireEvent.change(repoScopeSelect, { target: { value: "all" } });
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
-    expect(mockCiOidcApi.updateMapping).not.toHaveBeenCalled();
-    expect(
-      screen.getAllByText(/not supported yet \(artifact-keeper#4198\)/),
-    ).toHaveLength(2);
+
+    await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalled());
+    expect(mockCiOidcApi.updateMapping.mock.calls[0][2]).toHaveProperty("allowed_repo_ids", null);
   });
 
   it("sends the selected repository ids in selected mode, including an empty list", async () => {

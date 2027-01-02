@@ -447,6 +447,26 @@ describe("DownloadsPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("");
   });
 
+  it("rejects an incomplete client IP instead of blaming the server (#1439)", () => {
+    queryState({ events: { data: page([]), ...IDLE } });
+
+    render(<DownloadsPage />);
+
+    const ip = screen.getByLabelText(/client ip/i);
+    for (const value of ["192.0.2", "192.0.2.0/24", "192.0.2.256", "2001:db8", "::1]/x["]) {
+      fireEvent.change(ip, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: /apply filters/i }));
+      expect(screen.getByRole("alert"), value).toHaveTextContent(/client ip must be a complete/i);
+      expect(screen.queryByText(/clear filters/i)).not.toBeInTheDocument();
+    }
+    for (const value of [" 192.0.2.1 ", "2001:db8::1", "::ffff:192.0.2.1"]) {
+      fireEvent.change(ip, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: /apply filters/i }));
+      expect(screen.getByRole("alert"), value).toHaveTextContent("");
+    }
+    expect(screen.getByText(/clear filters/i)).toBeInTheDocument();
+  });
+
   it("applies filters on Enter and clears them via Clear filters", () => {
     queryState({ events: { data: page([]), ...IDLE } });
 

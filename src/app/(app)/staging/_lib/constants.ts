@@ -24,4 +24,5 @@ export const POLICY_STATUS_LABELS = {
   warning: "Warning",
   pending: "Pending",
   rejected: "Rejected",
+  promoted: "Promoted",
 } as const;

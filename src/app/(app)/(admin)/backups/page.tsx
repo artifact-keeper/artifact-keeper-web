@@ -35,6 +35,7 @@ import { formatBytes } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -96,6 +97,12 @@ interface RestoreResult {
 
 // -- helpers --
 
+/** Local time in the format of a datetime-local input, rounded down to the second. */
+function toDateTimeLocal(iso: string): string {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+}
+
 function formatDuration(start: string, end?: string): string {
   if (!end) return "In progress...";
   const ms = new Date(end).getTime() - new Date(start).getTime();
@@ -144,17 +151,18 @@ export default function BackupsPage() {
   const [selectedBackup, setSelectedBackup] = useState<Backup | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [backupType, setBackupType] = useState<string>("full");
+  const [since, setSince] = useState("");
   // null unless the last restore was only partial
   const [restoreErrors, setRestoreErrors] = useState<string[] | null>(null);
 
   // -- queries --
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["backups", statusFilter],
+  const backupsQuery = (status: string) => ({
+    queryKey: ["backups", status],
     queryFn: async () => {
       const data = await unwrap(listBackups({
         query: {
           per_page: 100,
-          status: statusFilter !== "__all__" ? statusFilter : undefined,
+          status: status !== "__all__" ? status : undefined,
         },
       }));
       return data as any as BackupsResponse;
@@ -162,32 +170,46 @@ export default function BackupsPage() {
     enabled: !!user?.is_admin,
     refetchInterval: 10000,
   });
+  const { data, isLoading, isFetching } = useQuery(backupsQuery(statusFilter));
+  // Whatever the table is filtered by. Without a filter it is the same cache entry.
+  const { data: allData } = useQuery(backupsQuery("__all__"));
 
   const backups = data?.items ?? [];
+  const allBackups = allData?.items ?? [];
 
   // -- computed stats --
-  const completedBackups = backups.filter((b) => b.status === "completed").length;
-  const inProgressBackups = backups.filter(
+  // over all backups, not only those the table is filtered by (#1485)
+  const completedBackups = allBackups.filter((b) => b.status === "completed").length;
+  const inProgressBackups = allBackups.filter(
     (b) => b.status === "in_progress"
   ).length;
-  const totalSize = backups
+  const totalSize = allBackups
     .filter((b) => b.status === "completed")
     .reduce((acc, b) => acc + b.size_bytes, 0);
-  const lastBackup = backups.find((b) => b.status === "completed");
+  const lastBackup = allBackups.find((b) => b.status === "completed");
+
+  /**
+   * The server takes the changes of an incremental backup from a date it has to
+   * be given (#1406). Offer the start of the newest backup with artifacts:
+   * whatever changed while it ran is then in one of the two.
+   */
+  const changeBackupType = (type: string) => {
+    setBackupType(type);
+    const base = allBackups.find((b) => b.status === "completed" && b.type !== "metadata");
+    setSince(type === "incremental" && base ? toDateTimeLocal(base.started_at ?? base.created_at) : "");
+  };
 
   // -- mutations --
   const createMutation = useMutation({
-    mutationFn: async (type: string) => {
-      const data = await unwrap(createBackup({
-        body: { type },
-      }));
+    mutationFn: async (body: { type: string; since?: string }) => {
+      const data = await unwrap(createBackup({ body }));
       return data as any as Backup;
     },
     onSuccess: () => {
       toast.success("Backup created successfully");
       queryClient.invalidateQueries({ queryKey: ["backups"] });
       setCreateOpen(false);
-      setBackupType("full");
+      changeBackupType("full");
     },
     onError: mutationErrorToast("Failed to create backup"),
   });
@@ -514,7 +536,7 @@ export default function BackupsPage() {
         <StatCard
           icon={Archive}
           label="Total Backups"
-          value={backups.length}
+          value={allData?.total ?? 0}
           color="blue"
         />
         <StatCard
@@ -568,7 +590,7 @@ export default function BackupsPage() {
       </div>
 
       {/* Table */}
-      {!isLoading && backups.length === 0 ? (
+      {!isLoading && backups.length === 0 && statusFilter === "__all__" ? (
         <EmptyState
           icon={Archive}
           title="No backups yet"
@@ -585,7 +607,7 @@ export default function BackupsPage() {
           columns={columns}
           data={backups}
           loading={isLoading}
-          emptyMessage="No backups found."
+          emptyMessage="No backups with this status."
           rowKey={(b) => b.id}
         />
       )}
@@ -596,7 +618,7 @@ export default function BackupsPage() {
         open={createOpen}
         onOpenChange={(o) => {
           setCreateOpen(o);
-          if (!o) setBackupType("full");
+          if (!o) changeBackupType("full");
         }}
       >
         <DialogContent className="sm:max-w-md">
@@ -610,13 +632,16 @@ export default function BackupsPage() {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              createMutation.mutate(backupType);
+              createMutation.mutate({
+                type: backupType,
+                ...(backupType === "incremental" && { since: new Date(since).toISOString() }),
+              });
             }}
           >
             <div className="space-y-2">
               <Label>Backup Type</Label>
-              <Select value={backupType} onValueChange={setBackupType}>
-                <SelectTrigger>
+              <Select value={backupType} onValueChange={changeBackupType}>
+                <SelectTrigger aria-label="Backup Type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -624,7 +649,7 @@ export default function BackupsPage() {
                     Full - Complete backup of all data and artifacts
                   </SelectItem>
                   <SelectItem value="incremental">
-                    Incremental - Only changes since last backup
+                    Incremental - Only changes since a date
                   </SelectItem>
                   <SelectItem value="metadata">
                     Metadata - Database only, no artifacts
@@ -632,13 +657,30 @@ export default function BackupsPage() {
                 </SelectContent>
               </Select>
             </div>
+            {backupType === "incremental" && (
+              <div className="space-y-2">
+                <Label htmlFor="backup-since">Changes since</Label>
+                <Input
+                  id="backup-since"
+                  type="datetime-local"
+                  step={1}
+                  value={since}
+                  onChange={(e) => setSince(e.target.value)}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">
+                  Starts with the time of the last completed backup that has
+                  artifacts, if there is one.
+                </p>
+              </div>
+            )}
             <DialogFooter>
               <Button
                 variant="outline"
                 type="button"
                 onClick={() => {
                   setCreateOpen(false);
-                  setBackupType("full");
+                  changeBackupType("full");
                 }}
               >
                 Cancel

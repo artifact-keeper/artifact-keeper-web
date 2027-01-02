@@ -312,11 +312,8 @@ describe("ProfilePage", () => {
     );
     fireEvent.click(submitBtn!);
 
-    await waitFor(() => {
-      expect(mockToastSuccess).toHaveBeenCalledWith(
-        "Password changed successfully"
-      );
-    });
+    await waitFor(() => expect(currentPwInput).toHaveValue(""));
+    expect(mockChangePassword).toHaveBeenCalledWith("oldpass123", "newpass123");
   });
 
   it("shows mismatch toast when passwords do not match", () => {
@@ -410,6 +407,13 @@ describe("ProfilePage", () => {
     render(<ProfilePage />);
     expect(screen.getByLabelText("Display Name")).toBeDisabled();
     expect(screen.queryByText("Save Changes")).not.toBeInTheDocument();
+  });
+
+  it("replaces the password form of an identity provider account with a note (#1473)", () => {
+    authProvider.current = "oidc";
+    render(<ProfilePage />);
+    expect(screen.queryByLabelText("New Password")).not.toBeInTheDocument();
+    expect(screen.getByText("Your password is managed by your identity provider.")).toBeInTheDocument();
   });
 
   it("keeps the display name editable while the account type is unknown", () => {

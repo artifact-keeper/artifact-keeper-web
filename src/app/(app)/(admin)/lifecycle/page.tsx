@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -79,7 +79,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ExclusionsEditor } from "./_components/exclusions-editor";
-import { PreviewResultAlert } from "./_components/preview-result-alert";
+import { PreviewResultAlert, countRemovals } from "./_components/preview-result-alert";
 import { buildPolicyUpdate, splitPolicyConfig } from "./_components/policy-edit";
 import { LifecycleCapabilityNotice } from "@/components/common/lifecycle-capability-notice";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -91,6 +91,17 @@ function formatDateTime(dateStr: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** A run answers 200 even if parts of it failed; `errors` then says what. */
+function toastRun(message: string, errors: string[]) {
+  if (errors.length === 0) {
+    toast.success(message);
+    return;
+  }
+  const shown = errors.slice(0, 3).join("; ");
+  const more = errors.length > 3 ? `; and ${errors.length - 3} more` : "";
+  toast.warning(`${message}, with ${errors.length} error(s)`, { description: shown + more });
 }
 
 const POLICY_CONFIG_HINTS: Record<string, string> = {
@@ -124,6 +135,8 @@ export default function LifecyclePage() {
     versions: [],
     version_patterns: [],
   });
+  // Typed into an exclusion input but not added with "+" yet.
+  const exclusionDrafts = useRef({ versions: "", version_patterns: "" });
   // Field-level rejection of a `config` key, kept beside the toast so the
   // operator can see which control the backend refused.
   const [configError, setConfigError] = useState<LifecycleConfigError | null>(
@@ -192,8 +205,9 @@ export default function LifecyclePage() {
   const executeMutation = useMutation({
     mutationFn: (id: string) => lifecycleApi.execute(id),
     onSuccess: (result) => {
-      toast.success(
-        `Removed ${result.artifacts_removed} artifacts (${formatBytes(result.bytes_freed)} freed)`
+      toastRun(
+        `Removed ${countRemovals(result.artifacts_removed, result.proxy_cache?.entries_removed ?? 0)} (${formatBytes(result.bytes_freed + (result.proxy_cache?.bytes_freed ?? 0))} freed)`,
+        result.errors
       );
       queryClient.invalidateQueries({ queryKey: ["lifecycle-policies"] });
     },
@@ -213,9 +227,17 @@ export default function LifecyclePage() {
         (sum, r) => sum + r.artifacts_removed,
         0
       );
-      const totalFreed = results.reduce((sum, r) => sum + r.bytes_freed, 0);
-      toast.success(
-        `Executed ${results.length} policies: ${totalRemoved} artifacts removed, ${formatBytes(totalFreed)} freed`
+      const totalCached = results.reduce(
+        (sum, r) => sum + (r.proxy_cache?.entries_removed ?? 0),
+        0
+      );
+      const totalFreed = results.reduce(
+        (sum, r) => sum + r.bytes_freed + (r.proxy_cache?.bytes_freed ?? 0),
+        0
+      );
+      toastRun(
+        `Executed ${results.length} policies: ${countRemovals(totalRemoved, totalCached)} removed, ${formatBytes(totalFreed)} freed`,
+        results.flatMap((r) => r.errors.map((e) => `${r.policy_name}: ${e}`))
       );
       queryClient.invalidateQueries({ queryKey: ["lifecycle-policies"] });
     },
@@ -228,6 +250,7 @@ export default function LifecyclePage() {
     setFormType("max_age_days");
     setFormConfig('{ "days": 90 }');
     setFormExclusions({ versions: [], version_patterns: [] });
+    exclusionDrafts.current = { versions: "", version_patterns: "" };
     setConfigError(null);
     setFormAppliesToAll(false);
     setFormCron("");
@@ -253,6 +276,19 @@ export default function LifecyclePage() {
     setEditTarget(policy);
   }
 
+  /** The exclusions to save: the added ones and what is still being typed. */
+  function exclusionsToSave(): PolicyExclusions {
+    const withDraft = (list: keyof PolicyExclusions) => {
+      const draft = exclusionDrafts.current[list].trim();
+      const items = formExclusions[list];
+      return draft && !items.includes(draft) ? [...items, draft] : items;
+    };
+    return {
+      versions: withDraft("versions"),
+      version_patterns: withDraft("version_patterns"),
+    };
+  }
+
   function handleSubmit() {
     if (editTarget) handleUpdate(editTarget);
     else handleCreate();
@@ -276,7 +312,7 @@ export default function LifecyclePage() {
     const req = buildPolicyUpdate(policy, {
       name: formName,
       description: formDescription,
-      config: withExclusions(config, formExclusions),
+      config: withExclusions(config, exclusionsToSave()),
       cronSchedule: formCron,
       appliesToAll: formAppliesToAll,
     });
@@ -306,7 +342,7 @@ export default function LifecyclePage() {
       name: formName,
       description: formDescription || undefined,
       policy_type: formType,
-      config: withExclusions(config, formExclusions),
+      config: withExclusions(config, exclusionsToSave()),
       applies_to_all: formAppliesToAll,
       repository_ids: [],
       ...(formCron.trim() ? { cron_schedule: formCron.trim() } : {}),
@@ -722,6 +758,9 @@ export default function LifecyclePage() {
             <ExclusionsEditor
               value={formExclusions}
               onChange={setFormExclusions}
+              onDraftChange={(list, draft) => {
+                exclusionDrafts.current[list] = draft;
+              }}
               versionsError={
                 configError?.field === "exclude_versions"
                   ? configError.message

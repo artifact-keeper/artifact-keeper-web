@@ -25,6 +25,7 @@ const mutationConfigs: MutationConfig[] = [];
 const mutateFns: Array<ReturnType<typeof vi.fn>> = [];
 const mockInvalidate = vi.fn();
 let reposData: unknown = { items: [] };
+let countsData: Record<string, number> | undefined;
 let packagesData: { data: unknown; isLoading?: boolean; isError?: boolean; error?: unknown } = {
   data: [],
   isLoading: false,
@@ -34,6 +35,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
     const key = (opts.queryKey as string[])[0];
     if (key === "repositories") return { data: reposData };
+    if (opts.queryKey[2] === "stats") return { data: countsData };
     // curation packages
     if (opts.enabled !== false) {
       try {
@@ -161,6 +163,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   isAdmin = true;
   reposData = { items: [] };
+  countsData = undefined;
   packagesData = { data: [], isLoading: false };
   searchParams = new URLSearchParams();
 });
@@ -224,7 +227,7 @@ describe("CurationPage", () => {
     render(<CurationPage />);
     await selectRepo(user);
     expect(screen.getByText(/No pending packages/i)).toBeInTheDocument();
-    expect(api.listPackages).toHaveBeenCalledWith("r1", { status: "pending" });
+    expect(api.listPackages).toHaveBeenCalledWith("r1", { status: "pending", limit: 50, offset: 0 });
   });
 
   it("shows an error state with retry", async () => {
@@ -316,6 +319,36 @@ describe("CurationPage", () => {
     await user.selectOptions(screen.getByLabelText("Status filter"), "approved");
     expect(screen.queryByRole("button", { name: /Approve left-pad/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Block left-pad/i })).toBeInTheDocument();
+  });
+
+  it("lists packages flagged for review and offers both decisions (#1360)", async () => {
+    const user = userEvent.setup();
+    reposData = STAGING;
+    packagesData = { data: [{ ...PKG, status: "review" }], isLoading: false };
+    render(<CurationPage />);
+    await selectRepo(user);
+    await user.selectOptions(screen.getByLabelText("Status filter"), "review");
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", expect.objectContaining({ status: "review" }));
+    expect(screen.getByRole("button", { name: /Approve left-pad/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Block left-pad/i })).toBeInTheDocument();
+  });
+
+  it("pages through the queue and shows the count of each status (#1374)", async () => {
+    const user = userEvent.setup();
+    reposData = STAGING;
+    packagesData = { data: [PKG], isLoading: false };
+    countsData = { pending: 55, review: 3 };
+    render(<CurationPage />);
+    await selectRepo(user);
+    expect(screen.getByRole("option", { name: "review (3)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "blocked (0)" })).toBeInTheDocument();
+    expect(screen.getByText("1-50 of 55")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Select left-pad"));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", { status: "pending", limit: 50, offset: 50 });
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Status filter"), "review");
+    expect(api.listPackages).toHaveBeenLastCalledWith("r1", { status: "review", limit: 50, offset: 0 });
   });
 
   it("re-evaluates the queue", async () => {

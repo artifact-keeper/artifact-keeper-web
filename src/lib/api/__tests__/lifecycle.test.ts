@@ -296,6 +296,15 @@ describe("lifecycleApi", () => {
     expect(await mod.lifecycleApi.execute("p1")).toEqual(EXPECTED_EXECUTION_RESULT);
   });
 
+  it("execute keeps the proxy cache part of the result (#1375)", async () => {
+    const proxy_cache = {
+      entries_matched: 2, entries_removed: 1, bytes_matched: 20, bytes_freed: 10, skipped_reason: null,
+    };
+    mockExecute.mockResolvedValue({ data: { ...EXPECTED_EXECUTION_RESULT, proxy_cache }, error: undefined });
+    const mod = await import("../lifecycle");
+    expect((await mod.lifecycleApi.execute("p1")).proxy_cache).toEqual(proxy_cache);
+  });
+
   it("execute throws on error", async () => {
     mockExecute.mockResolvedValue({ data: undefined, error: "fail" });
     const mod = await import("../lifecycle");

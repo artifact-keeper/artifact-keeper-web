@@ -53,18 +53,14 @@ const mockToastSuccess = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => mockToastSuccess(...a), error: vi.fn() } }));
 
 const api = { list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), toggle: vi.fn() };
-vi.mock("@/lib/api/sync-policies", () => ({
+vi.mock("@/lib/api/sync-policies", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/sync-policies")>()),
   syncPoliciesApi: {
     list: (...a: unknown[]) => api.list(...a),
     create: (...a: unknown[]) => api.create(...a),
     update: (...a: unknown[]) => api.update(...a),
     remove: (...a: unknown[]) => api.remove(...a),
     toggle: (...a: unknown[]) => api.toggle(...a),
-  },
-  // real implementation so the filter->artifact_filter translation is exercised
-  filterToArtifactFilter: (glob: string) => {
-    const t = glob.trim();
-    return t ? { include_paths: [t] } : {};
   },
 }));
 
@@ -111,6 +107,9 @@ const POLICY = {
   description: "release mirror",
   enabled: true,
   filter: "*.tar.gz",
+  artifact_filter: { include_paths: ["*.tar.gz"] },
+  repo_selector: { match_labels: {}, match_formats: ["generic"], match_pattern: null, match_repos: [] },
+  peer_selector: { all: true, match_labels: {}, match_region: null, match_peers: [] },
   replication_mode: "mirror",
   priority: 100,
   precedence: 0,
@@ -171,7 +170,7 @@ describe("SyncPoliciesPage", () => {
     await user.type(screen.getByLabelText("Name"), "  push-all  ");
     await user.click(screen.getByRole("button", { name: /^Create$/i }));
     expect(saveMutate()).toHaveBeenCalledWith(
-      expect.objectContaining({ id: null, form: expect.objectContaining({ name: "push-all" }) }),
+      expect.objectContaining({ policy: null, form: expect.objectContaining({ name: "push-all" }) }),
     );
   });
 
@@ -185,7 +184,7 @@ describe("SyncPoliciesPage", () => {
     await user.click(screen.getByRole("button", { name: /^Save$/i }));
     expect(saveMutate()).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: "sp1",
+        policy: POLICY,
         form: expect.objectContaining({ name: "mirror-releases", filter: "*.tar.gz" }),
       }),
     );
@@ -231,10 +230,10 @@ describe("SyncPoliciesPage", () => {
   it("mutation callbacks invalidate, toast, and call the API", () => {
     render(<SyncPoliciesPage />);
     const [save, toggle, del] = mutationConfigs;
-    save.mutationFn({ id: null, form: { name: "x", filter: "*.tgz" } });
+    save.mutationFn({ policy: null, form: { name: "x", filter: "*.tgz" } });
     expect(api.create).toHaveBeenCalledWith({ name: "x", filter: "*.tgz" });
     // update must translate the glob filter into artifact_filter (UpdateSyncPolicyPayload has no `filter`)
-    save.mutationFn({ id: "sp1", form: { name: "y", filter: "*.whl", replication_mode: "mirror", priority: 5 } });
+    save.mutationFn({ policy: POLICY, form: { name: "y", filter: "*.whl", replication_mode: "mirror", priority: 5 } });
     expect(api.update).toHaveBeenCalledWith("sp1", {
       name: "y",
       description: undefined,
@@ -246,9 +245,71 @@ describe("SyncPoliciesPage", () => {
     expect(api.toggle).toHaveBeenCalledWith("sp1", false);
     del.mutationFn("sp1");
     expect(api.remove).toHaveBeenCalledWith("sp1");
-    save.onSuccess?.({}, { id: null });
+    save.onSuccess?.({}, { policy: null });
     del.onSuccess?.();
     expect(mockInvalidate).toHaveBeenCalled();
     expect(mockToastSuccess).toHaveBeenCalled();
+  });
+  const STORED_FILTER = {
+    include_paths: ["a/*", "b/*"],
+    exclude_paths: ["*snap*"],
+    max_size_bytes: 999,
+    max_age_days: 30,
+    match_tags: { rel: "yes" },
+  };
+
+  it("leaves the stored filter alone when the glob was not changed (#1427)", () => {
+    render(<SyncPoliciesPage />);
+    const policy = { ...POLICY, filter: "a/*", artifact_filter: STORED_FILTER };
+    mutationConfigs[0].mutationFn({ policy, form: { name: "x", description: "new", filter: "a/*" } });
+    expect(api.update.mock.lastCall![1]).toMatchObject({ description: "new" });
+    expect(api.update.mock.lastCall![1]).not.toHaveProperty("artifact_filter");
+  });
+
+  it("keeps the other filter conditions when the glob changes or is cleared (#1427)", () => {
+    render(<SyncPoliciesPage />);
+    const stored = { ...STORED_FILTER, include_paths: ["a/*"] };
+    const policy = { ...POLICY, filter: "a/*", artifact_filter: stored };
+    mutationConfigs[0].mutationFn({ policy, form: { name: "x", filter: " c/* " } });
+    expect(api.update.mock.lastCall![1].artifact_filter).toEqual({ ...stored, include_paths: ["c/*"] });
+    mutationConfigs[0].mutationFn({ policy, form: { name: "x", filter: "" } });
+    expect(api.update.mock.lastCall![1].artifact_filter).toEqual({ ...stored, include_paths: [] });
+  });
+
+  it("locks the glob of a policy with several include paths and names them (#1427)", async () => {
+    const user = userEvent.setup();
+    queryResponse = { data: [{ ...POLICY, filter: "a/*", artifact_filter: STORED_FILTER }] };
+    render(<SyncPoliciesPage />);
+    await user.click(screen.getByRole("button", { name: /Edit mirror-releases/i }));
+    expect(screen.getByLabelText(/Filter glob/i)).toBeDisabled();
+    expect(screen.getByText(/2 include paths \(a\/\*, b\/\*\)/)).toBeInTheDocument();
+  });
+  // What the server stores for a policy created without selectors.
+  const EMPTY_REPOS = { match_labels: {}, match_formats: [], match_pattern: null, match_repos: [] };
+  const EMPTY_PEERS = { all: false, match_labels: {}, match_region: null, match_peers: [] };
+
+  it("warns in the list that a policy without selectors replicates nothing (#1426)", () => {
+    queryResponse = {
+      data: [
+        { ...POLICY, id: "sp2", name: "empty", description: "", filter: "", artifact_filter: {}, repo_selector: EMPTY_REPOS, peer_selector: EMPTY_PEERS },
+        { ...POLICY, id: "sp3", name: "no-peers", peer_selector: EMPTY_PEERS },
+      ],
+    };
+    render(<SyncPoliciesPage />);
+    expect(screen.getByText(/Selects no repositories and no peers, so it replicates nothing/)).toBeInTheDocument();
+    expect(screen.getByText(/Selects no peers, so it replicates nothing/)).toBeInTheDocument();
+    expect(screen.queryByText("all artifacts")).not.toBeInTheDocument();
+  });
+
+  it("says in the create dialog that repositories and peers are missing, not for a complete policy (#1426)", async () => {
+    const user = userEvent.setup();
+    queryResponse = { data: [POLICY] };
+    render(<SyncPoliciesPage />);
+    expect(screen.queryByText(/replicates nothing/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Edit mirror-releases/i }));
+    expect(screen.queryByText(/cannot choose repositories or peers/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /new policy/i }));
+    expect(screen.getByText(/cannot choose repositories or peers/)).toBeInTheDocument();
   });
 });

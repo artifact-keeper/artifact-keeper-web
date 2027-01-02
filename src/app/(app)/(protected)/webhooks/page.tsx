@@ -18,6 +18,7 @@ import { toast } from "sonner";
 
 import { webhooksApi } from "@/lib/api/webhooks";
 import { mutationErrorToast } from "@/lib/error-utils";
+import { useAuth } from "@/providers/auth-provider";
 import type {
   Webhook as WebhookType,
   WebhookDelivery,
@@ -78,6 +79,7 @@ const WEBHOOK_EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "age_gate_queued", label: "Age Gate Queued" },
   { value: "age_gate_approved", label: "Age Gate Approved" },
   { value: "age_gate_rejected", label: "Age Gate Rejected" },
+  { value: "age_gate_reopened", label: "Age Gate Reopened" },
 ];
 
 function eventColor(event: string): "green" | "red" | "blue" | "default" {
@@ -110,6 +112,10 @@ const EVENT_BADGE_CLASSES: Record<string, string> = {
 
 export default function WebhooksPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  // Others may read the webhooks of their repositories and the deliveries; the
+  // server refuses them everything else (#1472).
+  const isAdmin = !!user?.is_admin;
 
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -199,8 +205,15 @@ export default function WebhooksPage() {
       webhookId: string;
       deliveryId: string;
     }) => webhooksApi.redeliver(webhookId, deliveryId),
-    onSuccess: () => {
-      toast.success("Redelivery sent");
+    // A failed attempt is a 200 too, with the reason in the delivery (#1407).
+    onSuccess: (delivery) => {
+      if (delivery.success) {
+        toast.success("Redelivery sent");
+      } else {
+        toast.warning(
+          `Redelivery failed: ${delivery.response_status ? `HTTP ${delivery.response_status}` : delivery.response_body || "no response"}`
+        );
+      }
       queryClient.invalidateQueries({ queryKey: ["webhook-deliveries"] });
     },
     onError: mutationErrorToast("Failed to redeliver"),
@@ -309,58 +322,62 @@ export default function WebhooksPage() {
             </TooltipTrigger>
             <TooltipContent>View deliveries</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => testMutation.mutate(w.id)}
-              >
-                <Zap className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Send test</TooltipContent>
-          </Tooltip>
-          {w.is_enabled ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => disableMutation.mutate(w.id)}
-                >
-                  <Pause className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Disable</TooltipContent>
-            </Tooltip>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => enableMutation.mutate(w.id)}
-                >
-                  <Play className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Enable</TooltipContent>
-            </Tooltip>
+          {isAdmin && (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => testMutation.mutate(w.id)}
+                  >
+                    <Zap className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Send test</TooltipContent>
+              </Tooltip>
+              {w.is_enabled ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => disableMutation.mutate(w.id)}
+                    >
+                      <Pause className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Disable</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => enableMutation.mutate(w.id)}
+                    >
+                      <Play className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Enable</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => setDeleteId(w.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Delete</TooltipContent>
+              </Tooltip>
+            </>
           )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setDeleteId(w.id)}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Delete</TooltipContent>
-          </Tooltip>
         </div>
       ),
     },
@@ -389,10 +406,12 @@ export default function WebhooksPage() {
               </TooltipTrigger>
               <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              Create Webhook
-            </Button>
+            {isAdmin && (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus className="size-4" />
+                Create Webhook
+              </Button>
+            )}
           </div>
         }
       />
@@ -437,12 +456,18 @@ export default function WebhooksPage() {
         <EmptyState
           icon={Webhook}
           title="No webhooks configured"
-          description="Create a webhook to receive event notifications via HTTP callbacks."
+          description={
+            isAdmin
+              ? "Create a webhook to receive event notifications via HTTP callbacks."
+              : "Webhooks are created by administrators. You see those of the repositories you can read."
+          }
           action={
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              Create Webhook
-            </Button>
+            isAdmin && (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus className="size-4" />
+                Create Webhook
+              </Button>
+            )
           }
         />
       ) : (
@@ -619,7 +644,7 @@ export default function WebhooksPage() {
                     <span className="text-xs text-muted-foreground">
                       Attempts: {d.attempts}
                     </span>
-                    {!d.success && deliveryWebhook && (
+                    {isAdmin && !d.success && deliveryWebhook && (
                       <Button
                         variant="ghost"
                         size="sm"

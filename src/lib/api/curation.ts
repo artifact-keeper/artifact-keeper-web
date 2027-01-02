@@ -9,7 +9,7 @@ import {
   reEvaluate,
 } from '@artifact-keeper/sdk';
 import type { CurationPackageResponse } from '@artifact-keeper/sdk';
-import { assertData } from '@/lib/api/fetch';
+import { apiFetch, assertData } from '@/lib/api/fetch';
 import { unwrap } from '@/lib/sdk-utils';
 
 /**
@@ -30,7 +30,7 @@ export interface CurationPackage {
   name: string;
   version: string;
   format: string;
-  /** Per-package curation state: `pending` | `approved` | `blocked`. */
+  /** Per-package curation state: `pending` | `review` | `approved` | `blocked`. */
   status: string;
   metadata: Record<string, unknown>;
   staging_repo_id: string;
@@ -42,7 +42,7 @@ export interface CurationPackage {
 }
 
 export interface ListCurationParams {
-  /** `pending` | `approved` | `blocked` (server-side filter). */
+  /** `pending` | `review` | `approved` | `blocked` (server-side filter). */
   status?: string;
   limit?: number;
   offset?: number;
@@ -73,6 +73,16 @@ export const curationApi = {
       query: { staging_repo_id: stagingRepoId, ...params },
     }));
     return assertData(data, 'curationApi.listPackages').map(adaptPackage);
+  },
+
+  /** Number of packages per status; a status without packages is left out. */
+  countByStatus: async (stagingRepoId: string): Promise<Record<string, number>> => {
+    const data = await apiFetch<{ counts: { status: string; count: number }[] }>(
+      `/api/v1/curation/stats?staging_repo_id=${encodeURIComponent(stagingRepoId)}`,
+    );
+    return Object.fromEntries(
+      assertData(data, 'curationApi.countByStatus').counts.map((c) => [c.status, c.count]),
+    );
   },
 
   getPackage: async (id: string): Promise<CurationPackage> => {

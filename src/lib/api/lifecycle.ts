@@ -22,6 +22,7 @@ import type {
   UpdateLifecyclePolicyRequest,
   PolicyExclusions,
   PolicyExecutionResult,
+  ProxyCacheResult,
   ListPoliciesQuery,
 } from '@/types/lifecycle';
 import { assertData } from '@/lib/api/fetch';
@@ -168,6 +169,8 @@ function adaptPolicyExecutionResult(
     bytes_matched: readBytesMatched(sdk),
     bytes_freed: sdk.bytes_freed,
     errors: sdk.errors,
+    // Not in the generated SDK yet (artifact-keeper#3734).
+    proxy_cache: (sdk as { proxy_cache?: ProxyCacheResult }).proxy_cache,
   };
 }
 

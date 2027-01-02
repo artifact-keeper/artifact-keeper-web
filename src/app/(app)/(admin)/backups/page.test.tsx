@@ -67,6 +67,9 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   };
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
   sdk.listBackups.mockResolvedValue({ data: { items: [backup], total: 1 } });
 });
 afterEach(cleanup);
@@ -108,5 +111,67 @@ describe("Backups page reports the outcome of a finished run (#1357)", () => {
   it("reports a finished backup run as completed", async () => {
     await execute({ status: "completed" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Backup completed"));
+  });
+});
+
+describe("Incremental backup (#1406)", () => {
+  async function chooseIncremental() {
+    sdk.createBackup.mockResolvedValue({ data: backup });
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(screen.queryByText("Never")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Create Backup" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: "Backup Type" }));
+    await user.click(await screen.findByRole("option", { name: /Incremental/ }));
+    return { user, submit: () => user.click(within(dialog).getByRole("button", { name: "Create Backup" })) };
+  }
+
+  it("sends the start of the last completed backup with artifacts as the cutoff", async () => {
+    sdk.listBackups.mockResolvedValue({
+      data: {
+        items: [
+          { ...backup, id: "b4", status: "failed", created_at: "2026-09-04T00:00:00Z" },
+          { ...backup, id: "b3", type: "metadata", created_at: "2026-09-03T00:00:00Z" },
+          { ...backup, id: "b2", created_at: "2026-09-02T00:00:00Z", started_at: "2026-09-02T00:05:07.9Z" },
+          backup,
+        ],
+        total: 4,
+      },
+    });
+    const { submit } = await chooseIncremental();
+    await submit();
+    await waitFor(() =>
+      expect(sdk.createBackup).toHaveBeenCalledWith({
+        body: { type: "incremental", since: "2026-09-02T00:05:07.000Z" },
+      }),
+    );
+  });
+
+  it("does not send a request without a date", async () => {
+    sdk.listBackups.mockResolvedValue({
+      data: { items: [{ ...backup, type: "metadata" }], total: 1 },
+    });
+    const { submit } = await chooseIncremental();
+    expect(screen.getByLabelText("Changes since")).toHaveValue("");
+    await submit();
+    expect(sdk.createBackup).not.toHaveBeenCalled();
+  });
+});
+
+describe("Backups status filter (#1485)", () => {
+  it("keeps the cards on all backups and says that none has the status", async () => {
+    sdk.listBackups.mockImplementation(async ({ query }: { query: { status?: string } }) => ({
+      data: query.status ? { items: [], total: 0 } : { items: [backup], total: 1 },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("FULL");
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Pending" }));
+    expect(await screen.findByText("No backups with this status.")).toBeInTheDocument();
+    expect(screen.queryByText("No backups yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Never")).not.toBeInTheDocument();
+    expect(screen.getByText("Total Backups").parentElement).toHaveTextContent("1");
   });
 });

@@ -15,6 +15,7 @@ import {
   getActiveInstanceBaseUrl,
   CSRF_HEADER_NAME,
   CSRF_HEADER_VALUE,
+  renewSession,
 } from '@/lib/sdk-client';
 import type {
   Artifact,
@@ -360,7 +361,8 @@ export const artifactsApi = {
     repoKey: string,
     file: File,
     path?: string,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    mayRepeat = true
   ): Promise<Artifact> => {
     // Keep using XMLHttpRequest for upload progress tracking since
     // fetch doesn't support upload progress callbacks. That also puts this
@@ -375,7 +377,9 @@ export const artifactsApi = {
         formData.append('path', path);
       }
 
-      xhr.open('POST', `${getActiveInstanceBaseUrl()}/api/v1/repositories/${repoKey}/artifacts`);
+      const url = `${getActiveInstanceBaseUrl()}/api/v1/repositories/${repoKey}/artifacts`;
+      const sentAt = performance.now();
+      xhr.open('POST', url);
       xhr.withCredentials = true;
       // CSRF defense-in-depth (#821): this cookie-authenticated, browser-shaped
       // POST is exactly what the backend contract (artifact-keeper#3065) gates
@@ -392,10 +396,19 @@ export const artifactsApi = {
         }
       };
 
-      xhr.onload = () => {
+      xhr.onload = async () => {
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(JSON.parse(xhr.responseText) as Artifact);
         } else {
+          // An expired access token: refresh and send the file once more (#1381).
+          if (
+            xhr.status === 401 &&
+            mayRepeat &&
+            (await renewSession(url, xhr.responseText, sentAt))
+          ) {
+            artifactsApi.upload(repoKey, file, path, onProgress, false).then(resolve, reject);
+            return;
+          }
           // Quota and size refusals (403 STORAGE_QUOTA_EXCEEDED / QUOTA_EXCEEDED,
           // 413 PAYLOAD_TOO_LARGE, 429 TRANSFER_QUOTA_EXCEEDED) carry the
           // server's own explanation; show it rather than a generic failure.

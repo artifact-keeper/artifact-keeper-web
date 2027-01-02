@@ -21,7 +21,6 @@ import {
   type AuditLogItem,
   type AuditLogQuery,
 } from "@/lib/api/audit";
-import { adminApi } from "@/lib/api/admin";
 import { triggerBrowserDownload } from "@/lib/download";
 import { ALLOWLIST_AUDIT_ACTION, describeAllowlistAudit } from "@/lib/conda-allowlist";
 
@@ -133,23 +132,6 @@ export default function AuditLogPage() {
     placeholderData: (prev) => prev,
   });
 
-  // Resolve actor user ids to usernames for display. The audit response only
-  // carries the acting user's id (#2366); join against the admin user list
-  // client-side so the table shows a human-readable actor.
-  const { data: users } = useQuery({
-    queryKey: ["admin-users"],
-    queryFn: () => adminApi.listUsers(),
-    enabled: !!user?.is_admin,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const usernameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const u of users ?? []) map.set(u.id, u.username);
-    return map;
-  }, [users]);
-
   function applyFilters() {
     const uid = draft.user_id.trim();
     if (uid && !isValidUuid(uid)) {
@@ -234,9 +216,8 @@ export default function AuditLogPage() {
         if (!r.user_id) {
           return <span className="text-muted-foreground">system</span>;
         }
-        const username = usernameById.get(r.user_id);
-        return username ? (
-          <span title={r.user_id}>{username}</span>
+        return r.actor_username ? (
+          <span title={r.user_id}>{r.actor_username}</span>
         ) : (
           <span className="font-mono text-xs" title={r.user_id}>
             {truncateId(r.user_id)}

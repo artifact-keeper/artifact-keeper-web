@@ -145,8 +145,11 @@ vi.mock("@/components/common/data-table", () => ({
   ),
 }));
 vi.mock("@/components/common/token-create-form", () => ({
-  TokenCreateForm: ({ onSubmit, scopes, notice }: any) => (
+  TokenCreateForm: ({ onSubmit, scopes, notice, name, onNameChange, onScopesChange, onCancel }: any) => (
     <div>
+      <input aria-label="Token name" value={name} onChange={(e) => onNameChange(e.target.value)} />
+      <button onClick={() => onScopesChange(["admin"])}>Only admin</button>
+      <button onClick={onCancel}>Cancel token</button>
       <button data-testid="form-submit-btn" data-scopes={scopes.join(",")} onClick={onSubmit}>
         Create
       </button>
@@ -604,5 +607,39 @@ describe("ServiceAccountsPage — service account token defaults (artifact-keepe
     expect(screen.getByText(/They never add access/)).toBeInTheDocument();
     // ci-bot has no rules.
     expect(screen.getByText(/this token will be refused everywhere/)).toBeInTheDocument();
+  });
+});
+
+describe("ServiceAccountsPage — edit the description", () => {
+  it("sends an emptied description, so that it is cleared (#1468)", () => {
+    render(<ServiceAccountsPage />);
+    fireEvent.click(screen.getAllByTestId("icon-Pencil")[0].closest("button")!);
+    const field = screen.getByLabelText("Description");
+    expect(field).toHaveValue("CI");
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const sent = mutationResults.flatMap((r) => r.mutate.mock.calls.map(([arg]) => arg));
+    expect(sent).toEqual([{ id: "sa-1", display_name: "" }]);
+  });
+});
+
+describe("ServiceAccountsPage — token form reset (#1378)", () => {
+  it("opens empty again after Cancel", () => {
+    render(<ServiceAccountsPage />);
+    openTokenDialog();
+    const openForm = () => fireEvent.click(screen.getByRole("button", { name: /Create Token/ }));
+    openForm();
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "old" } });
+    fireEvent.click(screen.getByText("Only admin"));
+    expect(screen.getByTestId("form-submit-btn")).toHaveAttribute("data-scopes", "admin");
+
+    fireEvent.click(screen.getByText("Cancel token"));
+    openForm();
+    expect(screen.getByLabelText("Token name")).toHaveValue("");
+    expect(screen.getByTestId("form-submit-btn")).toHaveAttribute(
+      "data-scopes",
+      "read:artifacts,write:artifacts",
+    );
   });
 });

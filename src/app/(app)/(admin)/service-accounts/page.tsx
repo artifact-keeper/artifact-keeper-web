@@ -289,6 +289,15 @@ export default function ServiceAccountsPage() {
     onError: mutationErrorToast("Failed to delete service account"),
   });
 
+  // Every way out of the token form, so that the next one starts empty (#1378).
+  const closeTokenForm = useCallback(() => {
+    setCreateTokenOpen(false);
+    setTokenName("");
+    setTokenScopes(SERVICE_ACCOUNT_TOKEN_SCOPES);
+    setTokenExpiry("90");
+    setTokenRepoSelector({});
+  }, []);
+
   const createTokenMutation = useMutation({
     mutationFn: ({ id, req }: { id: string; req: CreateTokenRequest }) =>
       serviceAccountsApi.createToken(id, req),
@@ -298,10 +307,7 @@ export default function ServiceAccountsPage() {
       });
       queryClient.invalidateQueries({ queryKey: ["service-accounts"] });
       setNewlyCreatedToken(result);
-      setTokenName("");
-      setTokenScopes(SERVICE_ACCOUNT_TOKEN_SCOPES);
-      setTokenExpiry("90");
-      setTokenRepoSelector({});
+      closeTokenForm();
       toast.success("Token created");
     },
     // Backend 1.10.0 refuses an out-of-range `expires_in_days` with a 400 whose
@@ -798,7 +804,8 @@ export default function ServiceAccountsPage() {
               if (editAccount) {
                 updateMutation.mutate({
                   id: editAccount.id,
-                  display_name: editDisplayName || undefined,
+                  // Empty clears it; a missing field means "unchanged" (#1468).
+                  display_name: editDisplayName,
                 });
               }
             }}
@@ -835,9 +842,8 @@ export default function ServiceAccountsPage() {
           setTokenDialogOpen(o);
           if (!o) {
             setTokenAccount(null);
-            setCreateTokenOpen(false);
             setNewlyCreatedToken(null);
-            setTokenRepoSelector({});
+            closeTokenForm();
           }
         }}
       >
@@ -894,7 +900,7 @@ export default function ServiceAccountsPage() {
                   });
                 }
               }}
-              onCancel={() => setCreateTokenOpen(false)}
+              onCancel={closeTokenForm}
               submitLabel="Create Token"
               showRepoSelector
               repoSelector={tokenRepoSelector}

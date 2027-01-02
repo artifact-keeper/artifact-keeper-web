@@ -68,7 +68,8 @@ async function handlePasswordChangeIfNeeded(
   await page.getByLabel(/new password/i).first().fill(newPassword);
   await page.getByLabel(/confirm/i).fill(newPassword);
   await page.getByRole('button', { name: /change|update|save/i }).click();
-  await expect(page).toHaveURL(/\/$/, { timeout: 15000 });
+  // Changing the password ends the session: the app asks for a new sign-in.
+  await expect(page).toHaveURL(/\/login\?password_changed=1$/, { timeout: 15000 });
   console.log('[setup] Password changed successfully');
   return true;
 }

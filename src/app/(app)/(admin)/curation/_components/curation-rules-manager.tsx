@@ -128,7 +128,7 @@ interface RuleFormState {
   version_constraint: string;
   architecture: string;
   action: string;
-  priority: number;
+  priority: number | undefined; // undefined while the field is empty
   reason: string;
   enabled: boolean;
   // publisher_trust
@@ -319,7 +319,7 @@ export function toRequest(f: RuleFormState): CreateRuleRequest {
     version_constraint: f.version_constraint.trim() || "*",
     architecture: f.architecture.trim() || "*",
     action: topLevelAction(f),
-    priority: f.priority,
+    priority: f.priority ?? 100,
     reason: f.reason.trim(),
     enabled: f.enabled,
     config: buildConfig(f),
@@ -372,6 +372,14 @@ function formFromRule(r: CurationRule): RuleFormState {
     ascii_lookalikes: c.ascii_lookalikes === "block" ? "block" : "flag",
     stored: { rule_type: r.rule_type, config: c },
   };
+}
+
+/** What a popularity rule does, from its config: it ignores the rule's `action`. */
+function popularityAction(config: Record<string, unknown>): string {
+  const action = config.action === "block" ? "block" : "flag";
+  const blocksTyposquats =
+    action === "flag" && config.block_typosquat === true && config.typosquat_check !== false;
+  return blocksTyposquats ? "flag, blocks typosquats" : action;
 }
 
 function numField(v: string): number | undefined {
@@ -558,7 +566,9 @@ export function CurationRulesManager() {
                 const pt = ptById.get(r.id);
                 const effectiveAction = pt
                   ? unknownLabel(pt.action, pt.raw_action)
-                  : r.action;
+                  : r.rule_type === "popularity"
+                    ? popularityAction(r.config ?? {})
+                    : r.action;
                 return (
                   <tr key={r.id}>
                     <td className="px-3 py-2">
@@ -684,49 +694,69 @@ export function CurationRulesManager() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="cr-scope">Scope</Label>
-                  <Select
-                    value={form.scope}
-                    onValueChange={(v) =>
-                      setForm((f) => ({
-                        ...f,
-                        scope: v as "repository" | "global",
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="cr-scope" aria-label="Scope">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="repository">Repository</SelectItem>
-                      <SelectItem value="global">Global</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {editing ? (
+                    <Input id="cr-scope" className="capitalize" value={form.scope} disabled />
+                  ) : (
+                    <Select
+                      value={form.scope}
+                      onValueChange={(v) =>
+                        setForm((f) => ({
+                          ...f,
+                          scope: v as "repository" | "global",
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="cr-scope" aria-label="Scope">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="repository">Repository</SelectItem>
+                        <SelectItem value="global">Global</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="cr-repo">Staging repository</Label>
-                  <Select
-                    value={form.staging_repo_id}
-                    onValueChange={(v) =>
-                      setForm((f) => ({ ...f, staging_repo_id: v }))
-                    }
-                  >
-                    <SelectTrigger
+                  {editing ? (
+                    <Input
                       id="cr-repo"
-                      aria-label="Staging repository"
-                      disabled={form.scope === "global"}
+                      value={repoKey(editing.staging_repo_id) ?? ""}
+                      disabled
+                    />
+                  ) : (
+                    <Select
+                      value={form.staging_repo_id}
+                      onValueChange={(v) =>
+                        setForm((f) => ({ ...f, staging_repo_id: v }))
+                      }
                     >
-                      <SelectValue placeholder="Select a repository" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {stagingRepos.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.key}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      <SelectTrigger
+                        id="cr-repo"
+                        aria-label="Staging repository"
+                        disabled={form.scope === "global"}
+                      >
+                        <SelectValue placeholder="Select a repository" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {stagingRepos.map((r) => (
+                          <SelectItem key={r.id} value={r.id}>
+                            {r.key}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
               </div>
+
+              {/* The update request has neither field (backend UpdateRuleRequest). */}
+              {editing && (
+                <p className="text-xs text-muted-foreground">
+                  Scope and repository cannot be changed. Delete the rule and
+                  create a new one instead.
+                </p>
+              )}
 
               {/* Common: pattern / version / arch */}
               <div className="grid grid-cols-3 gap-3">
@@ -802,11 +832,11 @@ export function CurationRulesManager() {
                     id="cr-priority"
                     type="number"
                     min={0}
-                    value={form.priority}
+                    value={form.priority ?? ""}
                     onChange={(e) =>
                       setForm((f) => ({
                         ...f,
-                        priority: numField(e.target.value) ?? 100,
+                        priority: numField(e.target.value),
                       }))
                     }
                   />

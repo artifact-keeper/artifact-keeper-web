@@ -245,14 +245,32 @@ describe("peersApi", () => {
 
   it("getRepositories returns subscriptions with replication mode", async () => {
     const data = [
-      { repository_id: "repo1", replication_mode: "push", sync_enabled: true },
+      {
+        repository_id: "repo1",
+        replication_mode: "push",
+        sync_enabled: true,
+        replication_schedule: "0 0 3 * * *",
+        replication_filter: { exclude_patterns: ["secret/*"] },
+      },
       { repository_id: "repo2", replication_mode: null, sync_enabled: false },
     ];
     mockGetAssignedRepos.mockResolvedValue({ data, error: undefined });
     const { peersApi } = await import("../replication");
     expect(await peersApi.getRepositories("p1")).toEqual([
-      { repository_id: "repo1", replication_mode: "push", sync_enabled: true },
-      { repository_id: "repo2", replication_mode: null, sync_enabled: false },
+      {
+        repository_id: "repo1",
+        replication_mode: "push",
+        sync_enabled: true,
+        replication_schedule: "0 0 3 * * *",
+        replication_filter: { exclude_patterns: ["secret/*"] },
+      },
+      {
+        repository_id: "repo2",
+        replication_mode: null,
+        sync_enabled: false,
+        replication_schedule: null,
+        replication_filter: null,
+      },
     ]);
   });
 
@@ -282,6 +300,18 @@ describe("peersApi", () => {
         replication_filter: {},
       },
     });
+  });
+
+  it("assignRepository passes a stored filter through (#1433)", async () => {
+    mockAssignRepo.mockResolvedValue({ error: undefined });
+    const { peersApi } = await import("../replication");
+    const filter = { exclude_patterns: ["secret/*"] };
+    await peersApi.assignRepository("p1", {
+      repository_id: "r1",
+      replication_mode: "mirror",
+      replication_filter: filter,
+    });
+    expect(mockAssignRepo.mock.lastCall![0].body.replication_filter).toEqual(filter);
   });
 
   it("assignRepository throws on error", async () => {

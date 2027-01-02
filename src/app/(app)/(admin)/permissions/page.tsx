@@ -121,7 +121,14 @@ const PRINCIPAL_TYPE_LABELS: Record<PermissionPrincipalType, string> = {
   user: "User",
   service_account: "Service Account",
   group: "Group",
+  anonymous: "Anonymous",
 };
+
+/** The address ranges a rule is restricted to; empty when it applies everywhere. */
+function allowedCidrs(p: Permission): string[] {
+  const cidrs = p.conditions?.allowed_cidrs;
+  return Array.isArray(cidrs) ? cidrs : [];
+}
 
 /** Backend cap on `per_page` for the permissions listing */
 const PERMISSIONS_MAX_PER_PAGE = 100;
@@ -290,6 +297,8 @@ export default function PermissionsPage() {
           value: g.id,
           label: g.name,
         }));
+      default:
+        return [];
     }
   }, [form.principal_type, users, serviceAccountsData, groups]);
 
@@ -311,6 +320,7 @@ export default function PermissionsPage() {
   const getPrincipalLabel = useCallback(
     (permission: Permission) =>
       permission.principal_name ??
+      (permission.principal_type === "anonymous" ? "Anyone not signed in" : undefined) ??
       (permission.principal_type === "service_account"
         ? serviceAccountNames.get(permission.principal_id)
         : undefined) ??
@@ -486,6 +496,11 @@ export default function PermissionsPage() {
               {a}
             </span>
           ))}
+          {allowedCidrs(p).length > 0 && (
+            <Badge variant="outline" className="h-auto max-w-xs whitespace-normal text-xs">
+              Only from {allowedCidrs(p).join(", ")}
+            </Badge>
+          )}
         </div>
       ),
     },
@@ -508,18 +523,21 @@ export default function PermissionsPage() {
           className="flex items-center gap-1 justify-end"
           onClick={(e) => e.stopPropagation()}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => handleEdit(p)}
-              >
-                <Pencil className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Edit</TooltipContent>
-          </Tooltip>
+          {/* Nothing to edit: an anonymous rule can only grant read. */}
+          {p.principal_type !== "anonymous" && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => handleEdit(p)}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Edit</TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

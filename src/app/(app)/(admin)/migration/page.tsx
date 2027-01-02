@@ -25,7 +25,7 @@ import {
 import { toast } from "sonner";
 
 import { migrationApi } from "@/lib/api/migration";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import { formatBytes } from "@/lib/utils";
 import type {
   AuthType,
@@ -428,7 +428,14 @@ export default function MigrationPage() {
   // Source repositories for the selected connection — powers the include-repos
   // picker in the Create Migration dialog. Only fetched once a connection is
   // chosen and the dialog is open.
-  const { data: sourceRepos = [] } = useQuery({
+  const {
+    data: sourceRepos = [],
+    isLoading: sourceReposLoading,
+    isError: sourceReposFailed,
+    error: sourceReposError,
+    isFetching: sourceReposFetching,
+    refetch: refetchSourceRepos,
+  } = useQuery({
     queryKey: ["migration", "source-repos", migForm.source_connection_id],
     queryFn: () =>
       migrationApi.listSourceRepositories(migForm.source_connection_id),
@@ -1543,11 +1550,30 @@ export default function MigrationPage() {
                       );
                     })}
                 </div>
+              ) : sourceReposFailed ? (
+                <div role="alert" className="flex items-center justify-between gap-2 text-xs text-destructive">
+                  <span>
+                    The repositories of this connection could not be loaded:{" "}
+                    {toUserMessage(sourceReposError, "unknown error")}. Test the
+                    connection on the Connections tab.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={sourceReposFetching}
+                    onClick={() => refetchSourceRepos()}
+                  >
+                    Retry
+                  </Button>
+                </div>
               ) : (
                 <p className="text-xs text-muted-foreground italic">
-                  {migForm.source_connection_id
-                    ? "No repositories found for this connection."
-                    : "No connection selected."}
+                  {!migForm.source_connection_id
+                    ? "No connection selected."
+                    : sourceReposLoading
+                      ? "Loading repositories..."
+                      : "No repositories found for this connection."}
                 </p>
               )}
             </div>

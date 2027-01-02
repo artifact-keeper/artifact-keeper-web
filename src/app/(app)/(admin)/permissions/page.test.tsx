@@ -1184,6 +1184,27 @@ describe("PermissionsPage", () => {
       });
     });
 
+    it("names an anonymous rule and does not offer to edit it (#1420)", async () => {
+      mockPermissionsApi.list.mockResolvedValue({
+        items: [
+          {
+            ...PERM_1,
+            principal_type: "anonymous",
+            principal_id: "00000000-0000-0000-0000-000000000000",
+            principal_name: undefined,
+            actions: ["read"],
+          },
+        ],
+        pagination: { page: 1, per_page: 1000, total: 1, total_pages: 1 },
+      });
+      renderPage();
+      expect(await screen.findByText("Anyone not signed in")).toBeTruthy();
+      expect(screen.queryByText(/00000000-/)).toBeNull();
+      const tooltips = Array.from(document.querySelectorAll(".tooltip-text"), (t) => t.textContent);
+      expect(tooltips).toContain("Delete");
+      expect(tooltips).not.toContain("Edit");
+    });
+
     it("shows the rule's conditions and keeps them on save (#1355)", async () => {
       const conditions = {
         allowed_cidrs: ["203.0.113.0/24", "10.0.0.0/8"],
@@ -1197,6 +1218,8 @@ describe("PermissionsPage", () => {
       mockPermissionsApi.update.mockResolvedValue(PERM_1);
       renderPage();
       await waitForTableLoaded();
+      // In the list as well (#1523).
+      expect(screen.getByText("Only from 203.0.113.0/24, 10.0.0.0/8")).toBeTruthy();
 
       await user.click(findActionButton("Edit"));
       expect(await screen.findByText("allowed_cidrs: 203.0.113.0/24, 10.0.0.0/8")).toBeTruthy();
@@ -1221,6 +1244,7 @@ describe("PermissionsPage", () => {
       const user = userEvent.setup();
       renderPage();
       await waitForTableLoaded();
+      expect(screen.queryByText(/Only from/)).toBeNull();
       await user.click(findActionButton("Edit"));
       await screen.findByText("Edit Permission");
       expect(screen.queryByText("Conditions")).toBeNull();

@@ -156,6 +156,24 @@ describe("promotionApi", () => {
     expect(out.items[0].id).toBe("a1");
   });
 
+  it("listStagingArtifacts keeps the last promotion (#1431)", async () => {
+    const last_promotion = { target_repo_key: "release", promoted_at: "2026-02-01", status: "promoted" };
+    mockListArtifacts.mockResolvedValue({
+      data: {
+        ...SDK_ARTIFACT_LIST,
+        items: [
+          { ...SDK_ARTIFACT_LIST.items[0], last_promotion },
+          { ...SDK_ARTIFACT_LIST.items[0], last_promotion: null },
+        ],
+      },
+      error: undefined,
+    });
+    const { promotionApi } = await import("../promotion");
+    const out = await promotionApi.listStagingArtifacts("staging-1");
+    expect(out.items[0].last_promotion).toEqual(last_promotion);
+    expect(out.items[1].last_promotion).toBeUndefined();
+  });
+
   it("listStagingArtifacts throws on error", async () => {
     mockListArtifacts.mockResolvedValue({ data: undefined, error: "fail" });
     const { promotionApi } = await import("../promotion");

@@ -271,6 +271,11 @@ function GateFormDialog({
   loading: boolean;
   submitLabel: string;
 }) {
+  // A stored name that no check has can only be removed: it fails every artifact.
+  const unknownChecks = form.required_checks.filter(
+    (c) => !(CHECK_TYPES as readonly string[]).includes(c)
+  );
+
   const toggleCheck = (check: string) => {
     setForm({
       ...form,
@@ -409,7 +414,7 @@ function GateFormDialog({
           <div className="space-y-3">
             <Label className="text-sm font-medium">Required Checks</Label>
             <div className="grid grid-cols-2 gap-2">
-              {CHECK_TYPES.map((check) => (
+              {[...CHECK_TYPES, ...unknownChecks].map((check) => (
                 <label
                   key={check}
                   className="flex items-center gap-2 rounded-md border px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors"
@@ -419,11 +424,16 @@ function GateFormDialog({
                     onCheckedChange={() => toggleCheck(check)}
                   />
                   <span className="text-sm">
-                    {CHECK_TYPE_LABELS[check] ?? check}
+                    {CHECK_TYPE_LABELS[check] ?? `${check} (no such check)`}
                   </span>
                 </label>
               ))}
             </div>
+            <p className="text-xs text-muted-foreground">
+              The gate fails an artifact that has no completed result for a
+              required check. Helm lint runs only for Helm charts, and files in
+              generic repositories have no metadata check.
+            </p>
           </div>
 
           {/* Action */}

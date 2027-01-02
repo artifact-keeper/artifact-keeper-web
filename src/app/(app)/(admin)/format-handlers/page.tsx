@@ -192,7 +192,7 @@ export default function FormatHandlersPage() {
                 role={testResult.valid ? "status" : "alert"}
               >
                 {testResult.valid ? <CheckCircle2 className="size-4 mt-0.5" /> : <XCircle className="size-4 mt-0.5" />}
-                <span>{testResult.valid ? "Valid — the handler parsed this content." : testResult.parse_error || "Invalid content."}</span>
+                <span>{testResult.valid ? "Valid — the handler parsed this content." : testResult.parse_error || testResult.validation_error || "Invalid content."}</span>
               </div>
             )}
           </div>

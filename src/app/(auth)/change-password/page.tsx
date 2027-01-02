@@ -66,8 +66,6 @@ export default function ChangePasswordPage() {
     setIsLoading(true);
     try {
       await changePassword(values.currentPassword, values.newPassword);
-      toast.success("Password changed successfully!");
-      router.push("/");
     } catch (err) {
       if (isPasswordReuseError(err)) {
         form.setError("newPassword", { message: PASSWORD_REUSE_MESSAGE });

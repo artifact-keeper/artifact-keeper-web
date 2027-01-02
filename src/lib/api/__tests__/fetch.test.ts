@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const mockRenewSession = vi.fn();
+const mockGoToPasswordChange = vi.fn();
 vi.mock("@/lib/sdk-client", () => ({
   getActiveInstanceBaseUrl: () => "http://localhost:8080",
   CSRF_HEADER_NAME: "X-Requested-With",
   CSRF_HEADER_VALUE: "XMLHttpRequest",
+  goToPasswordChange: (url: string) => mockGoToPasswordChange(url),
+  renewSession: (...args: unknown[]) => mockRenewSession(...args),
 }));
 
 const mockFetch = vi.fn();
@@ -146,10 +150,52 @@ describe("apiFetch", () => {
     );
   });
 
-  it("throws with status 401 for unauthorized requests", async () => {
-    mockFetch.mockResolvedValue(
-      mockResponse({ ok: false, status: 401, text: "Unauthorized" })
+  it("repeats a request once after the session was refreshed (#1381)", async () => {
+    mockRenewSession.mockResolvedValue(true);
+    mockFetch
+      .mockResolvedValueOnce(new Response("expired", { status: 401 }))
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }));
+
+    const init = { method: "POST", body: '{"a":1}' };
+    await expect(apiFetch("/api/v1/things", init)).resolves.toEqual({ ok: true });
+
+    expect(mockRenewSession).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/things",
+      "expired",
+      expect.any(Number)
     );
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[1]).toEqual(mockFetch.mock.calls[0]);
+  });
+
+  it("leads to the password form on a 428 and does not repeat (#1408)", async () => {
+    mockFetch.mockImplementation(async () => new Response("rotate", { status: 428 }));
+
+    await expect(apiFetch("/api/v1/things")).rejects.toThrow("API error 428: rotate");
+    expect(mockGoToPasswordChange).toHaveBeenCalledWith("http://localhost:8080/api/v1/things");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat a second time when the 401 stays", async () => {
+    mockRenewSession.mockResolvedValue(true);
+    mockFetch.mockImplementation(async () => new Response("still", { status: 401 }));
+
+    await expect(apiFetch("/api/v1/things")).rejects.toThrow("API error 401: still");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not repeat a mutation for any other status", async () => {
+    for (const status of [403, 408, 500, 502, 503]) {
+      mockFetch.mockReset();
+      mockFetch.mockImplementation(async () => new Response("", { status }));
+      await expect(apiFetch("/api/v1/things", { method: "POST" })).rejects.toThrow();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("throws with status 401 when the session cannot be refreshed", async () => {
+    mockRenewSession.mockResolvedValue(false);
+    mockFetch.mockResolvedValue(new Response("Unauthorized", { status: 401 }));
 
     await expect(apiFetch("/api/v1/protected")).rejects.toThrow(
       "API error 401: Unauthorized"

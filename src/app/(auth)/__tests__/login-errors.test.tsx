@@ -9,9 +9,10 @@ import React from "react";
 // ---------------------------------------------------------------------------
 
 const mockPush = vi.fn();
+let search = "";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 
 vi.mock("next/image", () => {
@@ -139,6 +140,7 @@ describe("LoginPage sign-in errors", () => {
     mockListProviders.mockResolvedValue([]);
     mockLdapLogin.mockResolvedValue({ kind: "session" });
     localLoginEnabled = true;
+    search = "";
     authState = {
       login: mockLogin,
       refreshUser: mockRefreshUser,
@@ -153,6 +155,16 @@ describe("LoginPage sign-in errors", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("says that the password was changed only after a change (#1487)", async () => {
+    const { unmount } = render(<LoginPage />);
+    expect(screen.queryByText("Password changed")).not.toBeInTheDocument();
+    unmount();
+
+    search = "password_changed=1";
+    render(<LoginPage />);
+    expect(screen.getByText("Password changed")).toBeInTheDocument();
   });
 
   it("shows generic error for a rejected login", async () => {

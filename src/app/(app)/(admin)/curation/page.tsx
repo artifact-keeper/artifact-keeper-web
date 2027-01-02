@@ -41,8 +41,10 @@ import { CurationRulesManager } from "./_components/curation-rules-manager";
 import { McpCurationQueue } from "./_components/mcp-curation-queue";
 import { ReasonDialog } from "./_components/reason-dialog";
 import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { DataTablePagination } from "@/components/common/data-table-pagination";
 
-const STATUSES = ["pending", "approved", "blocked"] as const;
+// "pending" was not evaluated yet; "review" was, and needs a person to decide.
+const STATUSES = ["pending", "review", "approved", "blocked"] as const;
 
 // useSearchParams() requires a Suspense boundary for static prerendering.
 export default function CurationPage() {
@@ -62,6 +64,8 @@ function CurationPageContent() {
 
   const [pickedRepoId, setRepoId] = useState<string>("");
   const [status, setStatus] = useState<string>("pending");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkAction, setBulkAction] = useState<null | "approve" | "block">(null);
 
@@ -80,12 +84,27 @@ function CurationPageContent() {
   const selectedRepo = curatedRepos.find((r) => r.id === repoId);
   const mcpRepo = selectedRepo && isRemoteMcpRepo(selectedRepo) ? selectedRepo : null;
 
-  const packagesQueryKey = ["curation", repoId, status];
+  const queueEnabled = !!user?.is_admin && repoId !== "" && !mcpRepo;
+  const offset = (page - 1) * pageSize;
   const { data: packages, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: packagesQueryKey,
-    queryFn: () => curationApi.listPackages(repoId, { status }),
-    enabled: !!user?.is_admin && repoId !== "" && !mcpRepo,
+    queryKey: ["curation", repoId, status, page, pageSize],
+    queryFn: () => curationApi.listPackages(repoId, { status, limit: pageSize, offset }),
+    enabled: queueEnabled,
   });
+  // The package list itself comes without a total.
+  const { data: counts } = useQuery({
+    queryKey: ["curation", repoId, "stats"],
+    queryFn: () => curationApi.countByStatus(repoId),
+    enabled: queueEnabled,
+  });
+  // Deciding every package of the last page leaves it empty.
+  if (packages?.length === 0 && page > 1) setPage(page - 1);
+
+  // The selection covers the rows of one page.
+  const goToPage = (next: number) => {
+    setPage(next);
+    setSelected(new Set());
+  };
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["curation", repoId] });
@@ -182,7 +201,7 @@ function CurationPageContent() {
 
         <TabsContent value="queue" className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={repoId} onValueChange={(v) => { setRepoId(v); setSelected(new Set()); }}>
+        <Select value={repoId} onValueChange={(v) => { setRepoId(v); goToPage(1); }}>
           <SelectTrigger className="w-64" aria-label="Curation repository">
             <SelectValue placeholder="Select a repository" />
           </SelectTrigger>
@@ -198,13 +217,15 @@ function CurationPageContent() {
         {!mcpRepo && (
           <>
 
-        <Select value={status} onValueChange={(v) => { setStatus(v); setSelected(new Set()); }}>
+        <Select value={status} onValueChange={(v) => { setStatus(v); goToPage(1); }}>
           <SelectTrigger className="w-40" aria-label="Status filter">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {STATUSES.map((s) => (
-              <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
+              <SelectItem key={s} value={s} className="capitalize">
+                {counts ? `${s} (${counts[s] ?? 0})` : s}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -335,6 +356,17 @@ function CurationPageContent() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {!isLoading && !isError && rows.length > 0 && (
+        <DataTablePagination
+          // Without the count, a full page may have another one after it.
+          total={counts?.[status] ?? offset + rows.length + (rows.length === pageSize ? 1 : 0)}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={goToPage}
+          onPageSizeChange={(size) => { setPageSize(size); goToPage(1); }}
+        />
       )}
 
         </>

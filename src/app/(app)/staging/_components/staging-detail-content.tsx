@@ -19,7 +19,6 @@ import {
 
 import { repositoriesApi } from "@/lib/api/repositories";
 import { promotionApi } from "@/lib/api/promotion";
-import type { Artifact } from "@/types";
 import type { StagingArtifact, PolicyViolation } from "@/types/promotion";
 import { POLICY_STATUS_COLORS, SEVERITY_COLORS } from "@/types/promotion";
 import { formatBytes } from "@/lib/utils";
@@ -69,18 +68,12 @@ interface StagingDetailContentProps {
   standalone?: boolean;
 }
 
-// Transform base artifact to staging artifact with mock policy status
-function toStagingArtifact(artifact: Artifact, rejected?: Set<string>): StagingArtifact {
-  // In a real implementation, policy_status would come from the backend
-  // For now we'll derive it based on artifact metadata if available
-  const policyStatus = artifact.metadata?.policy_status as StagingArtifact["policy_status"] | undefined;
-  return {
-    ...artifact,
-    policy_status: rejected?.has(`${artifact.id}:${artifact.checksum_sha256}`)
-      ? "rejected"
-      : policyStatus ?? "pending",
-    policy_result: artifact.metadata?.policy_result as StagingArtifact["policy_result"] | undefined,
-  };
+/** The review state of a listed artifact; "pending" still needs a decision. */
+function toStagingArtifact(artifact: StagingArtifact, rejected?: Set<string>): StagingArtifact {
+  let status: StagingArtifact["policy_status"] = "pending";
+  if (rejected?.has(`${artifact.id}:${artifact.checksum_sha256}`)) status = "rejected";
+  else if (artifact.last_promotion) status = "promoted";
+  return { ...artifact, policy_status: status };
 }
 
 export function StagingDetailContent({
@@ -88,7 +81,7 @@ export function StagingDetailContent({
   standalone = false,
 }: StagingDetailContentProps) {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   // search / pagination
   const [searchQuery, setSearchQuery] = useState("");
@@ -118,7 +111,7 @@ export function StagingDetailContent({
       promotionApi.listStagingArtifacts(repoKey, {
         page,
         per_page: pageSize,
-        path_prefix: searchQuery || undefined,
+        q: searchQuery.trim() || undefined,
       }),
     enabled: !!repoKey,
   });
@@ -140,8 +133,10 @@ export function StagingDetailContent({
     [artifacts, selectedIds]
   );
 
-  const allSelected = artifacts.length > 0 && selectedIds.size === artifacts.length;
-  const someSelected = selectedIds.size > 0 && selectedIds.size < artifacts.length;
+  // Counted from what the dialogs get, so a button never promises more.
+  const selectedCount = selectedArtifacts.length;
+  const allSelected = artifacts.length > 0 && selectedCount === artifacts.length;
+  const someSelected = selectedCount > 0 && selectedCount < artifacts.length;
 
   // --- handlers ---
   function toggleSetItem(setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) {
@@ -177,6 +172,12 @@ export function StagingDetailContent({
   const clearSelection = useCallback(() => {
     setSelectedIds(new Set());
   }, []);
+
+  // The selection covers the rows on screen only.
+  const goToPage = (next: number) => {
+    setPage(next);
+    clearSelection();
+  };
 
   // --- loading / not found ---
   if (repoLoading) {
@@ -308,26 +309,31 @@ export function StagingDetailContent({
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  setPage(1);
+                  goToPage(1);
                 }}
               />
             </div>
-            {isAuthenticated && (
+            {isAuthenticated && !user?.is_admin && (
+              <p className="text-sm text-muted-foreground">
+                Only administrators can promote or reject artifacts here.
+              </p>
+            )}
+            {user?.is_admin && (
               <div className="flex items-center gap-2">
                 <Button
                   variant="destructive"
                   onClick={() => setRejectionOpen(true)}
-                  disabled={selectedIds.size === 0}
+                  disabled={selectedCount === 0}
                 >
                   <XCircle className="size-4" />
-                  Reject ({selectedIds.size})
+                  Reject ({selectedCount})
                 </Button>
                 <Button
                   onClick={() => setPromotionOpen(true)}
-                  disabled={selectedIds.size === 0}
+                  disabled={selectedCount === 0}
                 >
                   <ArrowUpRight className="size-4" />
-                  Promote ({selectedIds.size})
+                  Promote ({selectedCount})
                 </Button>
               </div>
             )}
@@ -344,7 +350,11 @@ export function StagingDetailContent({
           ) : artifacts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-md">
               <Package className="size-8 mb-2 opacity-50" />
-              <p className="text-sm">No artifacts in this staging repository.</p>
+              <p className="text-sm">
+                {searchQuery.trim()
+                  ? "No artifacts match your search."
+                  : "No artifacts in this staging repository."}
+              </p>
             </div>
           ) : (
             <div className="rounded-md border">
@@ -367,7 +377,7 @@ export function StagingDetailContent({
                     <TableHead>Name</TableHead>
                     <TableHead>Version</TableHead>
                     <TableHead>Size</TableHead>
-                    <TableHead>Policy Status</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead>Created</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -399,7 +409,7 @@ export function StagingDetailContent({
                   variant="outline"
                   size="sm"
                   disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
+                  onClick={() => goToPage(page - 1)}
                 >
                   Previous
                 </Button>
@@ -407,7 +417,7 @@ export function StagingDetailContent({
                   variant="outline"
                   size="sm"
                   disabled={page >= totalPages}
-                  onClick={() => setPage(page + 1)}
+                  onClick={() => goToPage(page + 1)}
                 >
                   Next
                 </Button>
@@ -467,6 +477,7 @@ function ArtifactRow({
     warning: <AlertTriangle className="size-3.5 text-yellow-500" />,
     pending: <Clock className="size-3.5 text-gray-500" />,
     rejected: <XCircle className="size-3.5 text-red-500" />,
+    promoted: <CheckCircle className="size-3.5 text-green-500" />,
   };
 
   return (
@@ -519,6 +530,9 @@ function ArtifactRow({
               {statusIcon[artifact.policy_status ?? "pending"]}
               <span className="ml-1">
                 {POLICY_STATUS_LABELS[artifact.policy_status ?? "pending"]}
+                {artifact.policy_status === "promoted" &&
+                  artifact.last_promotion?.target_repo_key &&
+                  ` to ${artifact.last_promotion.target_repo_key}`}
               </span>
             </Badge>
           </TableCell>

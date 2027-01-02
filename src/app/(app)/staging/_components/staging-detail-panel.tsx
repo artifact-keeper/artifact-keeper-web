@@ -11,7 +11,8 @@ export function StagingDetailPanel({ repoKey }: StagingDetailPanelProps) {
   return (
     <ScrollArea className="h-full">
       <div className="p-4">
-        <StagingDetailContent repoKey={repoKey} />
+        {/* keyed: page, search and selection belong to one repository */}
+        <StagingDetailContent key={repoKey} repoKey={repoKey} />
       </div>
     </ScrollArea>
   );

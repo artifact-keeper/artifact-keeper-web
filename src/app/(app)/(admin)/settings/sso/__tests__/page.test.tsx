@@ -987,4 +987,19 @@ describe("SSO OIDC identity provider sign-out settings (#1272)", () => {
     expect(payload.attribute_mapping).not.toHaveProperty("post_logout_redirect_uri");
     expect(payload.attribute_mapping).not.toHaveProperty("admin_group");
   });
+
+  it("removes an emptied claim, so that the default applies (#1498)", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: /Edit OIDC provider Corporate IdP/i }),
+    );
+    await user.clear(await screen.findByLabelText("Username Claim"));
+    await user.click(screen.getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() => expect(mockSsoApi.updateOidc).toHaveBeenCalledTimes(1));
+    const [, payload] = mockSsoApi.updateOidc.mock.calls[0];
+    expect(payload.attribute_mapping.username_claim).toBeNull();
+    expect(payload.attribute_mapping.email_claim).toBe("email");
+  });
 });

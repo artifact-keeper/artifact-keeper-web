@@ -32,6 +32,19 @@ describe("toUserMessage", () => {
     );
   });
 
+  it("shows the backend's message of an ApiError, not the raw JSON (#1471)", () => {
+    const body = '{"code":"VALIDATION_ERROR","message":"SMTP is not configured."}';
+    const err = Object.assign(new Error(`API error 400: ${body}`), { status: 400, body });
+    expect(toUserMessage(err, FALLBACK)).toBe("SMTP is not configured.");
+  });
+
+  it("keeps the ApiError text when the body is not JSON with a message", () => {
+    for (const body of ["<html>", '{"code":"X"}', '{"message":""}', ""]) {
+      const err = Object.assign(new Error(`API error 400: ${body}`), { status: 400, body });
+      expect(toUserMessage(err, FALLBACK)).toBe(`API error 400: ${body}`);
+    }
+  });
+
   // ---- 2. Plain strings ----
 
   it("returns a non-empty string directly", () => {
@@ -433,10 +446,9 @@ describe("apiErrorHint", () => {
     expect(apiErrorHint({ status: 451 })).toMatch(/publish-age/i);
   });
 
-  it("explains the Maven unique-snapshot republish conflict", () => {
-    expect(
-      toUserMessage({ status: 409, error: "Artifact already exists" }, FALLBACK),
-    ).toMatch(/immutable/i);
+  it("keeps the server's message for an artifact that exists already (#1493)", () => {
+    const message = "Artifact already exists in target repository: cookie/0.4.0/cookie-0.4.0.tgz";
+    expect(toUserMessage({ status: 409, error: message }, FALLBACK)).toBe(message);
   });
 
   it("explains a duplicate SAML name or slug", () => {

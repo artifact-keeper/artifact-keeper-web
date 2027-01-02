@@ -26,6 +26,7 @@ vi.mock("@/providers/auth-provider", () => ({
 // ---------------------------------------------------------------------------
 
 import { RequireAuth } from "../require-auth";
+import { holdLoginRedirects, releaseLoginRedirects } from "@/lib/silent-sso";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -63,6 +64,23 @@ describe("RequireAuth", () => {
       </RequireAuth>
     );
     expect(screen.getByTestId("content")).toBeInTheDocument();
+  });
+
+  it("waits for a silent SSO attempt before the redirect to /login (#1382)", () => {
+    mockUseAuth.mockReturnValue(defaultAuth({ isAuthenticated: false }));
+    holdLoginRedirects();
+    render(<RequireAuth>Protected</RequireAuth>);
+    expect(mockReplace).not.toHaveBeenCalled();
+    releaseLoginRedirects();
+    expect(mockReplace).toHaveBeenCalledWith("/login");
+  });
+
+  it("drops the waiting redirect when the page is left", () => {
+    mockUseAuth.mockReturnValue(defaultAuth({ isAuthenticated: false }));
+    holdLoginRedirects();
+    render(<RequireAuth>Protected</RequireAuth>).unmount();
+    releaseLoginRedirects();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("redirects to /login when not authenticated", () => {

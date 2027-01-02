@@ -221,4 +221,11 @@ describe("SigningPage", () => {
     expect(api.revokeKey).toHaveBeenCalledWith("k1");
     expect(api.deleteKey).toHaveBeenCalledWith("k1");
   });
+  it("offers neither Rotate nor Revoke for an inactive key (#1509)", () => {
+    queryResponse = { data: [{ ...KEY, is_active: false }], isLoading: false };
+    render(<SigningPage />);
+    expect(screen.getByRole("button", { name: `Delete ${KEY.name}` })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Rotate ${KEY.name}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Revoke ${KEY.name}` })).not.toBeInTheDocument();
+  });
 });
