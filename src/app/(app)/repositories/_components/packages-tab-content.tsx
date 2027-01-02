@@ -12,6 +12,7 @@ import {
   FolderTree,
   GitBranch,
   FileJson,
+  ExternalLink,
 } from "lucide-react";
 
 import { packagesApi } from "@/lib/api/packages";
@@ -242,6 +243,16 @@ function CatalogPackagesTab({
 
 // --- Package Detail View (drill-down) ---
 
+function packageHomepage(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value.trim())) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password) return url.href;
+  } catch {
+    // Malformed package metadata should not prevent the overview from loading.
+  }
+}
+
 function PackageDetailView({
   pkg,
   versions,
@@ -263,9 +274,10 @@ function PackageDetailView({
   const { data: formatHandlers } = useFormatHandlers();
   // Hidden when the backend has no observed count (#1085).
   const downloads = formatPackageDownloads(pkg.download_count);
-  const license = (pkg.metadata as Record<string, unknown> | undefined)?.license as string | undefined;
-  const author = (pkg.metadata as Record<string, unknown> | undefined)?.author as string | undefined;
-  const meta = pkg.metadata as Record<string, unknown> | undefined;
+  const meta = pkg.metadata;
+  const license = typeof meta?.license === "string" ? meta.license : undefined;
+  const author = typeof meta?.author === "string" ? meta.author : undefined;
+  const homepage = packageHomepage(meta?.homepage_url);
 
   return (
     <div className="space-y-6">
@@ -330,7 +342,20 @@ function PackageDetailView({
 
           {/* Metadata grid */}
           <div>
-            <h4 className="text-sm font-medium mb-2">Details</h4>
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="text-sm font-medium">Details</h4>
+              {homepage && (
+                <a
+                  href={homepage}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  Homepage
+                  <ExternalLink aria-hidden="true" className="size-3.5" />
+                </a>
+              )}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <MetadataItem label="Format" value={repositoryFormat} />
               <MetadataItem label="Repository" value={pkg.repository_key} />

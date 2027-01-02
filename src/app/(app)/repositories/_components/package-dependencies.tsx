@@ -5,6 +5,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 
+import { SafeText } from "@/components/common/safe-text";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -19,6 +20,54 @@ interface Dependency {
   name: string;
   version: string;
   scope?: string;
+  marker?: string;
+}
+
+// Older catalogs also use structured entries in the generic dependency fields.
+function pypiEntry(value: unknown): Dependency[] {
+  if (typeof value === "string") return pypiRequirement(value);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const entry = value as Record<string, unknown>;
+  const name = entry.name ?? entry.id;
+  if (typeof name !== "string" || !name.trim()) return [];
+  return [{
+    name: name.trim(),
+    version: typeof entry.version === "string" && entry.version.trim() ? entry.version : "*",
+    scope: typeof entry.scope === "string" && entry.scope.trim() ? entry.scope : "runtime",
+  }];
+}
+
+// Split PyPI requirements for display only. Markers depend on the target
+// environment, so show the original expression without evaluating it.
+function pypiRequirement(value: unknown): Dependency[] {
+  if (typeof value !== "string") return [];
+  const requirement = value.trim();
+  const match = /^([a-z0-9][a-z0-9._-]*)(?:\s*(\[[a-z0-9._,\s-]*\]))?/i.exec(requirement);
+  if (!match || !/[a-z0-9]$/i.test(match[1])) return [];
+
+  const name = match[1] + (match[2] ?? "");
+  const rest = requirement.slice(match[0].length).trim();
+  // A direct reference can include semicolons in the URL. Its marker
+  // separator has to be preceded by whitespace.
+  const direct = rest.startsWith("@");
+  const separator = rest.search(direct ? /(?<=\s);/ : /;/);
+  const marker = separator < 0 ? undefined : rest.slice(separator + 1).trim();
+  if (marker === "") return [];
+
+  let version = separator < 0 ? rest : rest.slice(0, separator).trim();
+  if (direct) {
+    if (!/^@\s*\S+$/.test(version)) return [];
+  } else if (version) {
+    if (version.startsWith("(") && version.endsWith(")")) {
+      version = version.slice(1, -1).trim();
+    }
+    const parts = version.replace(/,$/, "").split(",");
+    if (!parts.every((part) => /^(?:===?|!=|~=|[<>]=?)\s*(?:\d+!)?[^\s,();=<>!~]+$/.test(part.trim()))) {
+      return [];
+    }
+  }
+
+  return [{ name, version: version || "*", scope: marker ? "conditional" : "runtime", marker }];
 }
 
 /** Known metadata keys that contain dependency information, keyed by format. */
@@ -37,17 +86,6 @@ const DEP_EXTRACTORS: Record<string, (meta: Record<string, unknown>) => Dependen
     add(m.peerDependencies ?? m.peer_dependencies, "peer");
     add(m.optionalDependencies ?? m.optional_dependencies, "optional");
     return deps;
-  },
-  pypi: (m) => {
-    const raw = m.requires_dist ?? m.dependencies;
-    if (Array.isArray(raw)) {
-      return raw.map((d: string) => {
-        const parts = d.split(/[;(]/);
-        const nameVer = (parts[0] ?? d).trim().split(/\s+/);
-        return { name: nameVer[0], version: nameVer[1] ?? "*", scope: "runtime" };
-      });
-    }
-    return [];
   },
   cargo: (m) => {
     const deps: Dependency[] = [];
@@ -136,6 +174,20 @@ function extractDependencies(
 ): Dependency[] {
   if (!metadata) return [];
 
+  if (format === "pypi") {
+    for (const key of ["requires_dist", "dependencies", "requires", "deps"]) {
+      const raw = metadata[key];
+      const parse = key === "requires_dist" ? pypiRequirement : pypiEntry;
+      const deps = Array.isArray(raw)
+        ? raw.flatMap(parse)
+        : key !== "requires_dist" && raw && typeof raw === "object"
+          ? Object.entries(raw).flatMap(([name, version]) => pypiEntry({ name, version }))
+          : pypiRequirement(raw);
+      if (deps.length) return deps;
+    }
+    return [];
+  }
+
   // Try format-specific extractor first
   const extractor = DEP_EXTRACTORS[format];
   if (extractor) {
@@ -220,21 +272,30 @@ export function PackageDependencies({ format, metadata }: PackageDependenciesPro
               <TableCell>
                 <div className="flex items-center gap-2">
                   <PackageIcon className="size-3.5 text-muted-foreground shrink-0" />
-                  <span className="text-sm font-medium">{dep.name}</span>
+                  <SafeText className="text-sm font-medium" value={String(dep.name)} />
                 </div>
               </TableCell>
               <TableCell>
-                <code className="text-xs font-mono text-muted-foreground">
-                  {dep.version}
-                </code>
+                <SafeText
+                  as="code"
+                  className="text-xs font-mono text-muted-foreground whitespace-normal break-all"
+                  value={String(dep.version)}
+                />
               </TableCell>
               <TableCell>
                 <Badge
                   variant="secondary"
                   className={`text-[10px] font-normal ${SCOPE_COLORS[dep.scope ?? "runtime"] ?? ""}`}
                 >
-                  {dep.scope ?? "runtime"}
+                  <SafeText value={String(dep.scope ?? "runtime")} />
                 </Badge>
+                {dep.marker && (
+                  <SafeText
+                    as="code"
+                    className="mt-1 block whitespace-normal break-words text-xs text-muted-foreground"
+                    value={dep.marker}
+                  />
+                )}
               </TableCell>
             </TableRow>
           ))}
