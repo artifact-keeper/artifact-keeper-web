@@ -147,6 +147,20 @@ export default function ApprovalsPage() {
     enabled: !!user?.is_admin && activeTab === "history",
   });
 
+  // One row each: only the total is read.
+  const { data: approvedTotal } = useQuery({
+    queryKey: ["approvals", "total", "approved"],
+    queryFn: () => approvalsApi.listHistory({ status: "approved", per_page: 1 }),
+    select: (data) => data.pagination.total,
+    enabled: !!user?.is_admin,
+  });
+  const { data: rejectedTotal } = useQuery({
+    queryKey: ["approvals", "total", "rejected"],
+    queryFn: () => approvalsApi.listHistory({ status: "rejected", per_page: 1 }),
+    select: (data) => data.pagination.total,
+    enabled: !!user?.is_admin,
+  });
+
   const pendingItems = pendingData?.items ?? [];
   const historyItems = historyData?.items ?? [];
   const pendingTotal = pendingData?.pagination?.total ?? 0;
@@ -393,13 +407,13 @@ export default function ApprovalsPage() {
           <StatCard
             icon={CheckCircle2}
             label="Approved"
-            value={historyData?.items?.filter((i) => i.status === "approved").length ?? 0}
+            value={approvedTotal ?? "-"}
             color="green"
           />
           <StatCard
             icon={XCircle}
             label="Rejected"
-            value={historyData?.items?.filter((i) => i.status === "rejected").length ?? 0}
+            value={rejectedTotal ?? "-"}
             color="red"
           />
         </div>

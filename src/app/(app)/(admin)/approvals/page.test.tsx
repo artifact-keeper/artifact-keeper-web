@@ -69,4 +69,13 @@ describe("ApprovalsPage", () => {
     expect(await screen.findByText("artifact-a1")).toBeInTheDocument();
     expect(screen.queryByText("No pending approvals")).not.toBeInTheDocument();
   });
+
+  it("counts all approved and rejected requests before History is opened (#1507)", async () => {
+    api.listHistory.mockImplementation(async (params: Params) =>
+      served(params.status === "approved" ? 31 : 24, params),
+    );
+    renderPage();
+    expect(await screen.findByText("31")).toBeInTheDocument();
+    expect(await screen.findByText("24")).toBeInTheDocument();
+  });
 });
