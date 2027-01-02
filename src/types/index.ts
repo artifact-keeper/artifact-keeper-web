@@ -330,6 +330,11 @@ export interface VirtualRepoMember {
 
 export interface VirtualMembersResponse {
   members: VirtualRepoMember[];
+  /**
+   * Why the list is empty for this caller (`X-AK-Virtual-Members-Notice`). Also
+   * sent for a repository without members, so it must be shown as it is.
+   */
+  notice?: string;
 }
 
 export interface Artifact {

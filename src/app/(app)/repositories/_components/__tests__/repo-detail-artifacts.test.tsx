@@ -324,3 +324,21 @@ describe("downloading a hosted file (#1410)", () => {
     expect(h.artifacts.downloadRefusal).not.toHaveBeenCalled();
   });
 });
+
+describe("a virtual repository without a readable member (#1412)", () => {
+  const notice = "No member of this virtual repository is readable by you.";
+
+  it.each(["generic", "maven", "docker"])("shows the server's explanation (%s)", async (format) => {
+    h.artifacts.listGrouped.mockResolvedValue(page([], 0, { components: [], docker_tags: [] }));
+    h.repositories.listMembers.mockResolvedValue({ members: [], notice });
+    renderRepo({ format, repo_type: "virtual" });
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+  });
+
+  it("keeps the normal text without a notice, and asks only for a virtual", async () => {
+    h.artifacts.listGrouped.mockResolvedValue(page([], 0));
+    renderRepo();
+    expect(await screen.findByText("No artifacts in this repository.")).toBeInTheDocument();
+    expect(h.repositories.listMembers).not.toHaveBeenCalled();
+  });
+});

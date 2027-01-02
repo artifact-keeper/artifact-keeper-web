@@ -196,10 +196,16 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
 
       {sortedMembers.length === 0 ? (
         <div className="border rounded-lg p-6 text-center text-muted-foreground">
-          <p className="text-sm">No member repositories configured.</p>
-          <p className="text-xs mt-1">
-            Add local or remote repositories to aggregate their artifacts.
-          </p>
+          {membersData?.notice ? (
+            <p className="text-sm">{membersData.notice}</p>
+          ) : (
+            <>
+              <p className="text-sm">No member repositories configured.</p>
+              <p className="text-xs mt-1">
+                Add local or remote repositories to aggregate their artifacts.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div className="border rounded-lg divide-y">

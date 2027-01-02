@@ -584,8 +584,13 @@ export const repositoriesApi = {
 
   // Virtual repository member management
   listMembers: async (repoKey: string): Promise<VirtualMembersResponse> => {
-    const data = await unwrap(listVirtualMembers({ path: { key: repoKey } }));
-    return adaptVirtualMembersList(assertData(data, 'repositoriesApi.listMembers'));
+    const request = listVirtualMembers({ path: { key: repoKey } });
+    const data = await unwrap(request);
+    const { response } = await request;
+    return {
+      ...adaptVirtualMembersList(assertData(data, 'repositoriesApi.listMembers')),
+      notice: response?.headers.get('X-AK-Virtual-Members-Notice') ?? undefined,
+    };
   },
 
   addMember: async (repoKey: string, memberKey: string, priority?: number): Promise<VirtualRepoMember> => {

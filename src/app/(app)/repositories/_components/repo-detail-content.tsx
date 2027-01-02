@@ -426,6 +426,15 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     enabled: !!repoKey && (!isTreeView || searchQuery.trim().length > 0),
   });
 
+  // The server says why a virtual repository is empty for a caller who can read
+  // none of its members (#1412). Same query as the Members tab.
+  const { data: virtualMembers } = useQuery({
+    queryKey: ["virtual-members", repoKey],
+    queryFn: () => repositoriesApi.listMembers(repoKey),
+    enabled: isAuthenticated && repoType === "virtual",
+  });
+  const emptyNotice = virtualMembers?.notice;
+
   // --- quarantine state for the artifact in the detail dialog ---
   //
   // Every current artifact payload (listing, by-id, by-path) carries the
@@ -1631,7 +1640,10 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 setPage(1);
               }}
               onFileSelect={showDetailByPath}
-              emptyMessage="No Maven components could be grouped — switch to flat view to see raw files."
+              emptyMessage={
+                emptyNotice ??
+                "No Maven components could be grouped — switch to flat view to see raw files."
+              }
             />
           ) : isTreeView ? (
             searchQuery.trim().length > 0 ? (
@@ -1647,7 +1659,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                   setPage(1);
                 }}
                 loading={artifactsLoading}
-                emptyMessage="No artifacts match your search."
+                emptyMessage={emptyNotice ?? "No artifacts match your search."}
                 rowKey={(a) => a.id}
                 onRowClick={showDetail}
               />
@@ -1656,7 +1668,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 repositoryKey={repoKey}
                 onFileSelect={showDetailByPath}
                 selectedPath={selectedArtifact?.path ?? null}
-                emptyMessage="No artifacts in this repository."
+                emptyMessage={emptyNotice ?? "No artifacts in this repository."}
               />
             )
           ) : isDockerGrouped ? (
@@ -1687,6 +1699,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                   : undefined
               }
               scanPending={scanArtifactMutation.isPending}
+              emptyMessage={emptyNotice}
             />
           ) : (
             <DataTable
@@ -1701,7 +1714,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
                 setPage(1);
               }}
               loading={artifactsLoading}
-              emptyMessage="No artifacts in this repository."
+              emptyMessage={emptyNotice ?? "No artifacts in this repository."}
               rowKey={(a) => a.id}
               onRowClick={showDetail}
             />

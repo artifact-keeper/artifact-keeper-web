@@ -17,10 +17,13 @@ describe("artifact requests as the server receives them", () => {
     const fetchMock = vi.fn(async (input: Request) => {
       const url = new URL(input.url);
       received.push({ method: input.method, url, body: await input.text() });
-      const body = { ticket: "tk", items: [{ id: "a1", path: "docs/c#1.txt" }], pagination: {} };
+      const body = { ticket: "tk", items: [{ id: "a1", path: "docs/c#1.txt" }], pagination: {}, members: [] };
       return new Response(JSON.stringify(body), {
         status: 200,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-AK-Virtual-Members-Notice": "No member is readable by you.",
+        },
       });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -46,5 +49,13 @@ describe("artifact requests as the server receives them", () => {
     expect((await api.findRow("g", "docs/c#1.txt"))?.id).toBe("a1");
     expect(received[0].url.pathname).toBe("/api/v1/repositories/g/artifacts");
     expect(received[0].url.searchParams.get("path_prefix")).toBe("docs/c#1.txt");
+  });
+
+  it("reads the notice header of an empty member list (#1412)", async () => {
+    const { repositoriesApi } = await import("@/lib/api/repositories");
+    expect(await repositoriesApi.listMembers("v")).toEqual({
+      members: [],
+      notice: "No member is readable by you.",
+    });
   });
 });

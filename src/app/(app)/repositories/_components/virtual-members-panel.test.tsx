@@ -95,6 +95,13 @@ describe("VirtualMembersPanel", () => {
     expect(screen.queryByTestId("conda-name-ownership-note")).not.toBeInTheDocument();
   });
 
+  it("shows the server's explanation for an empty list (#1412)", async () => {
+    mockListMembers.mockResolvedValue({ members: [], notice: "No member is readable by you." });
+    renderPanel("npm");
+    expect(await screen.findByText("No member is readable by you.")).toBeInTheDocument();
+    expect(screen.queryByText("No member repositories configured.")).not.toBeInTheDocument();
+  });
+
   it("labels a local member as hosted and leaves other types as sent", () => {
     expect(memberTypeLabel("local")).toBe("hosted");
     expect(memberTypeLabel("remote")).toBe("remote");
