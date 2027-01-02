@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test';
+import { expectForbidden } from './role-access';
 
 /**
  * Network stubs for the MCP approval queue on /curation (artifact-keeper#5253
@@ -156,15 +157,7 @@ export async function stubMcpCuration(page: Page) {
 export async function expectMcpCurationDenied(page: Page) {
   const { catalogReads } = await stubMcpCuration(page);
   await page.goto(`/curation?repo=${MCP_REMOTE_KEY}`);
-  await page.waitForLoadState('domcontentloaded');
-  // RequireAdmin redirects once the session is known, so poll for it.
-  await expect
-    .poll(async () => {
-      const url = page.url();
-      const body = (await page.textContent('body')) ?? '';
-      return url.includes('/error/403') || url.includes('/login') || /administrator access|forbidden|denied/i.test(body);
-    })
-    .toBe(true);
+  await expectForbidden(page);
   await expect(page.getByRole('button', { name: /Approve namespace/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: `Approve ${MCP_PENDING[0].name}` })).toHaveCount(0);
   expect(catalogReads).toEqual([]);
