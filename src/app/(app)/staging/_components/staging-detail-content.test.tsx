@@ -103,3 +103,23 @@ describe("StagingDetailPanel (#1429)", () => {
     expect(await screen.findByPlaceholderText("Search artifacts...")).toHaveValue("");
   });
 });
+
+describe("StagingDetailContent selection (#1511)", () => {
+  it("clears the selection when the page or the search changes", async () => {
+    mockTwoPages();
+    renderContent();
+    fireEvent.click(await screen.findByLabelText("Select rejected.bin"));
+    expect(screen.getByRole("button", { name: "Reject (1)" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("replaced.bin");
+    expect(screen.getByRole("button", { name: "Reject (0)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Promote (0)" })).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText("Select replaced.bin"));
+    fireEvent.change(screen.getByPlaceholderText("Search artifacts..."), { target: { value: "r" } });
+    fireEvent.change(screen.getByPlaceholderText("Search artifacts..."), { target: { value: "" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await screen.findByText("replaced.bin");
+    expect(screen.getByLabelText("Select replaced.bin")).not.toBeChecked();
+  });
+});

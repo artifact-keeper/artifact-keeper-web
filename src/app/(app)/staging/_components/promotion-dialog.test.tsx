@@ -119,6 +119,13 @@ describe("PromotionDialog release-target linking (#658)", () => {
     );
   });
 
+  it("cannot promote an empty selection (#1511)", async () => {
+    mockGetReleaseTarget.mockResolvedValue(LINKED);
+    renderDialog([]);
+    await screen.findByText("Linked release target");
+    expect(screen.getByRole("button", { name: "Promote" })).toBeDisabled();
+  });
+
   it("falls back to the free picker when no target is linked", async () => {
     mockGetReleaseTarget.mockResolvedValue(UNLINKED);
     renderDialog();

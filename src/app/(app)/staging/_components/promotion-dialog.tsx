@@ -338,6 +338,7 @@ export function PromotionDialog({
             onClick={handlePromote}
             disabled={
               promoteMutation.isPending ||
+              selectedArtifacts.length === 0 ||
               !(lockedKey ?? targetRepo) ||
               (hasBlockingViolations && !skipPolicyCheck)
             }

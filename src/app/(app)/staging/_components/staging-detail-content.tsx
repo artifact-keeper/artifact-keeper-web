@@ -140,8 +140,10 @@ export function StagingDetailContent({
     [artifacts, selectedIds]
   );
 
-  const allSelected = artifacts.length > 0 && selectedIds.size === artifacts.length;
-  const someSelected = selectedIds.size > 0 && selectedIds.size < artifacts.length;
+  // Counted from what the dialogs get, so a button never promises more.
+  const selectedCount = selectedArtifacts.length;
+  const allSelected = artifacts.length > 0 && selectedCount === artifacts.length;
+  const someSelected = selectedCount > 0 && selectedCount < artifacts.length;
 
   // --- handlers ---
   function toggleSetItem(setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) {
@@ -177,6 +179,12 @@ export function StagingDetailContent({
   const clearSelection = useCallback(() => {
     setSelectedIds(new Set());
   }, []);
+
+  // The selection covers the rows on screen only.
+  const goToPage = (next: number) => {
+    setPage(next);
+    clearSelection();
+  };
 
   // --- loading / not found ---
   if (repoLoading) {
@@ -308,7 +316,7 @@ export function StagingDetailContent({
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  setPage(1);
+                  goToPage(1);
                 }}
               />
             </div>
@@ -317,17 +325,17 @@ export function StagingDetailContent({
                 <Button
                   variant="destructive"
                   onClick={() => setRejectionOpen(true)}
-                  disabled={selectedIds.size === 0}
+                  disabled={selectedCount === 0}
                 >
                   <XCircle className="size-4" />
-                  Reject ({selectedIds.size})
+                  Reject ({selectedCount})
                 </Button>
                 <Button
                   onClick={() => setPromotionOpen(true)}
-                  disabled={selectedIds.size === 0}
+                  disabled={selectedCount === 0}
                 >
                   <ArrowUpRight className="size-4" />
-                  Promote ({selectedIds.size})
+                  Promote ({selectedCount})
                 </Button>
               </div>
             )}
@@ -399,7 +407,7 @@ export function StagingDetailContent({
                   variant="outline"
                   size="sm"
                   disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
+                  onClick={() => goToPage(page - 1)}
                 >
                   Previous
                 </Button>
@@ -407,7 +415,7 @@ export function StagingDetailContent({
                   variant="outline"
                   size="sm"
                   disabled={page >= totalPages}
-                  onClick={() => setPage(page + 1)}
+                  onClick={() => goToPage(page + 1)}
                 >
                   Next
                 </Button>

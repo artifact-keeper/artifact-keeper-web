@@ -136,7 +136,7 @@ export function RejectionDialog({
           <Button
             variant="destructive"
             onClick={handleReject}
-            disabled={rejectMutation.isPending || !reason.trim()}
+            disabled={rejectMutation.isPending || !reason.trim() || selectedArtifacts.length === 0}
           >
             {rejectMutation.isPending ? "Rejecting..." : "Reject Artifact"}
           </Button>
