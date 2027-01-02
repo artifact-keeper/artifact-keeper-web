@@ -308,7 +308,9 @@ export function SearchContent() {
             name: a.name,
             path: a.path,
             repository_key: a.repository_key,
-            format: a.content_type,
+            // The checksum endpoint does not return the repository format, and
+            // the content type is not one.
+            format: undefined,
             version: a.version,
             size_bytes: a.size_bytes,
             created_at: a.created_at,

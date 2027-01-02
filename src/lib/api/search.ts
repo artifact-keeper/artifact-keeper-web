@@ -123,9 +123,6 @@ function adaptSearchResult(sdk: SearchResultItem): SearchResult {
   };
 }
 
-// ChecksumSearchResponse.artifacts uses ChecksumArtifact, which is a strict
-// subset of the local Artifact (no checksum_sha256, content_type, etc.).
-// Adapt by filling in known fields and leaving the rest as defaults.
 function adaptChecksumArtifact(sdk: ChecksumArtifact): Artifact {
   return {
     id: sdk.id,
@@ -134,10 +131,10 @@ function adaptChecksumArtifact(sdk: ChecksumArtifact): Artifact {
     name: sdk.name,
     version: sdk.version ?? undefined,
     size_bytes: sdk.size_bytes,
-    checksum_sha256: '',
-    content_type: '',
-    download_count: 0,
-    created_at: '',
+    checksum_sha256: sdk.checksum_sha256,
+    content_type: sdk.content_type,
+    download_count: sdk.download_count,
+    created_at: sdk.created_at,
   };
 }
 
