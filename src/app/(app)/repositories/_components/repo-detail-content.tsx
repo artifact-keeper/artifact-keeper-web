@@ -558,7 +558,8 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     queryKey: ["health"],
     queryFn: () => adminApi.getHealth(),
     staleTime: 5 * 60 * 1000,
-    enabled: !!user?.is_admin,
+    // The Docker tag view reads the version for its multi-arch badge
+    enabled: !!user?.is_admin || isDockerGrouped,
   });
   const secFirstSaveLocks =
     !!user?.is_admin &&
@@ -1700,6 +1701,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
             <DockerTagList
               tags={artifactsData?.docker_tags ?? []}
               loading={artifactsLoading}
+              backendVersion={health?.version}
               total={artifactsData?.pagination?.total}
               page={page}
               pageSize={pageSize}
