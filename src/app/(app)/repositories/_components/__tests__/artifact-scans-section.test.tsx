@@ -47,10 +47,12 @@ vi.mock("lucide-react", () => {
     Activity: icon,
     // Scan-type glyphs, pulled in via ScanTypeBadge (#858).
     Boxes: icon,
+    BrainCircuit: icon,
     Bug: icon,
     ClipboardCheck: icon,
     Container: icon,
     FolderSearch: icon,
+    Plug: icon,
     Scale: icon,
     ScanLine: icon,
     Server: icon,

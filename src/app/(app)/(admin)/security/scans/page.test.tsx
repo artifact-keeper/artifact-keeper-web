@@ -200,6 +200,8 @@ describe("SecurityScansPage scan-type filter (#858)", () => {
       "openscap",
       "incus",
       "external",
+      "mcp_lint",
+      "model",
     ]);
     expect(
       screen.getByRole("option", { name: "External" }),
