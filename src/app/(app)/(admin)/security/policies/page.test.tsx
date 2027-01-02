@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -40,10 +41,8 @@ vi.mock("@/lib/api/security", () => ({
   },
 }));
 
-const mockRepoList = vi.fn();
-vi.mock("@/lib/api/repositories", () => ({
-  repositoriesApi: { list: (...a: unknown[]) => mockRepoList(...a) },
-}));
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 
 // Native-select stub so options are in the DOM and selection is deterministic
 // (this admin-page directory's convention; Radix Select is finicky in jsdom).
@@ -81,7 +80,7 @@ const REPO = {
   key: "maven-release",
   name: "Maven Release",
   format: "maven",
-  repo_type: "local",
+  repo_type: "local" as const,
   is_public: true,
   storage_used_bytes: 0,
   created_at: "2025-01-01",
@@ -121,10 +120,7 @@ function repoSelect() {
 describe("SecurityPoliciesPage repository scope (#489)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRepoList.mockResolvedValue({
-      items: [REPO],
-      pagination: { page: 1, per_page: 200, total: 1, total_pages: 1 },
-    });
+    serveRepositories([REPO]);
     mockCreatePolicy.mockResolvedValue({});
   });
 
@@ -141,7 +137,7 @@ describe("SecurityPoliciesPage repository scope (#489)", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /create policy/i }));
 
-    // Old free-text input is gone; the picker lists Global + repos (repos load async).
+    // Old free-text input is gone; the picker lists Global + repos.
     expect(screen.queryByPlaceholderText(/leave blank for a global policy/i)).not.toBeInTheDocument();
     expect(await screen.findByRole("option", { name: "Global (all repositories)" })).toBeInTheDocument();
     expect(await screen.findByRole("option", { name: "Maven Release (maven-release)" })).toBeInTheDocument();
@@ -201,10 +197,7 @@ describe("SecurityPoliciesPage conda and origin predicates (#911)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRepoList.mockResolvedValue({
-      items: [REPO],
-      pagination: { page: 1, per_page: 200, total: 1, total_pages: 1 },
-    });
+    serveRepositories([REPO]);
     mockCreatePolicy.mockResolvedValue({});
     mockUpdatePolicy.mockResolvedValue({});
   });

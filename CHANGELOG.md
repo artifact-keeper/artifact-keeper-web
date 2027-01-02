@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.6] - 2027-01-01
+
+Two bug fixes: repositories beyond the first 100 can be picked everywhere, and optional single sign-on settings can be cleared. No new features.
+
+### Sponsors
+
+Thank you to our sponsors for supporting ongoing development of Artifact Keeper.
+
+**Backers**
+
+- **Advailo, SIA** ([@advailo](https://github.com/advailo))
+- **Ash A.** ([@dragonpaw](https://github.com/dragonpaw))
+- **Gabriel Rodriguez** ([@injectedfusion](https://github.com/injectedfusion))
+- **Mike** ([@huylv95](https://github.com/huylv95))
+- and one sponsor who chose to stay private
+
+[Become a sponsor](https://github.com/sponsors/artifact-keeper) to support the project and get your name listed here.
+
+### Thank You
+
+- **[@knowinglyAnonymous](https://github.com/knowinglyAnonymous)** for reporting the repository pickers.
+- **[@matthiasmast](https://github.com/matthiasmast)** for reporting the single sign-on settings.
+
+### Compatibility
+
+- For backend 1.13.x. Clearing the admin group or the bind DN of an SSO provider needs backend 1.13.12. It still runs against backend 1.12.x.
+
+### Fixed
+
+- **Every repository can be picked** (#1331) - many forms and filters loaded at most 100 repositories and offered nothing to find the others, so a repository further down the alphabet could not be chosen, and some tables showed its id instead of its name. They now share one picker that searches by key or name on the server, loads more on request, keeps the chosen repository visible, and shows a failed request with a retry. Tables that only hold repository ids look up their names, in up to the first 2,000 repositories.
+- **Optional LDAP and SAML settings can be cleared** (#1361) - emptying the admin group, the bind DN, the group base DN, the group filter or the SLO URL and saving reported success but kept the old value. An emptied field is now sent as empty, which clears it. For the admin group and the bind DN this needs backend 1.13.12: an older backend stores the empty text as a value, which takes the administrator flag from the users of that provider or makes their logins fail. On such a backend the page says so and saves nothing.
+
 ## [1.13.5] - 2027-01-01
 
 43 bugs in search, the package pages, the Setup Guide, analytics, and how the pages show failed requests. Seven of them were fixed by contributors. No new features.

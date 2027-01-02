@@ -106,12 +106,14 @@ test.describe.serial('Release Target Settings', () => {
     const heading = page.getByRole('heading', { name: /release target/i });
     await expect(heading).toBeVisible({ timeout: 8000 });
 
-    // Open the release repository select and pick the eligible local repo.
+    // Open the release repository picker and pick the eligible local repo. The
+    // list is requested when the picker opens.
     const select = page.getByRole('combobox').filter({ hasText: /release|select/i }).first();
     await select.click();
 
     const option = page.getByRole('option', { name: new RegExp(RELEASE_KEY, 'i') });
-    if (!(await option.isVisible({ timeout: 5000 }).catch(() => false))) {
+    const offered = await option.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+    if (!offered) {
       // The candidate list may be empty in a constrained CI seed; the API
       // tests above already prove the contract.
       await page.keyboard.press('Escape');

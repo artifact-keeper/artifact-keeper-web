@@ -7,10 +7,11 @@ import { RepoDialogs } from './repo-dialogs';
 import type { FormatHandler } from '@/lib/api/format-handlers';
 import type { RpmRepodataCapabilities } from '@/lib/rpm-repodata';
 import type { Repository } from '@/types';
+import { serveRepositories } from '@/hooks/__mocks__/served-repositories';
 import { MCP_OFFICIAL_NAMESPACE_GLOB, MCP_OFFICIAL_REGISTRY_URL } from '@/lib/mcp/format';
 
 // The dialog reads GET /api/v1/formats (to offer `mcp` only on a backend that
-// has it) and the repository list (MCP backing pickers) through hooks.
+// has it) and the repository list (virtual members) and the key check through hooks.
 const formatHandlersState = vi.hoisted(() => ({
   data: undefined as import('@/lib/api/format-handlers').FormatHandler[] | undefined,
 }));
@@ -22,6 +23,7 @@ const reposState = vi.hoisted(() => ({
   membersLoading: false,
   membersError: null as Error | null,
 }));
+vi.mock('@/components/common/repository-picker');
 vi.mock('@/hooks/use-repositories', () => ({
   useRepositories: () => reposState,
   useAllRepositories: () => ({
@@ -2759,7 +2761,7 @@ describe('RepoDialogs - MCP registry (create)', () => {
 
   it('submits the hosted settings: policy, allowlist and a backing repository of the right format', async () => {
     formatHandlersState.data = [handler('mcp')];
-    reposState.data = { items: [repo('npm-local', 'npm'), repo('pypi-remote', 'pypi', 'remote')] };
+    serveRepositories([repo('npm-local', 'npm'), repo('pypi-remote', 'pypi', 'remote')]);
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
@@ -2767,8 +2769,8 @@ describe('RepoDialogs - MCP registry (create)', () => {
     fireEvent.change(selects()[0], { target: { value: 'mcp' } });
 
     await user.type(screen.getByLabelText('Namespace allowlist'), 'com.acme{Enter}');
-    const npmPicker = within(screen.getByTestId('mcp-backing-npm')).getByTestId('mock-select') as HTMLSelectElement;
-    expect(optionValues(npmPicker)).toEqual(['__none__', 'npm-local']);
+    const npmPicker = within(screen.getByTestId('mcp-backing-npm')).getByRole('combobox') as HTMLSelectElement;
+    expect(optionValues(npmPicker)).toEqual(['', 'npm-local']);
     fireEvent.change(npmPicker, { target: { value: 'npm-local' } });
 
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^create$/i }));
@@ -2786,14 +2788,14 @@ describe('RepoDialogs - MCP registry (create)', () => {
 
   it('sends the open policy with its backing repositories (#1434)', async () => {
     formatHandlersState.data = [handler('mcp')];
-    reposState.data = { items: [repo('npm-local', 'npm')] };
+    serveRepositories([repo('npm-local', 'npm')]);
     const onCreateSubmit = vi.fn();
     const user = userEvent.setup();
     render(<RepoDialogs {...defaultProps} onCreateSubmit={onCreateSubmit} />);
     await fillKeyAndName(user);
     fireEvent.change(selects()[0], { target: { value: 'mcp' } });
     await user.click(screen.getByLabelText(/^Open: also accept/));
-    fireEvent.change(within(screen.getByTestId('mcp-backing-npm')).getByTestId('mock-select'), {
+    fireEvent.change(within(screen.getByTestId('mcp-backing-npm')).getByRole('combobox'), {
       target: { value: 'npm-local' },
     });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^create$/i }));

@@ -23,7 +23,7 @@ import { securityApi } from "@/lib/api/security";
 import { acknowledgementsApi } from "@/lib/api/acknowledgements";
 import { blastRadiusHref } from "@/lib/api/blast-radius";
 import { describeRevoke, reportRevokeOutcome } from "@/lib/acknowledgements";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { invalidateGroup } from "@/lib/query-keys";
 import {
@@ -193,9 +193,9 @@ function ScanDetailContent() {
   const scanDbStale = !!scan && wasDbStaleAtScan(scan, vulnDbMaxAge);
   const scanDbAge = scan ? dbAgeAtScan(scan) : null;
 
-  const { data: repositories } = useRepositories({ per_page: 1000 });
+  const repositories = useRepositoryLookup([viewingRepositoryId]);
   const viewingRepositoryLabel = viewingRepositoryId
-    ? (repositories?.items?.find((r) => r.id === viewingRepositoryId)?.key ??
+    ? (repositories.get(viewingRepositoryId)?.key ??
       viewingRepositoryId.slice(0, 8))
     : null;
 

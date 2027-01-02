@@ -1,30 +1,18 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import { X } from "lucide-react";
 
 import type { PermissionAction } from "@/lib/api/permissions";
 import type { Project } from "@/lib/api/projects";
-import { useRepositories } from "@/hooks/use-repositories";
 import {
   GRANT_ACTIONS,
   type AccessGrantValue,
   type GrantTarget,
 } from "@/lib/service-account-access";
 
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectTrigger,
@@ -32,13 +20,10 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { ListTruncationNotice } from "@/components/common/list-truncation-notice";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 /** Radix Select refuses an empty item value. */
 const NO_PROJECT = "__none__";
-
-/** The backend caps the repository listing at 100 per page. */
-const REPO_PAGE_SIZE = 100;
 
 interface AccessGrantFormProps {
   value: AccessGrantValue;
@@ -58,15 +43,6 @@ export function AccessGrantForm({
   grantedTargetIds,
   idPrefix = "grant",
 }: AccessGrantFormProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  // Searched on the server, so repositories past the first 100 can be found.
-  const q = useDeferredValue(search).trim();
-  const { data: reposData, isLoading: reposLoading } = useRepositories(
-    { per_page: REPO_PAGE_SIZE, q: q || undefined },
-    { enabled: pickerOpen },
-  );
-  const offered = (reposData?.items ?? []).filter((r) => !grantedTargetIds?.has(r.id));
   const offeredProjects = projects?.filter((p) => !grantedTargetIds?.has(p.id));
   const chosen = new Set(value.repositories.map((r) => r.id));
 
@@ -90,63 +66,13 @@ export function AccessGrantForm({
     <div className="space-y-4">
       <div className="space-y-2">
         <Label>Repositories</Label>
-        <Popover
-          open={pickerOpen}
-          onOpenChange={(open) => {
-            setPickerOpen(open);
-            if (!open) setSearch("");
-          }}
-        >
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              role="combobox"
-              aria-label="Repositories"
-              aria-expanded={pickerOpen}
-              className="w-full justify-between font-normal"
-            >
-              <span className="truncate">
-                {value.repositories.length === 0
-                  ? "Select repositories..."
-                  : `${value.repositories.length} selected`}
-              </span>
-              <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-            <Command shouldFilter={false}>
-              <CommandInput
-                aria-label="Search repositories"
-                placeholder="Search repositories..."
-                value={search}
-                onValueChange={setSearch}
-              />
-              <CommandList>
-                {!reposLoading && offered.length === 0 && (
-                  <CommandEmpty>No repositories match.</CommandEmpty>
-                )}
-                <ListTruncationNotice
-                  shown={reposData?.items?.length ?? 0}
-                  total={reposData?.pagination?.total ?? 0}
-                  className="px-3 py-2 text-xs"
-                />
-                <CommandGroup>
-                  {offered.map((r) => (
-                    <CommandItem
-                      key={r.id}
-                      value={r.id}
-                      onSelect={() => toggleRepo({ id: r.id, label: r.key })}
-                    >
-                      <Check className={`size-4 ${chosen.has(r.id) ? "opacity-100" : "opacity-0"}`} />
-                      <span className="min-w-0 flex-1 truncate">{r.key}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        <RepositoryPicker
+          aria-label="Repositories"
+          placeholder="Select repositories..."
+          value={chosen}
+          onSelect={(r) => r && toggleRepo({ id: r.id, label: r.key })}
+          filter={(r) => !grantedTargetIds?.has(r.id)}
+        />
         {value.repositories.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {value.repositories.map((r) => (

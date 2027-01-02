@@ -9,13 +9,11 @@ const {
   mockUseMutation,
   mockRouterPush,
   mockListScans,
-  mockUseRepositories,
 } = vi.hoisted(() => ({
   mockUseQuery: vi.fn(),
   mockUseMutation: vi.fn(),
   mockRouterPush: vi.fn(),
   mockListScans: vi.fn(),
-  mockUseRepositories: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -34,9 +32,7 @@ vi.mock("@/lib/api/security", () => ({
   securityApi: { listScans: mockListScans, triggerScan: vi.fn() },
 }));
 vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: { list: vi.fn() } }));
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: (...args: unknown[]) => mockUseRepositories(...args),
-}));
+vi.mock("@/components/common/repository-picker");
 
 // lucide-react is left real: these icons render as plain SVG in jsdom and
 // nothing here asserts on them.
@@ -203,7 +199,6 @@ describe("SecurityScansPage not_applicable rows", () => {
   beforeEach(() => {
     mockUseQuery.mockReset();
     mockUseMutation.mockReturnValue({ mutate: vi.fn(), isPending: false });
-    mockUseRepositories.mockReturnValue({ data: { items: [] } });
     mockRouterPush.mockReset();
   });
   afterEach(cleanup);

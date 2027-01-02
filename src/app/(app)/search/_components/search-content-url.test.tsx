@@ -33,10 +33,10 @@ vi.mock("next/navigation", async () => {
 });
 vi.mock("@/lib/api/search", () => ({ searchApi: { advancedSearch, checksumSearch } }));
 vi.mock("@/lib/api/artifacts", () => ({ artifactsApi: {} }));
+vi.mock("@/components/common/repository-picker");
 vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({
-    data: { items: [{ id: "1", key: "files", name: "Files", format: "generic" }] },
-  }),
+  useRepositoryLookup: () =>
+    new Map([["files", { id: "1", key: "files", name: "Files", format: "generic" }]]),
 }));
 vi.mock("@/hooks/use-format-handlers", () => ({ useFormatHandlers: () => ({ data: [] }) }));
 

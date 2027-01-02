@@ -5,6 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StagingArtifact } from "@/types/promotion";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -25,11 +26,10 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
 
-const mockListReleaseRepos = vi.fn();
+vi.mock("@/components/common/repository-picker");
 const mockPromoteBulk = vi.fn();
 vi.mock("@/lib/api/promotion", () => ({
   promotionApi: {
-    listReleaseRepos: (...args: unknown[]) => mockListReleaseRepos(...args),
     promoteBulk: (...args: unknown[]) => mockPromoteBulk(...args),
   },
 }));
@@ -64,7 +64,7 @@ const releaseRepo = {
   key: "maven-release",
   name: "Maven Release",
   format: "maven",
-  repo_type: "local",
+  repo_type: "local" as const,
   is_public: true,
   storage_used_bytes: 0,
   created_at: "2025-01-01",
@@ -93,10 +93,7 @@ function renderDialog(
 describe("PromotionDialog release-target linking (#658)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockListReleaseRepos.mockResolvedValue({
-      items: [releaseRepo],
-      pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
-    });
+    serveRepositories([releaseRepo, { ...releaseRepo, id: "npm-1", key: "npm-release", format: "npm" }]);
     mockPromoteBulk.mockResolvedValue({ promoted: 1, total: 1, failed: 0 });
   });
 
@@ -133,8 +130,12 @@ describe("PromotionDialog release-target linking (#658)", () => {
     const combo = await screen.findByRole("combobox");
     expect(screen.queryByText("Linked release target")).not.toBeInTheDocument();
 
-    fireEvent.click(combo);
-    fireEvent.click(await screen.findByText(/maven-release \(Maven Release\)/));
+    // Only repositories of the source format are offered.
+    expect(Array.from((combo as HTMLSelectElement).options, (o) => o.text)).toEqual([
+      "",
+      "maven-release (Maven Release)",
+    ]);
+    fireEvent.change(combo, { target: { value: "maven-release" } });
     fireEvent.click(screen.getByRole("button", { name: "Promote" }));
 
     await waitFor(() =>

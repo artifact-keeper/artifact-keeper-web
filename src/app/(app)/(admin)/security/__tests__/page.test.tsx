@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import React from "react";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 // ---------------------------------------------------------------------------
 // Hoisted mock fns
@@ -56,6 +57,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: any) => mockUseQuery(opts),
   useMutation: (opts: any) => mockUseMutation(opts),
@@ -301,6 +304,7 @@ function setupQueries(overrides: {
   artifacts?: any;
   vulnDb?: any;
 } = {}) {
+  serveRepositories(overrides.repos ?? []);
   mockUseQuery.mockImplementation((opts: any) => {
     const key = opts.queryKey?.[0];
     const subKey = opts.queryKey?.[1];
@@ -325,11 +329,6 @@ function setupQueries(overrides: {
     }
     if (key === "dt" && (subKey === "portfolio-violations" || String(opts.queryKey?.[1]).startsWith("portfolio-violations"))) {
       return { data: overrides.dtViolations ?? undefined, isLoading: false };
-    }
-    if (key === "repositories") {
-      // useRepositories returns the paginated response; fixtures keep the
-      // shorthand raw-array shape, so wrap it here (#669).
-      return { data: overrides.repos ? { items: overrides.repos } : undefined };
     }
     if (key === "security" && subKey === "vuln-db") {
       return { data: overrides.vulnDb ?? undefined, isLoading: false };
@@ -528,29 +527,6 @@ describe("SecurityDashboardPage", () => {
       // The truncated UUID appears from the cell renderer
       const truncated = `${unknownUuid.slice(0, 12)}...`;
       expect(screen.getByText(truncated)).toBeInTheDocument();
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // Repos query is now eagerly fetched (not gated by triggerOpen)
-  // -------------------------------------------------------------------------
-
-  describe("repository list fetching", () => {
-    it("fetches repositories eagerly (not gated by dialog open state)", () => {
-      setupQueries({
-        scores: [makeScore({ repository_id: REPO_UUID })],
-        repos: [{ id: REPO_UUID, name: REPO_NAME, key: REPO_KEY }],
-      });
-
-      render(<SecurityDashboardPage />);
-
-      // Verify the repositories query was called
-      const repoCall = mockUseQuery.mock.calls.find(
-        (call: any[]) => call[0]?.queryKey?.[0] === "repositories"
-      );
-      expect(repoCall).toBeDefined();
-      // The query should NOT have enabled: false (since the gate was removed)
-      expect(repoCall![0].enabled).toBeUndefined();
     });
   });
 
@@ -1158,8 +1134,9 @@ describe("SecurityDashboardPage", () => {
       expect(screen.queryByTestId("dialog")).not.toBeInTheDocument();
     });
 
-    it("sets selectedRepoId when repository select value changes", async () => {
-      mockSelectChangeHandlers.length = 0;
+    it("scans the picked repository", async () => {
+      const mutate = vi.fn();
+      mockUseMutation.mockReturnValue({ mutate, isPending: false });
       setupQueries({
         repos: [{ id: REPO_UUID, name: REPO_NAME, key: REPO_KEY, format: "docker" }],
       });
@@ -1168,18 +1145,10 @@ describe("SecurityDashboardPage", () => {
 
       render(<SecurityDashboardPage />);
       await user.click(screen.getByText("Trigger Scan"));
-
-      // The Select mock captures onValueChange handlers.
-      // The repo selector is the first Select rendered in the dialog.
-      // Call its onValueChange to simulate selecting a repo.
-      expect(mockSelectChangeHandlers.length).toBeGreaterThanOrEqual(1);
-      // Call the repo select handler with the repo UUID
-      const repoSelectHandler = mockSelectChangeHandlers[mockSelectChangeHandlers.length - 1];
-      repoSelectHandler(REPO_UUID);
-
-      // Now the Start Scan button should be enabled (scanMode is "repo" and selectedRepoId is set).
-      // Click Start Scan
+      expect(screen.getByText("Start Scan").closest("button")).toBeDisabled();
+      await user.selectOptions(screen.getByRole("combobox"), REPO_UUID);
       await user.click(screen.getByText("Start Scan"));
+      expect(mutate).toHaveBeenCalledWith({ repository_id: REPO_UUID });
     });
 
     it("calls mutation when Start Scan is clicked with repo selected", async () => {

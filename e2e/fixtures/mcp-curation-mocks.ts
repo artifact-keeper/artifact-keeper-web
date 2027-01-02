@@ -107,12 +107,12 @@ const catalogPage = (items: unknown[]) => ({ items, nextCursor: null, counts: CO
 /** Answers every MCP read /curation makes for one Remote MCP repository. */
 export async function stubMcpCuration(page: Page) {
   const catalogReads: string[] = [];
+  const remote = repo('00000000-0000-4000-8000-0000000000c2', MCP_REMOTE_KEY, 'mcp', 'remote');
+  // `?repo=<key>` asks for the repository itself.
+  await page.route(new RegExp(`/api/v1/repositories/${MCP_REMOTE_KEY}(\\?|$)`), (route) => json(route, remote));
   await page.route(/\/api\/v1\/repositories(\?|$)/, (route) =>
     json(route, {
-      items: [
-        repo('00000000-0000-4000-8000-0000000000c1', 'staging-npm', 'npm', 'staging'),
-        repo('00000000-0000-4000-8000-0000000000c2', MCP_REMOTE_KEY, 'mcp', 'remote'),
-      ],
+      items: [repo('00000000-0000-4000-8000-0000000000c1', 'staging-npm', 'npm', 'staging'), remote],
       pagination: { page: 1, per_page: 1000, total: 2, total_pages: 1 },
     }),
   );

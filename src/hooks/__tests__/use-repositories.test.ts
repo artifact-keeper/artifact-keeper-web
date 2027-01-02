@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockUseQuery = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
+  useInfiniteQuery: vi.fn(),
+  keepPreviousData: vi.fn(),
 }));
 
 const mockList = vi.hoisted(() => vi.fn());

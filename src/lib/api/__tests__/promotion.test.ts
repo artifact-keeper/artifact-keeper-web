@@ -190,24 +190,6 @@ describe("promotionApi", () => {
     ).rejects.toBe("fail");
   });
 
-  it("listReleaseRepos pins type=local + per_page=100 (#359)", async () => {
-    mockListRepositories.mockResolvedValue({
-      data: SDK_REPO_LIST,
-      error: undefined,
-    });
-    const { promotionApi } = await import("../promotion");
-    await promotionApi.listReleaseRepos({ format: "maven" });
-    expect(mockListRepositories).toHaveBeenCalledWith({
-      query: { format: "maven", type: "local", per_page: 100 },
-    });
-  });
-
-  it("listReleaseRepos throws on error", async () => {
-    mockListRepositories.mockResolvedValue({ data: undefined, error: "fail" });
-    const { promotionApi } = await import("../promotion");
-    await expect(promotionApi.listReleaseRepos()).rejects.toBe("fail");
-  });
-
   it("promoteArtifact returns response", async () => {
     mockPromoteArtifact.mockResolvedValue({
       data: SDK_PROMOTION,

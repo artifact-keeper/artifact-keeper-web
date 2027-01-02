@@ -119,3 +119,9 @@ export const TOTP_RESET_MIN = "1.13.9";
  * reads as multi-arch there.
  */
 export const OCI_PLATFORM_COUNT_MIN = "1.14.0";
+
+/**
+ * Backend release that clears an optional SSO provider setting sent as an
+ * empty string (artifact-keeper#7759). Earlier backends store the empty text.
+ */
+export const SSO_CLEAR_FIELDS_MIN = "1.13.12";

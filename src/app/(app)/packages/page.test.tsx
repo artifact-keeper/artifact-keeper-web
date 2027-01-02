@@ -60,9 +60,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/hooks/use-document-title", () => ({ useDocumentTitle: () => {} }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/hooks/use-repositories", () => ({
-  useRepositories: () => ({ data: { items: [] } }),
-}));
+vi.mock("@/components/common/repository-picker");
 
 const mockGet = vi.fn();
 const mockList = vi.fn();

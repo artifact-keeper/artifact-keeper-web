@@ -13,6 +13,7 @@ import {
 import "@testing-library/jest-dom/vitest";
 import { render, screen, cleanup, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { serveRepositories } from "@/hooks/__mocks__/served-repositories";
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -39,16 +40,15 @@ let rulesResponse: {
   isError?: boolean;
   error?: unknown;
 } = { data: [], isLoading: false };
-let reposData: unknown = { items: [] };
 
+vi.mock("@/components/common/repository-picker");
+vi.mock("@/hooks/use-repositories");
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: {
     queryKey: unknown[];
     queryFn: () => unknown;
     enabled?: boolean;
   }) => {
-    const key = (opts.queryKey as string[])[0];
-    if (key === "repositories") return { data: reposData };
     if (opts.enabled !== false) {
       try {
         opts.queryFn();
@@ -226,7 +226,7 @@ beforeEach(() => {
   mutateFns.length = 0;
   vi.clearAllMocks();
   rulesResponse = { data: [], isLoading: false };
-  reposData = { items: [] };
+  serveRepositories([]);
 });
 afterEach(() => cleanup());
 
@@ -258,7 +258,7 @@ describe("CurationRulesManager", () => {
 
   it("lists rules across engine types with resolved scope + action", () => {
     rulesResponse = { data: [PATTERN_RULE, POP_RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<CurationRulesManager />);
     // "Pattern" appears as both a column header and the pattern rule's type.
     expect(screen.getAllByText("Pattern").length).toBeGreaterThanOrEqual(2);
@@ -275,7 +275,7 @@ describe("CurationRulesManager", () => {
 
   it("creates a default pattern rule", async () => {
     const user = userEvent.setup();
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<CurationRulesManager />);
     await user.click(screen.getByRole("button", { name: /new rule/i }));
     await user.click(screen.getByRole("button", { name: /^Create$/i }));
@@ -374,7 +374,7 @@ describe("CurationRulesManager", () => {
   it("shows the scope and repository of an existing rule read-only (#1404)", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [PATTERN_RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<CurationRulesManager />);
     await user.click(screen.getByRole("button", { name: /Edit pattern rule/i }));
     expect(screen.getByLabelText("Scope")).toBeDisabled();
@@ -398,7 +398,7 @@ describe("CurationRulesManager", () => {
   it("deletes via confirm", async () => {
     const user = userEvent.setup();
     rulesResponse = { data: [PATTERN_RULE], isLoading: false };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<CurationRulesManager />);
     await user.click(
       screen.getByRole("button", { name: /Delete pattern rule/i }),
@@ -413,7 +413,7 @@ describe("CurationRulesManager", () => {
       data: [{ ...PATTERN_RULE, staging_repo_id: "ghost-repo" }],
       isLoading: false,
     };
-    reposData = REPOS; // does not contain ghost-repo
+    serveRepositories(REPOS.items); // does not contain ghost-repo
     render(<CurationRulesManager />);
     expect(screen.getByText("ghost-repo")).toBeInTheDocument();
   });
@@ -562,7 +562,7 @@ describe("CurationRulesManager", () => {
       ],
       isLoading: false,
     };
-    reposData = REPOS;
+    serveRepositories(REPOS.items);
     render(<CurationRulesManager />);
     await user.click(
       screen.getByRole("button", { name: /Edit publisher_trust rule/i }),
@@ -598,7 +598,7 @@ describe("CurationRulesManager", () => {
 
     it("marks the row invalid and shows the raw values as unknown", () => {
       rulesResponse = { data: [INVALID_PT, PATTERN_RULE], isLoading: false };
-      reposData = REPOS;
+      serveRepositories(REPOS.items);
       render(<CurationRulesManager />);
       const badge = screen.getByText("Invalid");
       expect(badge.closest("[title]")).toHaveAttribute(
@@ -1075,7 +1075,7 @@ describe("conda version-constraint help (#916)", () => {
 
   it("shows the examples once a conda staging repository is picked", async () => {
     const user = userEvent.setup();
-    reposData = CONDA_REPOS;
+    serveRepositories(CONDA_REPOS.items);
     render(<CurationRulesManager />);
     await user.click(screen.getByRole("button", { name: /new rule/i }));
     expect(screen.queryByTestId("conda-version-help")).toBeNull();

@@ -1,8 +1,9 @@
 "use client";
 
+import type { Repository } from "@/types";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { GitPullRequestArrow, Plus, Trash2, Pencil, FlaskConical, Loader2, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +13,7 @@ import {
   type PromotionRule,
   type CreatePromotionRuleRequest,
 } from "@/lib/api/promotion-rules";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 import { mutationErrorToast } from "@/lib/error-utils";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -39,8 +40,10 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { ListError } from "@/components/common/list-error";
+import { RepositoryPicker } from "@/components/common/repository-picker";
 
 const QUERY_KEY = ["promotion-rules"];
+const HOSTED = [{ repo_type: "local" }, { repo_type: "staging" }];
 const SEVERITIES = ["any", "low", "medium", "high", "critical"] as const;
 
 interface FormState {
@@ -109,29 +112,16 @@ export default function PromotionRulesPage() {
     enabled: !!user?.is_admin,
   });
 
-  const { data: repos } = useRepositories(
-    { per_page: 1000 },
-    { enabled: !!user?.is_admin },
+  const ruleRepos = useRepositoryLookup(
+    (rules ?? []).flatMap((r) => [r.source_repo_id, r.target_repo_id]),
   );
-  const repoKey = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of repos?.items ?? []) map.set(r.id, r.key);
-    return (id: string) => map.get(id) ?? id;
-  }, [repos?.items]);
-  // The pairs the backend accepts: a hosted source, and another local
-  // repository of the same format as target.
-  const sourceOptions = (repos?.items ?? []).filter(
-    (r) => r.repo_type === "local" || r.repo_type === "staging",
-  );
-  const targetOptionsFor = (sourceId: string) => {
-    const source = sourceOptions.find((r) => r.id === sourceId);
-    return sourceOptions.filter(
-      (r) =>
-        r.repo_type === "local" &&
-        (!source || (r.id !== source.id && r.format === source.format)),
-    );
-  };
-  const targetOptions = targetOptionsFor(form.source_repo_id);
+  const repoKey = (id: string) => ruleRepos.get(id)?.key ?? id;
+  // Picked for a new rule. The pairs the backend accepts: a hosted source, and
+  // another local repository of the same format as target.
+  const [source, setSource] = useState<Repository | null>(null);
+  const [target, setTarget] = useState<Repository | null>(null);
+  const fits = (src: Repository | null, t: Repository) =>
+    !src || (t.id !== src.id && t.format === src.format);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
 
@@ -202,6 +192,8 @@ export default function PromotionRulesPage() {
 
   function openCreate() {
     setEditing(null);
+    setSource(null);
+    setTarget(null);
     setForm(emptyForm);
     setDialogOpen(true);
   }
@@ -340,16 +332,21 @@ export default function PromotionRulesPage() {
                   {editing ? (
                     <Input id="pr-source" value={repoKey(form.source_repo_id)} disabled />
                   ) : (
-                    <Select value={form.source_repo_id} onValueChange={(v) => setForm((f) => ({
-                      ...f,
-                      source_repo_id: v,
-                      target_repo_id: targetOptionsFor(v).some((r) => r.id === f.target_repo_id) ? f.target_repo_id : "",
-                    }))}>
-                      <SelectTrigger id="pr-source" aria-label="Source repository"><SelectValue placeholder="Select source" /></SelectTrigger>
-                      <SelectContent>
-                        {sourceOptions.map((r) => <SelectItem key={r.id} value={r.id}>{r.key}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <RepositoryPicker
+                      id="pr-source"
+                      aria-label="Source repository"
+                      placeholder="Select source"
+                      value={form.source_repo_id}
+                      scopes={HOSTED}
+                      onSelect={(r) => {
+                        setSource(r);
+                        setForm((f) => ({
+                          ...f,
+                          source_repo_id: r?.id ?? "",
+                          target_repo_id: target && fits(r, target) ? f.target_repo_id : "",
+                        }));
+                      }}
+                    />
                   )}
                 </div>
                 <div className="space-y-1.5">
@@ -357,17 +354,19 @@ export default function PromotionRulesPage() {
                   {editing ? (
                     <Input id="pr-target" value={repoKey(form.target_repo_id)} disabled />
                   ) : (
-                    <Select value={form.target_repo_id} onValueChange={(v) => setForm((f) => ({ ...f, target_repo_id: v }))}>
-                      <SelectTrigger id="pr-target" aria-label="Target repository"><SelectValue placeholder="Select target" /></SelectTrigger>
-                      <SelectContent>
-                        {targetOptions.length === 0 && (
-                          <div className="p-2 text-sm text-muted-foreground">
-                            No other local repository of this format
-                          </div>
-                        )}
-                        {targetOptions.map((r) => <SelectItem key={r.id} value={r.id}>{r.key}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <RepositoryPicker
+                      id="pr-target"
+                      aria-label="Target repository"
+                      placeholder="Select target"
+                      emptyMessage="No other local repository of this format"
+                      value={form.target_repo_id}
+                      scopes={[{ repo_type: "local", format: source?.format }]}
+                      filter={(r) => fits(source, r)}
+                      onSelect={(r) => {
+                        setTarget(r);
+                        setForm((f) => ({ ...f, target_repo_id: r?.id ?? "" }));
+                      }}
+                    />
                   )}
                 </div>
               </div>

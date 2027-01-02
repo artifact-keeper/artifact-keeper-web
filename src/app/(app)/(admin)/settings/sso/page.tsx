@@ -45,6 +45,11 @@ import {
   readOidcLogoutSettings,
   useOidcLogoutSupported,
 } from "./_components/oidc-logout-settings";
+import {
+  optionalField,
+  unclearableMessage,
+  useUnclearableFields,
+} from "./_components/cleared-fields";
 
 import { CopyButton } from "@/components/common/copy-button";
 import { PageHeader } from "@/components/common/page-header";
@@ -651,6 +656,7 @@ function LdapTab() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<LdapConfig | null>(null);
+  const unclearable = useUnclearableFields();
   const [deleteTarget, setDeleteTarget] = useState<LdapConfig | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
 
@@ -792,21 +798,29 @@ function LdapTab() {
       const data: UpdateLdapConfigRequest = {
         name,
         server_url: serverUrl,
-        bind_dn: bindDn || undefined,
+        bind_dn: optionalField(bindDn, editTarget.bind_dn),
         user_base_dn: userBaseDn,
         user_filter: userFilter,
         username_attribute: usernameAttribute,
         email_attribute: emailAttribute,
         display_name_attribute: displayNameAttribute,
         groups_attribute: groupsAttribute,
-        group_base_dn: groupBaseDn || undefined,
-        group_filter: groupFilter || undefined,
-        admin_group_dn: adminGroupDn || undefined,
+        group_base_dn: optionalField(groupBaseDn, editTarget.group_base_dn),
+        group_filter: optionalField(groupFilter, editTarget.group_filter),
+        admin_group_dn: optionalField(adminGroupDn, editTarget.admin_group_dn),
         use_starttls: useStarttls,
         priority: priorityNum,
       };
       if (bindPassword) {
         data.bind_password = bindPassword;
+      }
+      const kept = unclearable({
+        "Bind DN": data.bind_dn,
+        "Admin Group DN": data.admin_group_dn,
+      });
+      if (kept.length > 0) {
+        toast.error(unclearableMessage(kept));
+        return;
       }
       updateMutation.mutate({ id: editTarget.id, data });
     } else {
@@ -1205,6 +1219,7 @@ function SamlTab() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<SamlConfig | null>(null);
+  const unclearable = useUnclearableFields();
   const [deleteTarget, setDeleteTarget] = useState<SamlConfig | null>(null);
 
   const [name, setName] = useState("");
@@ -1381,18 +1396,23 @@ function SamlTab() {
         slug: trimmedSlug,
         entity_id: entityId,
         sso_url: ssoUrl,
-        slo_url: sloUrl || undefined,
+        slo_url: optionalField(sloUrl, editTarget.slo_url),
         sp_entity_id: spEntityId,
         name_id_format: nameIdFormat,
         attribute_mapping: attributeMapping,
         sign_requests: signRequests,
         require_signed_assertions: requireSignedAssertions,
-        admin_group: adminGroup || undefined,
+        admin_group: optionalField(adminGroup, editTarget.admin_group),
         use_absolute_acs_url: useAbsoluteAcsUrl,
         map_groups_to_groups: mapGroupsToGroups,
       };
       if (certificate) {
         data.certificate = certificate;
+      }
+      const kept = unclearable({ "Admin Group": data.admin_group });
+      if (kept.length > 0) {
+        toast.error(unclearableMessage(kept));
+        return;
       }
       updateMutation.mutate({ id: editTarget.id, data });
     } else {

@@ -21,7 +21,7 @@ import {
   type UserGroup,
 } from "@/lib/api/downloads";
 import { isValidUuid } from "@/lib/api/audit";
-import { useRepositories } from "@/hooks/use-repositories";
+import { useRepositoryLookup } from "@/hooks/use-repositories";
 
 import { PageHeader } from "@/components/common/page-header";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
@@ -208,17 +208,6 @@ function DownloadsContent() {
 
   const hasAppliedFilters = Object.values(applied).some((v) => v !== "");
 
-  // Proxy rows carry only a repository id; show its key when known. Shares the
-  // cache entry other admin pages use for the full repository list.
-  const { data: repositories } = useRepositories(
-    { per_page: 1000 },
-    { enabled: !!user?.is_admin },
-  );
-  const repositoryKeys = useMemo(
-    () => new Map((repositories?.items ?? []).map((r) => [r.id, r.key])),
-    [repositories?.items],
-  );
-
   // -- queries --
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...DOWNLOADS_QUERY_KEY, page, pageSize, applied],
@@ -227,6 +216,11 @@ function DownloadsContent() {
     retry: false,
     placeholderData: (prev) => prev,
   });
+
+  // Proxy rows carry only a repository id; show its key when known.
+  const repositoriesById = useRepositoryLookup(
+    (data?.downloads ?? []).map((d) => d.repository_id),
+  );
 
   // The grouped topology views aggregate client-side over the most recent
   // matching events (the backend endpoints return attributed rows, not
@@ -367,7 +361,7 @@ function DownloadsContent() {
         <DownloadItemCell
           record={r}
           repositoryKey={
-            r.repository_id ? repositoryKeys.get(r.repository_id) : undefined
+            r.repository_id ? repositoriesById.get(r.repository_id)?.key : undefined
           }
         />
       ),

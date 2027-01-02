@@ -326,20 +326,6 @@ export const promotionApi = {
   },
 
   /**
-   * List local (release) repositories that can be promotion targets
-   */
-  listReleaseRepos: async (params?: {
-    format?: string;
-  }): Promise<PaginatedResponse<Repository>> => {
-    const data = await unwrap(sdkListRepositories({
-      query: { ...params, type: 'local', per_page: 100 },
-    }));
-    return adaptRepositoryList(
-      assertData(data, 'promotionApi.listReleaseRepos'),
-    );
-  },
-
-  /**
    * Promote a single artifact from staging to release
    */
   promoteArtifact: async (
