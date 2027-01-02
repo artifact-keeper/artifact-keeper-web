@@ -665,11 +665,14 @@ describe("BlastRadiusPage", () => {
     render(<BlastRadiusPage />);
 
     expect(
-      screen.getByText(/no hosted repository holds an affected artifact/i)
+      screen.getByText(/^no hosted repository holds an affected artifact\.$/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/no downloads of affected artifacts recorded/i)
     ).toBeInTheDocument();
+    // Without a repository the access query never runs; no endless spinner (#1455).
+    expect(screen.getByText(/there is no access to list/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("icon-Loader2")).toBeNull();
     expect(
       screen.queryByText(/anonymous downloads present/i)
     ).not.toBeInTheDocument();

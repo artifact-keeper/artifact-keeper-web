@@ -803,7 +803,12 @@ function BlastRadiusContent() {
               </div>
             )}
 
-            {accessibleError ? (
+            {applied.kind === "cve" && !effectiveRepoId ? (
+              <p className="text-sm text-muted-foreground">
+                No hosted repository holds an affected artifact, so there is no
+                access to list.
+              </p>
+            ) : accessibleError ? (
               <Alert variant="destructive">
                 <AlertTitle>Latent exposure unavailable</AlertTitle>
                 <AlertDescription>
