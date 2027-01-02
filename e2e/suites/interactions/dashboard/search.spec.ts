@@ -67,7 +67,7 @@ test.describe('Search', () => {
     await expect(page.getByText('Version').first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., 3.9.0')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.getByText('Classifier')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Classifier', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.getByPlaceholder('e.g., sources, javadoc')).toBeVisible({ timeout: 10000 });
   });
 
