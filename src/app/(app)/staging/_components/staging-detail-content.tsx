@@ -118,7 +118,7 @@ export function StagingDetailContent({
       promotionApi.listStagingArtifacts(repoKey, {
         page,
         per_page: pageSize,
-        path_prefix: searchQuery || undefined,
+        q: searchQuery.trim() || undefined,
       }),
     enabled: !!repoKey,
   });
@@ -352,7 +352,11 @@ export function StagingDetailContent({
           ) : artifacts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-md">
               <Package className="size-8 mb-2 opacity-50" />
-              <p className="text-sm">No artifacts in this staging repository.</p>
+              <p className="text-sm">
+                {searchQuery.trim()
+                  ? "No artifacts match your search."
+                  : "No artifacts in this staging repository."}
+              </p>
             </div>
           ) : (
             <div className="rounded-md border">

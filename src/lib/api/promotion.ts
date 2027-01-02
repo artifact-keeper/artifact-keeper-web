@@ -304,7 +304,8 @@ export const promotionApi = {
     params?: {
       page?: number;
       per_page?: number;
-      path_prefix?: string;
+      /** Matches anywhere in the name or path, ignoring case. */
+      q?: string;
     },
   ): Promise<PaginatedResponse<Artifact>> => {
     const data = await unwrap(sdkListArtifacts({

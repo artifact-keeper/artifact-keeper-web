@@ -123,3 +123,17 @@ describe("StagingDetailContent selection (#1511)", () => {
     expect(screen.getByLabelText("Select replaced.bin")).not.toBeChecked();
   });
 });
+
+describe("StagingDetailContent search (#1430)", () => {
+  it("searches the whole path and does not call a repository without matches empty", async () => {
+    renderContent();
+    await screen.findByText("rejected.bin");
+    mockListArtifacts.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Search artifacts..."), { target: { value: "bee-1" } });
+    expect(await screen.findByText("No artifacts match your search.")).toBeInTheDocument();
+    expect(mockListArtifacts).toHaveBeenLastCalledWith("stg", { page: 1, per_page: 20, q: "bee-1" });
+  });
+});
