@@ -139,19 +139,38 @@ function prepareRequest(request: Request): Request {
   return new Request(url.toString(), withCsrfHeader);
 }
 
-/**
- * What a 401 needs to repeat a request: a copy taken before sending, because
- * the body of a sent request is used up (#1380), and when it was sent.
- */
-const sentRequests = new WeakMap<Request, { copy: Request; sentAt: number }>();
+/** When each request was sent, on the `performance.now()` clock. */
+const sentAt = new WeakMap<Request, number>();
 
 client.interceptors.request.use((request) => {
   const prepared = prepareRequest(request);
-  if (typeof window !== 'undefined') {
-    sentRequests.set(prepared, { copy: prepared.clone(), sentAt: performance.now() });
-  }
+  sentAt.set(prepared, performance.now());
   return prepared;
 });
+
+/**
+ * Send a request again. The body of a sent request is used up (#1380), so it
+ * comes from the options of the SDK call. Cloning every request before sending
+ * would also work, but turns its body into a stream that is held in memory and
+ * that the browser's network tools cannot show.
+ */
+function repeatRequest(
+  request: Request,
+  { body, bodySerializer, serializedBody }: SentOptions,
+): Promise<Response> {
+  const content = (bodySerializer ? serializedBody : body) as BodyInit | null | undefined;
+  const headers = new Headers(request.headers);
+  // The boundary in it belongs to the first request.
+  if (content instanceof FormData) headers.delete('Content-Type');
+  return fetch(new Request(request, { headers, ...(content && { body: content }) }));
+}
+
+/** The part of the SDK's request options that holds the body. */
+interface SentOptions {
+  body?: unknown;
+  bodySerializer?: unknown;
+  serializedBody?: unknown;
+}
 
 // ---------------------------------------------------------------------------
 // Token refresh mutex
@@ -356,7 +375,7 @@ export async function renewSession(
 // Response interceptor: 401 refresh + 403 SETUP_REQUIRED
 // ---------------------------------------------------------------------------
 
-client.interceptors.response.use(async (response, request) => {
+client.interceptors.response.use(async (response, request, options) => {
   // --- 403 SETUP_REQUIRED redirect ---
   if (
     response.status === 403 &&
@@ -384,12 +403,11 @@ client.interceptors.response.use(async (response, request) => {
   // --- 401 token refresh ---
   if (response.status !== 401 || typeof window === 'undefined') return response;
 
-  const sent = sentRequests.get(request) ?? { copy: request, sentAt: Infinity };
   const body = await response.clone().text().catch(() => '');
-  if (!(await renewSession(request.url, body, sent.sentAt, true)) || sent.copy.bodyUsed) return response;
+  if (!(await renewSession(request.url, body, sentAt.get(request) ?? Infinity, true))) return response;
 
   // Cookies are updated by the refresh response.
-  return fetch(sent.copy);
+  return repeatRequest(request, options);
 });
 
 // ---------------------------------------------------------------------------

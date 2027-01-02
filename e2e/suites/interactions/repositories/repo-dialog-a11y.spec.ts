@@ -172,9 +172,10 @@ test.describe.serial('Repository Dialog Accessibility', () => {
     await dialog.getByRole('button', { name: /save authentication/i }).click();
 
     // The live region must receive announced text (success or, if the backend
-    // rejects, an error) - either way the screen reader hears the outcome.
+    // rejects, its reason, such as credentials on a public repository) - either
+    // way the screen reader hears the outcome.
     await expect(liveRegion).not.toBeEmpty({ timeout: 15000 });
-    await expect(liveRegion).toHaveText(/updated|fail|error/i, { timeout: 15000 });
+    await expect(liveRegion).toHaveText(/updated|fail|error|credentials/i, { timeout: 15000 });
 
     await page.keyboard.press('Escape');
   });

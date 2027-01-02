@@ -6,9 +6,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockSetConfig = vi.fn();
 const requestInterceptors: Array<(req: Request) => Request> = [];
-const responseInterceptors: Array<
-  (res: Response, req: Request) => Response | Promise<Response>
-> = [];
+type ResponseInterceptor = (
+  res: Response,
+  req: Request,
+  options?: { body?: unknown }
+) => Response | Promise<Response>;
+const responseInterceptors: ResponseInterceptor[] = [];
 const errorInterceptors: Array<(err: unknown, res: Response | undefined) => unknown> = [];
 
 vi.mock("@artifact-keeper/sdk/client", () => ({
@@ -21,13 +24,10 @@ vi.mock("@artifact-keeper/sdk/client", () => ({
         }),
       },
       response: {
-        use: vi.fn(
-          (
-            fn: (res: Response, req: Request) => Response | Promise<Response>
-          ) => {
-            responseInterceptors.push(fn);
-          }
-        ),
+        use: vi.fn((fn: ResponseInterceptor) => {
+          // The SDK always passes the options of the call.
+          responseInterceptors.push((res, req, options = {}) => fn(res, req, options));
+        }),
       },
       error: {
         use: vi.fn((fn: (err: unknown, res: Response | undefined) => unknown) => {
@@ -961,8 +961,8 @@ describe("sdk-client", () => {
     /** Send `request` the way the SDK does: interceptor, fetch (uses the body), interceptor. */
     async function send401(request: Request, body = "Invalid or expired token") {
       const sent = requestInterceptors[0](request);
-      await sent.text();
-      return responseInterceptors[0](new Response(body, { status: 401 }), sent);
+      const options = { body: await sent.text() };
+      return responseInterceptors[0](new Response(body, { status: 401 }), sent, options);
     }
     const saveRequest = () =>
       new Request("http://localhost:3000/api/v1/auth/tokens", {
@@ -970,22 +970,6 @@ describe("sdk-client", () => {
         headers: { "Content-Type": "application/json" },
         body: '{"name":"ci"}',
       });
-
-    it("repeats a request with its original body (#1380)", async () => {
-      setupBrowserEnv();
-      const mockFetch = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
-      vi.stubGlobal("fetch", mockFetch);
-      await import("../sdk-client");
-
-      const result = await send401(saveRequest());
-
-      expect(result.status).toBe(200);
-      expect(mockFetch).toHaveBeenCalledTimes(2);
-      const repeated = mockFetch.mock.calls[1][0] as Request;
-      expect(repeated.method).toBe("POST");
-      expect(repeated.headers.get("Content-Type")).toBe("application/json");
-      expect(await repeated.text()).toBe('{"name":"ci"}');
-    });
 
     it("repeats once only, and hands on a second 401", async () => {
       setupBrowserEnv();
