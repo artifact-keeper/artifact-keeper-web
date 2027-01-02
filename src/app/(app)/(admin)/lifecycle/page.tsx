@@ -93,6 +93,17 @@ function formatDateTime(dateStr: string): string {
   });
 }
 
+/** A run answers 200 even if parts of it failed; `errors` then says what. */
+function toastRun(message: string, errors: string[]) {
+  if (errors.length === 0) {
+    toast.success(message);
+    return;
+  }
+  const shown = errors.slice(0, 3).join("; ");
+  const more = errors.length > 3 ? `; and ${errors.length - 3} more` : "";
+  toast.warning(`${message}, with ${errors.length} error(s)`, { description: shown + more });
+}
+
 const POLICY_CONFIG_HINTS: Record<string, string> = {
   max_age_days: '{ "days": 90 }',
   max_versions: '{ "keep": 5 }',
@@ -192,8 +203,9 @@ export default function LifecyclePage() {
   const executeMutation = useMutation({
     mutationFn: (id: string) => lifecycleApi.execute(id),
     onSuccess: (result) => {
-      toast.success(
-        `Removed ${result.artifacts_removed} artifacts (${formatBytes(result.bytes_freed)} freed)`
+      toastRun(
+        `Removed ${result.artifacts_removed} artifacts (${formatBytes(result.bytes_freed)} freed)`,
+        result.errors
       );
       queryClient.invalidateQueries({ queryKey: ["lifecycle-policies"] });
     },
@@ -214,8 +226,9 @@ export default function LifecyclePage() {
         0
       );
       const totalFreed = results.reduce((sum, r) => sum + r.bytes_freed, 0);
-      toast.success(
-        `Executed ${results.length} policies: ${totalRemoved} artifacts removed, ${formatBytes(totalFreed)} freed`
+      toastRun(
+        `Executed ${results.length} policies: ${totalRemoved} artifacts removed, ${formatBytes(totalFreed)} freed`,
+        results.flatMap((r) => r.errors.map((e) => `${r.policy_name}: ${e}`))
       );
       queryClient.invalidateQueries({ queryKey: ["lifecycle-policies"] });
     },

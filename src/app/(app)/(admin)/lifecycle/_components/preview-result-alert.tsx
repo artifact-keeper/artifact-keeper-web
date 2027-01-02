@@ -31,10 +31,14 @@ export function PreviewResultAlert({ result }: PreviewResultAlertProps) {
         {bytes !== null && <> and reclaim {formatBytes(bytes)}</>}. Nothing has
         been deleted.
         {result.errors.length > 0 && (
-          <span className="text-destructive">
-            {" "}
-            {result.errors.length} error(s).
-          </span>
+          <div className="text-destructive">
+            {result.errors.length} error(s):
+            <ul className="list-disc pl-4">
+              {result.errors.map((error, i) => (
+                <li key={i}>{error}</li>
+              ))}
+            </ul>
+          </div>
         )}
       </AlertDescription>
     </Alert>

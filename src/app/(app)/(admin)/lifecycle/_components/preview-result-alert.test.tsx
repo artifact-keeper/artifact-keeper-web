@@ -66,6 +66,7 @@ describe("PreviewResultAlert", () => {
       />
     );
 
-    expect(screen.getByText(/1 error\(s\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/1 error\(s\):/)).toBeInTheDocument();
+    expect(screen.getByText("repository locked")).toBeInTheDocument();
   });
 });
