@@ -87,3 +87,24 @@ describe("License policy edits stay on the opened policy (#1354)", () => {
     expect(request.repository_id).toBeUndefined();
   });
 });
+
+it("explains the scope of Block and submits the existing action (#1411)", async () => {
+  const user = userEvent.setup();
+  api.listPolicies.mockResolvedValue([]);
+  renderPage();
+
+  await user.click((await screen.findAllByRole("button", { name: "Create Policy" }))[0]);
+  const dialog = within(await screen.findByRole("dialog"));
+  const action = dialog.getByRole("combobox", { name: "Action on Violation" });
+  expect(action).toHaveAccessibleDescription(
+    /Hosted downloads are unaffected.*Remote downloads.*backend supports license enforcement.*Scan on proxy download/
+  );
+
+  await user.click(action);
+  await user.click(await screen.findByRole("option", { name: "Block (refuse promotion)" }));
+  await user.type(dialog.getByLabelText("Name"), "License review");
+  await user.click(dialog.getByRole("button", { name: "Create Policy" }));
+  await waitFor(() =>
+    expect(api.upsertPolicy).toHaveBeenCalledWith(expect.objectContaining({ action: "block" })),
+  );
+});
