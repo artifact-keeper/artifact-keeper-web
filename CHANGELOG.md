@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A new backup no longer looks as if it had run** (#1486) - the message said "Backup created successfully", but a backup only runs after a click on Execute. The dialog and the message now say so, and a backup that was never started can be deleted.
 - **The Rate Limits page is no longer in the menu** (#1470) - no released server has the endpoints that it reads, so it could only show errors. Add Exemption is off where the server cannot save one.
 - **Sync policies show the order that the server uses** (#1428) - the form edited "priority" and said that the highest wins. The server never reads that value: it takes the policy with the lowest precedence, then the oldest. The form and the list now show the precedence. Values entered as priority before are not carried over, so check the order of policies that overlap.
 - **An assessment is no longer offered for a start as a migration** (#1421) - a finished assessment had a Start button, and Start All included it, which began the real transfer. A finished assessment can now be deleted instead. Run Assessment on a migration that was not started turns that job into an assessment; create a new migration for the transfer.

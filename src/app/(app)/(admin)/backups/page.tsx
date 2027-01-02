@@ -206,7 +206,7 @@ export default function BackupsPage() {
       return data as any as Backup;
     },
     onSuccess: () => {
-      toast.success("Backup created successfully");
+      toast.success("Backup created, not started. Click Execute in its row to run it.");
       queryClient.invalidateQueries({ queryKey: ["backups"] });
       setCreateOpen(false);
       changeBackupType("full");
@@ -432,7 +432,8 @@ export default function BackupsPage() {
               <TooltipContent>Restore</TooltipContent>
             </Tooltip>
           )}
-          {(b.status === "completed" ||
+          {(b.status === "pending" ||
+            b.status === "completed" ||
             b.status === "failed" ||
             b.status === "cancelled") && (
             <Tooltip>
@@ -625,7 +626,8 @@ export default function BackupsPage() {
           <DialogHeader>
             <DialogTitle>Create Backup</DialogTitle>
             <DialogDescription>
-              Choose a backup type to create a new system backup.
+              Choose a backup type. The new backup does not start by itself: click
+              Execute in its row to run it.
             </DialogDescription>
           </DialogHeader>
           <form

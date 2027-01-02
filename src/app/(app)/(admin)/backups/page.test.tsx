@@ -175,3 +175,19 @@ describe("Backups status filter (#1485)", () => {
     expect(screen.getByText("Total Backups").parentElement).toHaveTextContent("1");
   });
 });
+
+describe("a backup that has not run yet (#1486)", () => {
+  it("can be deleted", async () => {
+    sdk.listBackups.mockResolvedValue({
+      data: { items: [{ ...backup, status: "pending" }], total: 1 },
+    });
+    sdk.deleteBackup.mockResolvedValue({ data: undefined });
+    const user = userEvent.setup();
+    renderPage();
+    const row = (await screen.findByText("FULL")).closest("tr")!;
+    const buttons = within(row).getAllByRole("button");
+    await user.click(buttons[buttons.length - 1]);
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete Backup" }));
+    await waitFor(() => expect(sdk.deleteBackup).toHaveBeenCalledWith({ path: { id: backup.id } }));
+  });
+});
