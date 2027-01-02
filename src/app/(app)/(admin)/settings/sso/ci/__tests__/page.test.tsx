@@ -465,6 +465,26 @@ describe("CiOidcPage", () => {
     return { user, repoScopeSelect: selects[selects.length - 1] as HTMLSelectElement };
   }
 
+  it("changes a prefilled issuer with the provider type, but keeps a typed one (#1484)", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(await screen.findByRole("button", { name: /Add Provider/i }));
+    const issuer = (await screen.findByLabelText(/Issuer URL/i)) as HTMLInputElement;
+    const type = screen.getAllByRole("combobox")[0];
+    const choose = (value: string) => fireEvent.change(type, { target: { value } });
+
+    choose("github");
+    choose("gitlab");
+    expect(issuer.value).toBe("https://gitlab.com");
+    choose("github");
+    expect(issuer.value).toBe("https://token.actions.githubusercontent.com");
+
+    await user.clear(issuer);
+    await user.type(issuer, "https://git.example.com");
+    choose("gitlab");
+    expect(issuer.value).toBe("https://git.example.com");
+  });
+
   it("omits allowed_repo_ids when renaming an unrestricted mapping", async () => {
     const { user, repoScopeSelect } = await openMappingEdit({
       ...MOCK_MAPPING,

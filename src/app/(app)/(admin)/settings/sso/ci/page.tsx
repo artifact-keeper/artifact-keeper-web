@@ -801,7 +801,11 @@ const toggleMutation = useMutation({
     setForm((prev) => ({
       ...prev,
       provider_type: t,
-      issuer_url: prev.issuer_url || DEFAULT_ISSUER[t],
+      // Keep only what the user has typed, not the default of the previous type.
+      issuer_url:
+        !prev.issuer_url || prev.issuer_url === DEFAULT_ISSUER[prev.provider_type as CiOidcProviderType]
+          ? DEFAULT_ISSUER[t]
+          : prev.issuer_url,
     }));
   }
 
