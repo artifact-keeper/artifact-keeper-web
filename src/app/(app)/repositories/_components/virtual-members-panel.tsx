@@ -6,6 +6,7 @@ import { Plus, Trash2, ChevronUp, ChevronDown, Loader2, ShieldCheck } from "luci
 
 import { useRepositories } from "@/hooks/use-repositories";
 import { repositoriesApi } from "@/lib/api/repositories";
+import { useAuth } from "@/providers/auth-provider";
 import { mutationErrorToast } from "@/lib/error-utils";
 import type { Repository, VirtualRepoMember } from "@/types";
 import { REPO_TYPE_COLORS } from "@/lib/utils";
@@ -43,6 +44,7 @@ export function memberTypeLabel(repoType: string): string {
 }
 
 export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   // Conda virtual channels exclude remote versions of a name any hosted member
   // publishes (backend 1.11.0, dependency-confusion guard); say so where the
@@ -167,6 +169,11 @@ export function VirtualMembersPanel({ repository }: VirtualMembersPanelProps) {
           <p className="text-xs text-muted-foreground mt-0.5">
             Members are resolved in priority order (lower number = higher priority)
           </p>
+          {!user?.is_admin && (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Adding, removing and reordering members needs the admin permission on {repository.key}.
+            </p>
+          )}
         </div>
         <Button size="sm" onClick={() => setAddDialogOpen(true)}>
           <Plus className="size-4" />

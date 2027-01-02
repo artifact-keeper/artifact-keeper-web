@@ -18,6 +18,9 @@ vi.mock("@/hooks/use-repositories", () => ({
   useRepositories: () => ({ data: undefined, isLoading: false }),
 }));
 
+const auth = vi.hoisted(() => ({ user: { is_admin: true } }));
+vi.mock("@/providers/auth-provider", () => ({ useAuth: () => auth }));
+
 import { VirtualMembersPanel, memberTypeLabel } from "./virtual-members-panel";
 import type { Repository } from "@/types";
 
@@ -100,6 +103,15 @@ describe("VirtualMembersPanel", () => {
     renderPanel("npm");
     expect(await screen.findByText("No member is readable by you.")).toBeInTheDocument();
     expect(screen.queryByText("No member repositories configured.")).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])("tells only non-admins what changing members needs (admin: %s, #1475)", async (isAdmin) => {
+    auth.user = { is_admin: isAdmin };
+    mockListMembers.mockResolvedValue(MEMBERS);
+    renderPanel("npm");
+    await screen.findByText("conda-internal");
+    expect(!!screen.queryByText(/needs the admin permission on conda-virtual/)).toBe(!isAdmin);
+    auth.user = { is_admin: true };
   });
 
   it("labels a local member as hosted and leaves other types as sent", () => {
