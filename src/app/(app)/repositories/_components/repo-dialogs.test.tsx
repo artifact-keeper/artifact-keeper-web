@@ -1504,6 +1504,16 @@ describe('quotaToBytes and bytesToQuota', () => {
     expect(bytesToQuota(512 * 1048576)).toEqual({ value: '512', unit: 'MB' });
   });
 
+  it('bytesToQuota loses nothing of a quota that is not a whole number of MB (#1482)', async () => {
+    const { bytesToQuota, quotaToBytes } = await import('./repo-dialogs');
+    // 1.3 MB typed into the form is stored as 1363149 bytes.
+    expect(bytesToQuota(1363149)).toEqual({ value: '1.3', unit: 'MB' });
+    for (const bytes of [1, 1000, 1048577, 1500000000, 5_000_000_000, 99_999_999_999_999]) {
+      const { value, unit } = bytesToQuota(bytes);
+      expect(quotaToBytes(value, unit)).toBe(bytes);
+    }
+  });
+
   it('bytesToQuota returns empty for null/undefined/zero', async () => {
     const { bytesToQuota } = await import('./repo-dialogs');
     expect(bytesToQuota(null)).toEqual({ value: '', unit: 'GB' });

@@ -110,13 +110,23 @@ export function quotaToBytes(value: string, unit: QuotaUnit): number | null {
   return Math.round(num * (unit === "GB" ? BYTES_PER_GB : BYTES_PER_MB));
 }
 
-/** Convert bytes to a human-friendly value and unit. Prefers GB when evenly divisible. */
+/**
+ * Convert bytes to a human-friendly value and unit. Prefers GB when evenly
+ * divisible. Any other value is shown in MB with as many decimals as it takes
+ * for `quotaToBytes` to return the same bytes, so an untouched quota is never
+ * sent back changed (#1482).
+ */
 export function bytesToQuota(bytes: number | undefined | null): { value: string; unit: QuotaUnit } {
   if (!bytes || bytes <= 0) return { value: "", unit: "GB" };
   if (bytes >= BYTES_PER_GB && bytes % BYTES_PER_GB === 0) {
     return { value: String(bytes / BYTES_PER_GB), unit: "GB" };
   }
-  return { value: String(Math.round(bytes / BYTES_PER_MB)), unit: "MB" };
+  const mb = bytes / BYTES_PER_MB;
+  let value = mb.toFixed(0);
+  for (let digits = 1; digits <= 7 && quotaToBytes(value, "MB") !== bytes; digits++) {
+    value = mb.toFixed(digits);
+  }
+  return { value, unit: "MB" };
 }
 
 interface RepoDialogsProps {

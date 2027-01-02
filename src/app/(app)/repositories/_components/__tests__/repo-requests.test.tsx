@@ -222,4 +222,22 @@ describe("storage quota", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1].body).toEqual({ name: "Renamed", description: "A repository" });
   });
+
+  it("an unrelated save leaves a quota that is not a whole number of MB alone (#1482)", async () => {
+    stored.quota_bytes = 1_500_000_000;
+    await openSettings();
+    expect(screen.queryByText("You have unsaved changes")).toBeNull();
+    type("Name", "Renamed");
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({ name: "Renamed" });
+
+    cleanup();
+    await openEditDialog();
+    type("Description", "Changed");
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].body).toEqual({ name: "Renamed", description: "Changed" });
+    expect(stored.quota_bytes).toBe(1_500_000_000);
+  });
 });
