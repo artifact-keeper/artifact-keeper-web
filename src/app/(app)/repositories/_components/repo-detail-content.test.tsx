@@ -473,8 +473,14 @@ describe("RepoDetailContent visibility badge (#839)", () => {
 });
 
 describe("RepoDetailContent Upload tab (#1397)", () => {
-  beforeEach(cleanup);
-  afterEach(cleanup);
+  beforeEach(() => {
+    cleanup();
+    repository.repo_type = "local";
+  });
+  afterEach(() => {
+    cleanup();
+    repository.repo_type = "virtual";
+  });
 
   it("keeps the upload mounted while another tab is open", async () => {
     const { container } = render(<RepoDetailContent repoKey="demo" />);

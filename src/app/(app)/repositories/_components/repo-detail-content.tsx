@@ -1307,13 +1307,15 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     );
   }
 
+  // The server refuses every upload to a remote or virtual repository (#1448).
+  const showUploadTab = isAuthenticated && (repoType === "local" || repoType === "staging");
   // Every tab the strip below renders, with the same gates, so `?tab=` can
   // only select a tab this repository and user get (#1444).
   const visibleTabs = [
     "artifacts",
     "packages",
     "setup",
-    isAuthenticated && "upload",
+    showUploadTab && "upload",
     showBuildTab && "build",
     repository.repo_type === "virtual" && "members",
     user?.is_admin && isPypiTracksRepo && "pypi-tracks",
@@ -1518,7 +1520,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
             <Rocket className="size-3.5 mr-1" />
             Setup
           </TabsTrigger>
-          {isAuthenticated && (
+          {showUploadTab && (
             <TabsTrigger value="upload">
               <Upload className="size-3.5 mr-1" />
               Upload
@@ -1777,7 +1779,7 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
         </TabsContent>
 
         {/* --- Upload Tab --- */}
-        {isAuthenticated && (
+        {showUploadTab && (
           // Kept mounted so that a running upload survives a look at another tab.
           <TabsContent
             value="upload"

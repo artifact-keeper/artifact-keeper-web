@@ -464,7 +464,10 @@ export const artifactsApi = {
             const body = JSON.parse(xhr.responseText);
             detail = body?.error || body?.message || '';
           } catch {
-            // response is not JSON
+            // Some refusals are one line of plain text, such as "Cannot publish to
+            // a virtual repository". A page of a proxy in between is no reason.
+            const text = xhr.responseText.trim();
+            if (xhr.status < 500 && text.length <= 300 && !text.startsWith('<')) detail = text;
           }
           reject(new Error(detail || `Upload failed with status ${xhr.status}`));
         }

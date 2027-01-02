@@ -1227,6 +1227,19 @@ describe("artifactsApi", () => {
       await expect(promise).rejects.toThrow("Upload failed with status 502");
     });
 
+    it.each([
+      [400, "Cannot publish to a virtual repository", "Cannot publish to a virtual repository"],
+      [404, "<html><body>Not Found</body></html>", "Upload failed with status 404"],
+      [400, "", "Upload failed with status 400"],
+    ])("takes the reason of a %i from a plain-text body only (#1448)", async (status, body, message) => {
+      const { artifactsApi } = await import("../artifacts");
+      const promise = artifactsApi.upload("my-repo", new File(["data"], "a.jar"));
+      xhrInstances[0].status = status;
+      xhrInstances[0].responseText = body;
+      xhrInstances[0].onload();
+      await expect(promise).rejects.toThrow(message);
+    });
+
     it("sends the file once more after the session was refreshed (#1381)", async () => {
       mockRenewSession.mockResolvedValue(true);
       const { artifactsApi } = await import("../artifacts");

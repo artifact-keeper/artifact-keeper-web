@@ -109,19 +109,15 @@ test.describe('Repository Detail Page', () => {
   });
 
   test('upload tab loads with dropzone', async ({ page }) => {
-    if (!repoKey) {
-      const response = await page.request.get('/api/v1/repositories');
-      if (response.ok()) {
-        const body = await response.json();
-        const repos = body.items || body.repositories || body.data || body;
-        if (Array.isArray(repos) && repos.length > 0) {
-          repoKey = repos[0].key || repos[0].name || repos[0].id;
-        }
-      }
-    }
-    test.skip(!repoKey, 'No repositories available to test');
+    // Only a local or staging repository takes uploads.
+    const response = await page.request.get('/api/v1/repositories?type=local');
+    const repos: { key: string; repo_type: string }[] = response.ok()
+      ? (await response.json()).items
+      : [];
+    const localKey = repos.find((r) => r.repo_type === 'local')?.key;
+    test.skip(!localKey, 'No local repository available to test');
 
-    await page.goto(`/repositories/${repoKey}`);
+    await page.goto(`/repositories/${localKey}`);
     await page.waitForLoadState('domcontentloaded');
 
     // Click Upload tab

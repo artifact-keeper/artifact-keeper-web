@@ -538,4 +538,16 @@ describe("the Upload tab", () => {
     await upload();
     expect(await screen.findByText("Uploading... 42%")).toBeInTheDocument();
   });
+
+  it.each([
+    ["local", true],
+    ["staging", true],
+    ["remote", false],
+    ["virtual", false],
+  ])("on a %s repository: %s (#1448)", async (repo_type, offered) => {
+    renderRepo({ repo_type }, "tab=upload");
+    await screen.findByRole("tab", { name: "Artifacts" });
+    expect(!!screen.queryByRole("tab", { name: "Upload" })).toBe(offered);
+    expect(!!screen.queryByText("Drop a file here, or click to browse")).toBe(offered);
+  });
 });
