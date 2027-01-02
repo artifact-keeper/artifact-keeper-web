@@ -83,7 +83,7 @@ export function StatCard({
           <Icon className={cn("size-5", colorMap[color])} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground truncate">{label}</p>
+          <p className="text-sm text-muted-foreground break-words">{label}</p>
           <p className="text-2xl font-semibold tracking-tight">{value}</p>
           {description && (
             <p className="text-xs text-muted-foreground mt-0.5 truncate">

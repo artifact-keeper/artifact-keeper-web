@@ -18,6 +18,11 @@ describe("StatCard", () => {
     );
   });
 
+  it("lets a long label wrap instead of cutting it (#1491)", () => {
+    render(<StatCard icon={Database} label="Open Critical" value={3} />);
+    expect(screen.getByText("Open Critical")).not.toHaveClass("truncate");
+  });
+
   it("is not a link without href", () => {
     render(<StatCard icon={Database} label="Users" value={3} />);
     expect(screen.queryByRole("link")).toBeNull();
