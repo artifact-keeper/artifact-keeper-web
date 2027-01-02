@@ -293,6 +293,13 @@ export function RepoDialogs({
     EMPTY_AWS_UPSTREAM_AUTH,
   );
   const [removeAuthConfirm, setRemoveAuthConfirm] = useState(false);
+  const resetEditAuth = () => {
+    setEditAuthMode("view");
+    setEditAuthType("none");
+    setEditAuthUsername("");
+    setEditAuthPassword("");
+    setEditAuthAws(EMPTY_AWS_UPSTREAM_AUTH);
+  };
 
   // The upstream-auth form as one value, so the completeness check and the
   // request builder read the same inputs.
@@ -434,14 +441,24 @@ export function RepoDialogs({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditFormOverrides({});
       setEditQuotaOverrides({});
-      setEditAuthMode("view");
-      setEditAuthType("none");
-      setEditAuthUsername("");
-      setEditAuthPassword("");
-      setEditAuthAws(EMPTY_AWS_UPSTREAM_AUTH);
+      resetEditAuth();
       setRemoveAuthConfirm(false);
     }
+    // resetEditAuth only sets local state via stable setters; safe to omit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editOpen]);
+
+  // Stored credentials leave the form, so Save Changes does not send them a
+  // second time (#1443).
+  useEffect(() => {
+    if (upstreamAuthStatus.state === "success") {
+      // Deliberate: the parent's mutation reports its outcome only as a prop.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      resetEditAuth();
+    }
+    // As above, resetEditAuth is safe to omit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upstreamAuthStatus.state]);
 
   // Build member_repos array from selected keys
   const buildMemberRepos = (): VirtualRepoMemberInput[] => {
@@ -1252,13 +1269,7 @@ export function RepoDialogs({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          setEditAuthMode("view");
-                          setEditAuthType("none");
-                          setEditAuthUsername("");
-                          setEditAuthPassword("");
-                          setEditAuthAws(EMPTY_AWS_UPSTREAM_AUTH);
-                        }}
+                        onClick={resetEditAuth}
                       >
                         Cancel
                       </Button>

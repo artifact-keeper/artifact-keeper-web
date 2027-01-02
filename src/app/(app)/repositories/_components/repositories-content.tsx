@@ -254,15 +254,24 @@ export function RepositoriesContent() {
       // result (e.g. two consecutive successes).
       setUpstreamAuthStatus({ state: "idle" });
     },
-    onSuccess: () => {
+    onSuccess: (_, { key, payload }) => {
       invalidateAllRepoQueries();
       const message = "Upstream authentication updated";
       toast.success(message);
+      // The dialog may show another repository by now.
+      if (dialogRepo?.key !== key) return;
       setUpstreamAuthStatus({ state: "success", message });
+      // The dialog edits a copy taken when it opened, so bring it up to date.
+      setDialogRepo({
+        ...dialogRepo,
+        upstream_auth_configured: payload.auth_type !== "none",
+        upstream_auth_type: payload.auth_type === "none" ? undefined : payload.auth_type,
+      });
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, { key }) => {
       const message = toUserMessage(err, "Failed to update upstream authentication");
       toast.error(message);
+      if (dialogRepo?.key !== key) return;
       setUpstreamAuthStatus({ state: "error", message });
     },
   });

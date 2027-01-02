@@ -496,7 +496,12 @@ describe("RepositoriesContent", () => {
 
   it("clears the upstream-auth outcome when a save closes the edit dialog (#1351)", () => {
     render(<RepositoriesContent />);
-    act(() => useMutationConfigs[3].onSuccess!());
+    fireEvent.click(screen.getByTestId("edit-maven-central"));
+    const payload = { auth_type: "bearer", password: "t" };
+    // The outcome for another repository is not this dialog's (#1443).
+    act(() => useMutationConfigs.at(-1)!.onSuccess!(undefined, { key: "npm-local", payload }));
+    expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("idle");
+    act(() => useMutationConfigs.at(-1)!.onSuccess!(undefined, { key: "maven-central", payload }));
     expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("success");
     act(() => useMutationConfigs[1].onSuccess!({ key: "npm-local" }, { key: "npm-local" }));
     expect(screen.getByTestId("dialog-auth-status")).toHaveTextContent("idle");

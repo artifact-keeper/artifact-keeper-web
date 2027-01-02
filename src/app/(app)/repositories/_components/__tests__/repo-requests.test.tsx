@@ -64,6 +64,9 @@ import { RepoSettingsTab } from "../repo-settings-tab";
 import { RepositoriesContent } from "../repositories-content";
 import RepositoryDetailPage from "../../[key]/page";
 
+/** Made up for this run. */
+const PASSWORD = crypto.randomUUID();
+
 interface Sent {
   method: string;
   path: string;
@@ -114,6 +117,15 @@ async function server(input: Request | string | URL, init?: RequestInit): Promis
   if (url.pathname === own && method === "PATCH") {
     stored = { ...stored, ...body };
     return json(stored);
+  }
+  if (url.pathname === `${own}/upstream-auth`) {
+    const authType = body?.auth_type;
+    stored = {
+      ...stored,
+      upstream_auth_configured: authType !== "none",
+      upstream_auth_type: authType === "none" ? undefined : authType,
+    };
+    return new Response(null, { status: 204 });
   }
   if (url.pathname === `${own}/cache-ttl`) {
     return json({ repository_key: stored.key, cache_ttl_seconds: 86400, ...body });
@@ -193,6 +205,54 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   );
   fireEvent.change(select!, { target: { value: option } });
 };
+
+describe("saving upstream credentials in the Edit dialog (#1443)", () => {
+  it("shows them as configured and does not send them again", async () => {
+    stored.repo_type = "remote";
+    stored.upstream_url = "https://example.com";
+    await openEditDialog();
+    type("Description", "Changed");
+    click("Configure");
+    pick("basic", within(screen.getByRole("dialog")).getAllByRole("combobox"));
+    type("Username", "alice");
+    type("Password", PASSWORD);
+    click("Save Authentication");
+
+    expect(await screen.findByText("Authentication configured (Basic Auth)")).toBeTruthy();
+    expect(screen.getByText("Upstream authentication updated")).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent).toEqual([
+      {
+        method: "PUT",
+        path: "/api/v1/repositories/demo/upstream-auth",
+        body: { auth_type: "basic", username: "alice", password: PASSWORD },
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/repositories/demo",
+        body: { name: "Demo", description: "Changed" },
+      },
+    ]);
+  });
+
+  it("shows that they were removed", async () => {
+    Object.assign(stored, {
+      repo_type: "remote",
+      upstream_url: "https://example.com",
+      upstream_auth_configured: true,
+      upstream_auth_type: "bearer",
+    });
+    await openEditDialog();
+    click("Remove");
+    click("Confirm Remove");
+    expect(await screen.findByText("No authentication configured")).toBeTruthy();
+    expect(sent.map((r) => r.body)).toEqual([{ auth_type: "none" }]);
+  });
+});
 
 describe("creating a repository while the list shows something else (#1442)", () => {
   async function openCreateDialog() {
