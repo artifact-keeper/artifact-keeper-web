@@ -119,6 +119,14 @@ const DT_ANALYSIS_STATES = [
   { state: "NOT_SET", label: "Not Set", icon: AlertTriangle, color: "text-muted-foreground" },
 ] as const;
 
+/** Rows per page of the two findings tables, which hold their whole list. */
+const PAGE_SIZE = 10;
+
+/** `page`, or the last page that still has rows after the list has shrunk. */
+function clampPage(page: number, rowCount: number): number {
+  return Math.min(page, Math.max(1, Math.ceil(rowCount / PAGE_SIZE)));
+}
+
 /**
  * Attempt to resolve a Dependency-Track project UUID for an artifact.
  * Priority: explicit metadata field > name+version match from DT project list.
@@ -340,6 +348,10 @@ export function SecurityTabContent({
       return sevA - sevB;
     });
   }, [dtFindings]);
+
+  // DataTable renders the rows it is given, so each table gets one page (#1457).
+  const cvePage = clampPage(page, sortedCves.length);
+  const dtPage = clampPage(dtFindingsPage, sortedDtFindings.length);
 
   // -------------------------------------------------------------------------
   // CVE table columns (existing)
@@ -765,9 +777,9 @@ export function SecurityTabContent({
           {/* CVE Table */}
           <DataTable
             columns={columns}
-            data={sortedCves}
-            page={page}
-            pageSize={10}
+            data={sortedCves.slice((cvePage - 1) * PAGE_SIZE, cvePage * PAGE_SIZE)}
+            page={cvePage}
+            pageSize={PAGE_SIZE}
             total={sortedCves.length}
             onPageChange={setPage}
             emptyMessage="No CVEs found"
@@ -854,9 +866,9 @@ export function SecurityTabContent({
                 ) : sortedDtFindings.length > 0 ? (
                   <DataTable
                     columns={dtFindingsColumns}
-                    data={sortedDtFindings}
-                    page={dtFindingsPage}
-                    pageSize={10}
+                    data={sortedDtFindings.slice((dtPage - 1) * PAGE_SIZE, dtPage * PAGE_SIZE)}
+                    page={dtPage}
+                    pageSize={PAGE_SIZE}
                     total={sortedDtFindings.length}
                     onPageChange={setDtFindingsPage}
                     emptyMessage="No Dependency-Track findings"

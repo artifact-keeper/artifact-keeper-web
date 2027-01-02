@@ -64,6 +64,7 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
 }));
 
 import { SecurityTabContent } from "../security-tab-content";
+import { dtApi } from "@/lib/api/dependency-track";
 
 const ARTIFACT = {
   id: "a1",
@@ -168,5 +169,46 @@ describe("SecurityTabContent CVE menu", () => {
     renderTab();
     expect(await screen.findByRole("button", { name: /^acknowledge$/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /mark fixed/i })).toBeNull();
+  });
+});
+
+describe("SecurityTabContent paging (#1457)", () => {
+  const next = () => fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+  it("shows ten CVEs per page and the rest on the following pages", async () => {
+    sbom.getCveHistory.mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) =>
+        cve({ id: `c${i}`, cve_id: `CVE-2024-${1000 + i}` }),
+      ),
+    );
+    renderTab();
+    expect(await screen.findByText("1-10 of 12")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CVE-2024-/)).toHaveLength(10);
+    next();
+    expect(screen.getByText("11-12 of 12")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CVE-2024-/).map((e) => e.textContent)).toEqual([
+      "CVE-2024-1010",
+      "CVE-2024-1011",
+    ]);
+  });
+
+  it("pages the Dependency-Track findings the same way", async () => {
+    sbom.getCveHistory.mockResolvedValue([]);
+    vi.mocked(dtApi.getStatus).mockResolvedValueOnce({ enabled: true, healthy: true, url: null });
+    vi.mocked(dtApi.listProjects).mockResolvedValue([
+      { uuid: "p1", name: "lib.jar", version: "1.0" },
+    ] as never);
+    vi.mocked(dtApi.getProjectMetrics).mockResolvedValue(null as never);
+    vi.mocked(dtApi.getProjectFindings).mockResolvedValue(
+      Array.from({ length: 11 }, (_, i) => ({
+        component: { uuid: `c${i}`, name: "openssl" },
+        vulnerability: { uuid: `v${i}`, vulnId: `CVE-2023-${1000 + i}`, source: "NVD", severity: "HIGH" },
+      })) as never,
+    );
+    renderTab();
+    expect(await screen.findByText("1-10 of 11")).toBeInTheDocument();
+    expect(screen.getAllByText(/^CVE-2023-/)).toHaveLength(10);
+    next();
+    expect(screen.getAllByText(/^CVE-2023-/).map((e) => e.textContent)).toEqual(["CVE-2023-1010"]);
   });
 });
