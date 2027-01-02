@@ -3,6 +3,7 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
 import {
@@ -120,24 +121,35 @@ export function useRepositorySearch(
   return { ...query, repositories };
 }
 
+/** A lookup gives up after this many pages; the caller then shows the id. */
+const MAX_LOOKUP_PAGES = 20;
+
 /**
  * The repositories with these ids (or keys), for rows that carry nothing else.
  * The backend has no lookup by id, so this reads the listing page by page and
- * stops as soon as all of them are found.
+ * stops as soon as all of them are found. The pages are shared between lookups
+ * for a minute, and limited: the id of a deleted repository is on none of them.
  */
 export function useRepositoryLookup(
   values: readonly (string | null | undefined)[],
   by: "id" | "key" = "id",
 ): ReadonlyMap<string, Repository> {
   const wanted = [...new Set(values.filter((v): v is string => !!v))].sort();
+  const queryClient = useQueryClient();
   const { data } = useQuery({
     queryKey: [...QUERY_KEYS.REPOSITORIES, "lookup", by, wanted],
     queryFn: async () => {
       const found = new Map<string, Repository>();
       for (let page = 1; ; page++) {
-        const res = await repositoriesApi.list({ page, per_page: MAX_PAGE_SIZE });
+        const res = await queryClient.fetchQuery({
+          queryKey: [...QUERY_KEYS.REPOSITORIES, "lookup-page", page],
+          queryFn: () => repositoriesApi.list({ page, per_page: MAX_PAGE_SIZE }),
+          staleTime: 60_000,
+        });
         for (const r of res.items) if (wanted.includes(r[by])) found.set(r[by], r);
-        const last = page >= (res.pagination?.total_pages ?? 1) || res.items.length === 0;
+        const last =
+          page >= Math.min(res.pagination?.total_pages ?? 1, MAX_LOOKUP_PAGES) ||
+          res.items.length === 0;
         if (last || found.size === wanted.length) return found;
       }
     },
