@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Every repository can be picked** (#1331) - many forms and filters loaded at most 100 repositories and offered nothing to find the others, so a repository further down the alphabet could not be chosen, and some tables showed its id instead of its name. They now share one picker that searches by key or name on the server, loads more on request, keeps the chosen repository visible, and shows a failed request with a retry. Tables that only hold repository ids look up the names of all of them.
+- **Optional LDAP and SAML settings can be cleared** (#1361) - emptying the admin group, the bind DN, the group base DN, the group filter or the SLO URL and saving reported success but kept the old value. An emptied field is now sent as empty, which clears it. For the admin group and the bind DN this needs backend 1.13.12: an older backend stores the empty text as a value, which takes the administrator flag from the users of that provider or makes their logins fail. On such a backend the page says so and saves nothing.
 
 ## [1.13.5] - 2027-01-01
 
