@@ -1307,12 +1307,29 @@ export function RepoDetailContent({ repoKey, standalone = false, onRenamed }: Re
     );
   }
 
+  // Every tab the strip below renders, with the same gates, so `?tab=` can
+  // only select a tab this repository and user get (#1444).
+  const visibleTabs = [
+    "artifacts",
+    "packages",
+    "setup",
+    isAuthenticated && "upload",
+    showBuildTab && "build",
+    repository.repo_type === "virtual" && "members",
+    user?.is_admin && isPypiTracksRepo && "pypi-tracks",
+    isConda && (repository.repo_type === "local" || repository.repo_type === "staging") && "notices",
+    canCurateMcp && "curation",
+    showEnvironments && "environments",
+    showSecurityTab && "security",
+    ...(user?.is_admin ? ["notifications", "settings", "labels"] : []),
+  ];
+  const urlTab = searchParams.get("tab");
   const activeTab =
     repoTab ??
-    (canCurateMcp && searchParams.get("tab") === "curation"
-      ? "curation"
+    (urlTab && visibleTabs.includes(urlTab)
+      ? urlTab
       : resolveInitialRepoTab(
-          searchParams.get("tab"),
+          urlTab,
           // Like a view, a linked file belongs to the Artifacts tab.
           searchParams.get("view") || urlPath,
           repoFormat,

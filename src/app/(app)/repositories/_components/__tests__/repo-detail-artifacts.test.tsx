@@ -398,3 +398,53 @@ describe("the size of a multi-arch tag (#1441)", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("a link with ?tab= (#1444)", () => {
+  const selected = async () =>
+    (await screen.findByRole("tab", { selected: true })).textContent?.trim();
+
+  it.each([
+    ["settings", "Settings"],
+    ["security", "Security"],
+    ["setup", "Setup"],
+    ["packages", "Packages"],
+  ])("opens the tab %s", async (tab, name) => {
+    renderRepo({}, `tab=${tab}`);
+    expect(await selected()).toBe(name);
+  });
+
+  /** Name and aria-selected of each tab of the page; a tab can hold tabs of its own. */
+  const strip = async () =>
+    within((await screen.findAllByRole("tablist"))[0])
+      .getAllByRole("tab")
+      .map((t) => [t.id.replace(/^.*trigger-/, ""), t.getAttribute("aria-selected")]);
+
+  it("opens every tab the page shows by its own link", async () => {
+    const repos = [
+      { format: "pypi", repo_type: "local" },
+      { format: "conda", repo_type: "local" },
+      { format: "docker", repo_type: "local" },
+      { format: "npm", repo_type: "virtual" },
+      { format: "mcp", repo_type: "remote" },
+    ];
+    for (const repo of repos) {
+      renderRepo(repo);
+      const names = (await strip()).map(([name]) => name);
+      cleanup();
+      for (const tab of names) {
+        renderRepo(repo, `tab=${tab}`);
+        expect((await strip()).filter(([, selected]) => selected === "true")).toEqual([[tab, "true"]]);
+        cleanup();
+      }
+    }
+  });
+
+  it("falls back for a tab this repository or user does not get", async () => {
+    renderRepo({}, "tab=members");
+    expect(await selected()).toBe("Artifacts");
+    cleanup();
+    h.user = { is_admin: false };
+    renderRepo({ format: "npm" }, "tab=settings");
+    expect(await selected()).toBe("Packages");
+  });
+});
