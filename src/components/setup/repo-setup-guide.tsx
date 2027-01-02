@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+
 import type { Repository, RepositoryType } from "@/types";
 
 import {
@@ -9,6 +11,9 @@ import {
   TabsContent,
 } from "@/components/ui/tabs";
 import { CopyButton } from "@/components/common/copy-button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { signingApi } from "@/lib/api/signing";
+import { useAuth } from "@/providers/auth-provider";
 import { repodataRootExample } from "@/lib/rpm-repodata";
 import { resolveVisibility } from "@/lib/repo-visibility";
 import { isRemoteMcpRepo, mcpRegistryBaseUrl } from "@/lib/mcp/format";
@@ -870,9 +875,10 @@ mcp-publisher publish`,
 
 /** Generate repo-specific setup content based on format. JVM, npm, PyPI, and
  *  conda formats return a set of client variants (rendered as tabs); all other
- *  formats return a flat list of steps. */
-export function getRepoSetupContent(repo: Repository): RepoSetupContent {
-  const content = getAllSetupContent(repo);
+ *  formats return a flat list of steps. `aptSigned` says whether a Debian
+ *  repository has a signing key; leave it out when that is not known. */
+export function getRepoSetupContent(repo: Repository, aptSigned?: boolean): RepoSetupContent {
+  const content = getAllSetupContent(repo, aptSigned);
   if (acceptsPublish(repo)) return content;
   if (content.kind === "steps") {
     return { kind: "steps", steps: replacePublishSteps(content.steps, repo) };
@@ -909,7 +915,7 @@ function replacePublishSteps(steps: SetupStep[], repo: Repository): SetupStep[] 
   return steps.flatMap((s, i) => (i === first ? [note] : s.publish ? [] : [s]));
 }
 
-function getAllSetupContent(repo: Repository): RepoSetupContent {
+function getAllSetupContent(repo: Repository, aptSigned?: boolean): RepoSetupContent {
   if (repo.format === "maven" || repo.format === "gradle" || repo.format === "sbt") {
     return {
       kind: "variants",
@@ -948,11 +954,81 @@ function getAllSetupContent(repo: Repository): RepoSetupContent {
   if (repo.format === "mcp") {
     return { kind: "variants", variants: getMcpClientVariants(repo), defaultKey: "vscode" };
   }
-  return { kind: "steps", steps: getRepoSetupSteps(repo) };
+  return { kind: "steps", steps: getRepoSetupSteps(repo, aptSigned) };
+}
+
+/**
+ * apt refuses a repository without a signature it can check. A remote
+ * repository passes the signed Release of its upstream on unchanged. Any other
+ * has a signature only if a key is set up (`signed`, undefined if not known).
+ */
+function getAptSetupSteps(repo: Repository, signed?: boolean): SetupStep[] {
+  const url = `${REGISTRY_URL}/debian/${repo.key}`;
+  const isPublic = resolveVisibility(repo) === "public";
+  const isRemote = repo.repo_type === "remote";
+  const unsigned = !isRemote && signed === false;
+  const keyring = isRemote
+    ? "/usr/share/keyrings/debian-archive-keyring.gpg"
+    : "/etc/apt/keyrings/artifact-keeper.gpg.asc";
+  const upstreamKeyNote =
+    repo.repo_type === "virtual"
+      ? " An index that comes from a remote member is signed by its upstream, so apt needs the key of that upstream instead."
+      : "";
+
+  const steps: SetupStep[] = [];
+  if (!isPublic) {
+    steps.push({
+      title: "Give apt your credentials",
+      description:
+        "This repository is not public. Create /etc/apt/auth.conf.d/artifact-keeper.conf, readable by root only (chmod 600), with this line:",
+      code: `machine ${url}/ login YOUR_USERNAME password YOUR_TOKEN`,
+    });
+  }
+  if (isRemote) {
+    steps.push({
+      title: "Use the signing key of the upstream",
+      description: `This repository passes on the index that its upstream signed, so apt needs the key of the upstream. The steps below use the key of the Debian archive, which Debian installs with the package debian-archive-keyring. For another upstream, put in the path of its key.`,
+    });
+  } else if (unsigned) {
+    steps.push({
+      title: "This repository has no signing key",
+      description: `apt refuses a repository without a signature. An administrator can add a GPG key under Repository Signing in the Settings tab of this repository; this page then shows how to install it.${upstreamKeyNote} The steps below work without a key, but they switch the signature check of apt off for this repository: apt then installs, with root rights, whatever it is sent, and cannot notice a package that was changed on the way or on the server. Use them only for a test.`,
+    });
+  } else {
+    steps.push({
+      title: "Add repository signing key",
+      description: `The download fails with error 404 if no signing key is set up for this repository. apt then refuses the repository until an administrator adds one.${upstreamKeyNote}`,
+      code: `sudo mkdir -m 0755 -p /etc/apt/keyrings
+sudo curl -fL ${isPublic ? "" : "-u YOUR_USERNAME:YOUR_TOKEN "}-o ${keyring} ${url}/gpg-key.asc`,
+    });
+  }
+  const noCheck = unsigned ? " This switches the signature check off." : "";
+  return [
+    ...steps,
+    {
+      title: "Add APT repository (single-line, old)",
+      description: `Add to /etc/apt/sources.list.d/artifact-keeper.list:${noCheck}`,
+      code: `deb [${unsigned ? "trusted=yes" : `signed-by=${keyring}`}] ${url}/ stable main`,
+    },
+    {
+      title: "Add APT repository (DEB822, modern)",
+      description: `Instead of the single line, add to /etc/apt/sources.list.d/artifact-keeper.sources:${noCheck}`,
+      code: `Types: deb
+URIs: ${url}
+Suites: stable
+Components: main
+${unsigned ? "Trusted: yes" : `Signed-By: ${keyring}`}`,
+    },
+    {
+      title: "Update and install",
+      code: `sudo apt update
+sudo apt install <package-name>`,
+    },
+  ];
 }
 
 /** Generate repo-specific setup steps for non-JVM formats. */
-function getRepoSetupSteps(repo: Repository): SetupStep[] {
+function getRepoSetupSteps(repo: Repository, aptSigned?: boolean): SetupStep[] {
   const repoKey = repo.key;
 
   switch (repo.format) {
@@ -1176,32 +1252,7 @@ export GONOSUMCHECK=*`,
         },
       ];
     case "debian":
-      return [
-        {
-          title: "Add repository signing key",
-          code: `sudo mkdir -m 0755 -p /etc/apt/keyrings
-sudo curl -Lo /etc/apt/keyrings/artifact-keeper.gpg.asc ${REGISTRY_URL}/debian/${repoKey}/gpg-key.asc`,
-        },
-        {
-          title: "Add APT repository (single-line, old)",
-          description: "Add to /etc/apt/sources.list.d/artifact-keeper.list:",
-          code: `deb [signed-by=/etc/apt/keyrings/artifact-keeper.gpg.asc] ${REGISTRY_URL}/debian/${repoKey}/ stable main`,
-        },
-        {
-          title: "Add APT repository (DEB822, modern)",
-          description: "Add to /etc/apt/sources.list.d/artifact-keeper.sources:",
-          code: `Types: deb
-URIs: ${REGISTRY_URL}/debian/${repoKey}
-Suites: stable
-Components: main
-Signed-By: /etc/apt/keyrings/artifact-keeper.gpg.asc`,
-        },
-        {
-          title: "Update and install",
-          code: `sudo apt update
-sudo apt install <package-name>`,
-        },
-      ];
+      return getAptSetupSteps(repo, aptSigned);
     case "rpm":
       if ((repo.repodata_depth ?? 0) > 0) {
         const depth = repo.repodata_depth ?? 0;
@@ -1485,8 +1536,27 @@ export function StepsList({ steps }: { steps: SetupStep[] }) {
  *  tabs (JVM/npm/PyPI) or a flat step list. Used by the Setup page and the
  *  per-repo Setup tab (#560). */
 export function RepoSetupGuide({ repo }: { repo: Repository }) {
-  const content = getRepoSetupContent(repo);
+  if (repo.format === "debian" && repo.repo_type !== "remote") {
+    return <AptSetupGuide repo={repo} />;
+  }
+  return <SetupContent content={getRepoSetupContent(repo)} />;
+}
 
+/** Asks the server whether the repository has a key that apt can use. */
+function AptSetupGuide({ repo }: { repo: Repository }) {
+  // The signing settings need a session, the guide of a public repository does not.
+  const { isAuthenticated } = useAuth();
+  const { data, isLoading } = useQuery({
+    queryKey: ["signing-config", repo.id],
+    queryFn: () => signingApi.getRepoConfig(repo.id),
+    enabled: isAuthenticated,
+  });
+  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  const signed = data && !!(data.sign_metadata && data.key?.is_active && data.key.key_type === "gpg");
+  return <SetupContent content={getRepoSetupContent(repo, signed)} />;
+}
+
+function SetupContent({ content }: { content: RepoSetupContent }) {
   if (content.kind === "variants") {
     return (
       <Tabs defaultValue={content.defaultKey}>

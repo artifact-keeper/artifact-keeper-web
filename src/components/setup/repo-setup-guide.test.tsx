@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
 import type { Repository, RepositoryFormat } from "@/types";
 import { RepoSetupGuide, claudeMarketplaceName, getRepoSetupContent } from "./repo-setup-guide";
+
+const mocks = vi.hoisted(() => ({ isAuthenticated: true, getRepoConfig: vi.fn() }));
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: mocks.isAuthenticated }),
+}));
+vi.mock("@/lib/api/signing", () => ({ signingApi: { getRepoConfig: mocks.getRepoConfig } }));
 
 function makeRepo(overrides: Partial<Repository> = {}): Repository {
   return {
@@ -171,6 +178,86 @@ describe("RepoSetupGuide", () => {
     expect(text).toContain(`helm install my-release ${ref}my-chart --version 0.1.0`);
     expect(text).not.toContain("helm repo add");
     expect(text).not.toContain("/helm/charts");
+  });
+
+  describe("debian (#1522)", () => {
+    const KEY = { key_type: "gpg", is_active: true };
+    const KEY_FILE = "/etc/apt/keyrings/artifact-keeper.gpg.asc";
+
+    beforeEach(() => {
+      mocks.isAuthenticated = true;
+      mocks.getRepoConfig.mockReset();
+    });
+
+    async function guide(repo: Partial<Repository> = {}) {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { container } = render(
+        <QueryClientProvider client={client}>
+          <RepoSetupGuide repo={makeRepo({ format: "debian", key: "apt", is_public: true, ...repo })} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText("Update and install");
+      return container.textContent ?? "";
+    }
+
+    it("installs the key of a signed repository, and fails visibly if there is none", async () => {
+      mocks.getRepoConfig.mockResolvedValue({ sign_metadata: true, key: KEY });
+      const text = await guide();
+      expect(mocks.getRepoConfig).toHaveBeenCalledWith("r1");
+      expect(text).toContain(`sudo curl -fL -o ${KEY_FILE} ${window.location.origin}/debian/apt/gpg-key.asc`);
+      expect(text).toContain(`deb [signed-by=${KEY_FILE}] ${window.location.origin}/debian/apt/ stable main`);
+      expect(text).toContain(`Signed-By: ${KEY_FILE}`);
+      expect(text).not.toMatch(/trusted/i);
+    });
+
+    it.each([
+      ["no key", { sign_metadata: true, key: null }],
+      ["metadata signing off", { sign_metadata: false, key: KEY }],
+      ["a revoked key", { sign_metadata: true, key: { ...KEY, is_active: false } }],
+      ["a key that apt cannot use", { sign_metadata: true, key: { ...KEY, key_type: "rsa" } }],
+    ])("says with %s that apt refuses it and what skipping the check means", async (_case, config) => {
+      mocks.getRepoConfig.mockResolvedValue(config);
+      const text = await guide();
+      expect(text).toContain("This repository has no signing key");
+      expect(text).toContain("An administrator can add a GPG key");
+      expect(text).toContain("switch the signature check of apt off");
+      expect(text).toContain(`deb [trusted=yes] ${window.location.origin}/debian/apt/ stable main`);
+      expect(text).toContain("Trusted: yes");
+      expect(text).not.toContain("gpg-key.asc");
+      expect(text).not.toContain("igned-by");
+      expect(text).not.toContain("Signed-By");
+    });
+
+    it.each([
+      ["signed out", false],
+      ["the server does not answer", true],
+    ])("never offers to skip the check when the state is unknown: %s", async (_case, isAuthenticated) => {
+      mocks.isAuthenticated = isAuthenticated;
+      mocks.getRepoConfig.mockRejectedValue(new Error("unavailable"));
+      const text = await guide();
+      expect(mocks.getRepoConfig).toHaveBeenCalledTimes(isAuthenticated ? 1 : 0);
+      expect(text).toContain("fails with error 404 if no signing key is set up");
+      expect(text).toContain("signed-by=");
+      expect(text).not.toMatch(/trusted/i);
+    });
+
+    it("uses the key of the upstream for a remote repository", async () => {
+      const text = await guide({ repo_type: "remote" });
+      expect(text).toContain("signed-by=/usr/share/keyrings/debian-archive-keyring.gpg");
+      expect(text).not.toContain("gpg-key.asc");
+      expect(mocks.getRepoConfig).not.toHaveBeenCalled();
+    });
+
+    it("gives apt and curl credentials only for a repository that is not public", async () => {
+      mocks.getRepoConfig.mockResolvedValue({ sign_metadata: true, key: KEY });
+      const text = await guide({ is_public: false });
+      expect(text).toContain(
+        `machine ${window.location.origin}/debian/apt/ login YOUR_USERNAME password YOUR_TOKEN`,
+      );
+      expect(text).toContain(`curl -fL -u YOUR_USERNAME:YOUR_TOKEN -o ${KEY_FILE}`);
+      cleanup();
+      expect(await guide()).not.toContain("YOUR_TOKEN");
+    });
   });
 
   it("renders client-variant tabs for JVM formats", () => {

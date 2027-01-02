@@ -15,6 +15,10 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (opts: unknown) => mockUseQuery(opts),
 }));
 
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: true }),
+}));
+
 vi.mock("@/lib/api/repositories", () => ({
   repositoriesApi: { list: vi.fn() },
 }));
@@ -80,10 +84,13 @@ function makeRepo(overrides: Partial<Repository> = {}): Repository {
 }
 
 async function renderPageWithRepos(repos: Repository[]): Promise<void> {
-  mockUseQuery.mockReturnValue({
-    data: { items: repos, pagination: { total: repos.length } },
+  mockUseQuery.mockImplementation((opts?: { queryKey: unknown[] }) => ({
+    data:
+      opts?.queryKey[0] === "signing-config"
+        ? { sign_metadata: true, key: { key_type: "gpg", is_active: true } }
+        : { items: repos, pagination: { total: repos.length } },
     isLoading: false,
-  });
+  }));
   const mod = await import("./page");
   const Page = mod.default;
   render(<Page />);
