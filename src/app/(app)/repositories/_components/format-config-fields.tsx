@@ -170,6 +170,24 @@ export function hasNpmScopePolicyInput(value: NpmScopePolicyValue): boolean {
 }
 
 /**
+ * The policy as the backend applies it. Without a stored `npm_allow_unscoped`,
+ * unscoped names resolve exactly as long as both lists are empty (#1400).
+ */
+export function effectiveNpmScopePolicy(
+  value: Omit<NpmScopePolicyValue, "npm_allow_unscoped"> & {
+    npm_allow_unscoped?: boolean;
+  },
+): NpmScopePolicyValue {
+  return {
+    ...value,
+    npm_allow_unscoped:
+      value.npm_allow_unscoped ??
+      (parseList(value.npm_allowed_scopes).length === 0 &&
+        parseList(value.npm_allowed_name_patterns).length === 0),
+  };
+}
+
+/**
  * Build the full policy payload. Every key is emitted unconditionally so the
  * edit path can *clear* a previously stored allow-list — an emptied field must
  * reach the backend as `[]` to overwrite what is there. Create-time callers gate

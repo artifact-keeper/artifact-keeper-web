@@ -81,6 +81,7 @@ import {
   useMcpSettingsForm,
   buildDebianConfigFields,
   buildNpmScopePolicyFields,
+  effectiveNpmScopePolicy,
   formatList,
   EMPTY_RPM_CONFIG,
   type RpmConfigValue,
@@ -315,22 +316,33 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
     );
 
   // npm scope policy (#2424).
-  const npmDefaults = useMemo<NpmScopePolicyValue>(
-    () => ({
-      npm_allowed_scopes: formatList(repository.npm_allowed_scopes),
-      npm_allowed_name_patterns: formatList(
-        repository.npm_allowed_name_patterns
-      ),
-      npm_allow_unscoped: repository.npm_allow_unscoped ?? false,
-    }),
+  const npmDefaults = useMemo(
+    () =>
+      effectiveNpmScopePolicy({
+        npm_allowed_scopes: formatList(repository.npm_allowed_scopes),
+        npm_allowed_name_patterns: formatList(
+          repository.npm_allowed_name_patterns
+        ),
+        npm_allow_unscoped: repository.npm_allow_unscoped,
+      }),
     [repository]
   );
   const [npmOverrides, setNpmOverrides] = useState<
     Partial<NpmScopePolicyValue>
   >({});
+  // Undefined until it is stored or the switch is used, and then left out of
+  // the request: storing the shown state would turn "no policy" into one that
+  // refuses every unscoped name (#1400).
+  const npmAllowUnscoped =
+    npmOverrides.npm_allow_unscoped ?? repository.npm_allow_unscoped;
   const npmScopePolicy = useMemo(
-    () => ({ ...npmDefaults, ...npmOverrides }),
-    [npmDefaults, npmOverrides]
+    () =>
+      effectiveNpmScopePolicy({
+        ...npmDefaults,
+        ...npmOverrides,
+        npm_allow_unscoped: npmAllowUnscoped,
+      }),
+    [npmDefaults, npmOverrides, npmAllowUnscoped]
   );
   const npmChanged =
     isNpmScoped &&
@@ -530,7 +542,9 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
       Object.assign(fields, buildDebianConfigFields(debianConfig));
     }
     if (isNpmScoped && npmChanged) {
-      Object.assign(fields, buildNpmScopePolicyFields(npmScopePolicy));
+      Object.assign(fields, buildNpmScopePolicyFields(npmScopePolicy), {
+        npm_allow_unscoped: npmAllowUnscoped,
+      });
     }
     if (mcpChanged) Object.assign(fields, mcpChangedFields);
 
@@ -569,6 +583,7 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
     isNpmScoped,
     npmChanged,
     npmScopePolicy,
+    npmAllowUnscoped,
     mcpChanged,
     mcpChangedFields,
     depthInvalid,
@@ -1270,7 +1285,17 @@ export function RepoSettingsTab({ repository, onRenamed }: RepoSettingsTabProps)
             <NpmScopePolicyFields
               idPrefix="settings"
               value={npmScopePolicy}
-              onChange={(v) => setNpmOverrides(v)}
+              onChange={(v) =>
+                setNpmOverrides((prev) => ({
+                  ...prev,
+                  npm_allowed_scopes: v.npm_allowed_scopes,
+                  npm_allowed_name_patterns: v.npm_allowed_name_patterns,
+                  // Only a use of the switch itself counts as a choice.
+                  ...(v.npm_allow_unscoped !== npmScopePolicy.npm_allow_unscoped
+                    ? { npm_allow_unscoped: v.npm_allow_unscoped }
+                    : {}),
+                }))
+              }
             />
           </section>
           <Separator />

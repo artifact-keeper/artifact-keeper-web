@@ -233,6 +233,69 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   fireEvent.change(select!, { target: { value: option } });
 };
 
+describe("npm scope policy (#1400)", () => {
+  const unscoped = () => screen.getByRole("switch", { name: "Allow unscoped names" });
+  const isOn = () => unscoped().getAttribute("aria-checked") === "true";
+  const save = async () => {
+    const before = sent.length;
+    click("Save Changes");
+    await waitFor(() => expect(sent).toHaveLength(before + 1));
+    await waitFor(() => expect(screen.queryByText("You have unsaved changes")).toBeNull());
+    return sent[before].body;
+  };
+  beforeEach(() => {
+    Object.assign(stored, {
+      format: "npm",
+      repo_type: "remote",
+      upstream_url: "https://registry.npmjs.org",
+    });
+  });
+
+  it("shows what a repository without a policy allows, and never stores a choice nobody made", async () => {
+    await openSettings();
+    expect(isOn()).toBe(true);
+    expect(screen.queryByText("You have unsaved changes")).toBeNull();
+
+    // With a list and no stored choice the backend refuses unscoped names.
+    type("Allowed scopes", "@acme");
+    expect(isOn()).toBe(false);
+    expect(await save()).toEqual({ npm_allowed_scopes: ["@acme"], npm_allowed_name_patterns: [] });
+
+    type("Allowed scopes", "");
+    expect(isOn()).toBe(true);
+    expect(await save()).toEqual({ npm_allowed_scopes: [], npm_allowed_name_patterns: [] });
+  });
+
+  it("stores the switch once it was used", async () => {
+    await openSettings();
+    type("Allowed scopes", "@acme");
+    fireEvent.click(unscoped());
+    expect(await save()).toEqual({
+      npm_allowed_scopes: ["@acme"],
+      npm_allowed_name_patterns: [],
+      npm_allow_unscoped: true,
+    });
+    fireEvent.click(unscoped());
+    expect(await save()).toEqual({
+      npm_allowed_scopes: ["@acme"],
+      npm_allowed_name_patterns: [],
+      npm_allow_unscoped: false,
+    });
+  });
+
+  it("keeps a stored choice when a list is cleared", async () => {
+    Object.assign(stored, { npm_allowed_scopes: ["@acme"], npm_allow_unscoped: true });
+    await openSettings();
+    expect(isOn()).toBe(true);
+    type("Allowed scopes", "");
+    expect(await save()).toEqual({
+      npm_allowed_scopes: [],
+      npm_allowed_name_patterns: [],
+      npm_allow_unscoped: true,
+    });
+  });
+});
+
 describe("routing rules (#1500)", () => {
   const a = { path_pattern: "a/(.+)", rewrite_to: "x/$1" };
   const b = { path_pattern: "b/(.+)", rewrite_to: "y/$1" };
