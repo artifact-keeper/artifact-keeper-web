@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A restricted CI OIDC mapping could not be opened to all repositories again** (#1492) - the option was disabled with a note that the server does not support it. Every 1.13 server does. The option can now be chosen and removes the restriction.
 - **The CI OIDC issuer stayed on the previous provider type** (#1484) - after choosing GitLab and then GitHub Actions, the issuer was still `https://gitlab.com`, because a prefilled value counted as typed. A prefilled issuer now changes with the type, and a typed one is kept.
 - **Expired API tokens looked like active ones** (#1479) - the Access Tokens page and the token list on the Users page showed only the past date. Both now show the "Expired" badge known from the service accounts.
 - **A typed repository label was dropped when a token was created** (#1392) - a label counted only after a click on the plus button. Without that click the token was created without the restriction, and nothing said so. Create Token now stays disabled while a label is typed but not added, and the form says what to do.

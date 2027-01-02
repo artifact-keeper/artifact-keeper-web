@@ -105,9 +105,6 @@ const CLAIM_PLACEHOLDER: Record<string, string> = {
   generic: `{\n  "sub": "system:serviceaccount:prod"\n}`,
 };
 
-const RESTRICTED_TO_ALL_HINT =
-  "Switching a restricted mapping back to all repositories is not supported yet (artifact-keeper#4198).";
-
 function ProviderTypeIcon({ type }: { type: string }) {
   if (type === "gitlab" || type === "github")
     return <GitBranch className="size-4" />;
@@ -399,25 +396,18 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
       return;
     }
 
-    // Update: the backend treats an absent or null allowed_repo_ids as
-    // "unchanged" and stores [] as deny-all, so "All repositories" can only
-    // be kept (by omitting the field), never restored on a restricted
-    // mapping (artifact-keeper#4198).
-    if (form.repo_scope_mode === "all" && editTarget.allowed_repo_ids != null) {
-      setFiltersError(RESTRICTED_TO_ALL_HINT);
-      return;
-    }
+    // Update: a missing allowed_repo_ids means "unchanged", null removes the
+    // restriction (artifact-keeper#4198) and [] denies every repository.
     const req: UpdateCiOidcMappingRequest = {
       ...base,
       ...(form.repo_scope_mode === "selected" && {
         allowed_repo_ids: form.selected_repo_ids,
       }),
+      ...(form.repo_scope_mode === "all" &&
+        editTarget.allowed_repo_ids != null && { allowed_repo_ids: null }),
     };
     updateMutation.mutate({ id: editTarget.id, req });
   }
-
-  const cannotWidenToAll =
-    editTarget !== null && editTarget.allowed_repo_ids != null;
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
@@ -601,17 +591,10 @@ function MappingsPanel({ provider }: MappingsPanelProps) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all" disabled={cannotWidenToAll}>
-                    All repositories
-                  </SelectItem>
+                  <SelectItem value="all">All repositories</SelectItem>
                   <SelectItem value="selected">Selected repositories only</SelectItem>
                 </SelectContent>
               </Select>
-              {cannotWidenToAll && (
-                <p className="text-xs text-muted-foreground">
-                  {RESTRICTED_TO_ALL_HINT}
-                </p>
-              )}
 
               {form.repo_scope_mode === "selected" && (
                 <div className="space-y-2 rounded-md border p-3">

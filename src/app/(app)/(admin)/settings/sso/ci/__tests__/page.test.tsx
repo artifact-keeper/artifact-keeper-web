@@ -510,24 +510,13 @@ describe("CiOidcPage", () => {
     expect(body).not.toHaveProperty("allowed_repo_ids");
   });
 
-  it("does not let a restricted mapping switch back to all repositories", async () => {
+  it("removes the restriction when a mapping is set back to all repositories (#1492)", async () => {
     const { user, repoScopeSelect } = await openMappingEdit(MOCK_MAPPING);
-
-    const allOption = screen.getByRole("option", {
-      name: "All repositories",
-    }) as HTMLOptionElement;
-    expect(allOption.disabled).toBe(true);
-    expect(
-      screen.getByText(/not supported yet \(artifact-keeper#4198\)/),
-    ).toBeTruthy();
-
-    // Even if the value is forced, nothing is sent to the server.
     fireEvent.change(repoScopeSelect, { target: { value: "all" } });
     await user.click(screen.getByRole("button", { name: /Save Changes/i }));
-    expect(mockCiOidcApi.updateMapping).not.toHaveBeenCalled();
-    expect(
-      screen.getAllByText(/not supported yet \(artifact-keeper#4198\)/),
-    ).toHaveLength(2);
+
+    await waitFor(() => expect(mockCiOidcApi.updateMapping).toHaveBeenCalled());
+    expect(mockCiOidcApi.updateMapping.mock.calls[0][2]).toHaveProperty("allowed_repo_ids", null);
   });
 
   it("sends the selected repository ids in selected mode, including an empty list", async () => {
