@@ -516,6 +516,13 @@ describe("SettingsPage", () => {
     expect(loadingInputs.length).toBeGreaterThanOrEqual(4);
   });
 
+  it("does not claim a password policy the server did not report (#1379)", () => {
+    mockUseAuth.mockReturnValue({ user: { is_admin: true } });
+    mockAdminSettings({ ...DEFAULT_ADMIN_SETTINGS, passwordPolicy: null });
+    render(<SettingsPage />);
+    expect((screen.getByLabelText("Password Policy") as HTMLInputElement).value).toBe("Unavailable");
+  });
+
   it("shows Unavailable in all settings rows when admin-settings errors (#349)", () => {
     mockUseAuth.mockReturnValue({ user: { is_admin: true } });
     mockQueriesByKey({

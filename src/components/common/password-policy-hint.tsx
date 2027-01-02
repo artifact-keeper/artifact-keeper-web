@@ -18,12 +18,14 @@ interface PolicyRule {
 }
 
 function buildRules(password: string, policy: PasswordPolicy): PolicyRule[] {
-  const rules: PolicyRule[] = [
-    {
+  const rules: PolicyRule[] = [];
+
+  if (policy.min_length) {
+    rules.push({
       label: `Minimum ${policy.min_length} characters`,
       met: password.length >= policy.min_length,
-    },
-  ];
+    });
+  }
 
   if (policy.require_uppercase) {
     rules.push({
@@ -53,7 +55,7 @@ function buildRules(password: string, policy: PasswordPolicy): PolicyRule[] {
     });
   }
 
-  if (policy.history_count > 0) {
+  if (policy.history_count) {
     rules.push({
       label: `Cannot reuse your last ${policy.history_count} ${policy.history_count === 1 ? "password" : "passwords"}`,
       // History check is server-side only; always show as neutral
@@ -66,8 +68,8 @@ function buildRules(password: string, policy: PasswordPolicy): PolicyRule[] {
 
 /**
  * Displays the active password policy requirements with live validation
- * feedback. Fetches policy from the server settings endpoint and falls
- * back to sensible defaults when the endpoint is unavailable.
+ * feedback. Shows nothing when the server does not report its policy: the
+ * server names the broken rule when it refuses a password.
  */
 export function PasswordPolicyHint({
   password = "",
@@ -80,8 +82,8 @@ export function PasswordPolicyHint({
     retry: false,
   });
 
-  const effectivePolicy = policy ?? settingsApi.DEFAULT_PASSWORD_POLICY;
-  const rules = buildRules(password, effectivePolicy);
+  const rules = policy ? buildRules(password, policy) : [];
+  if (rules.length === 0) return null;
   const hasInput = password.length > 0;
 
   return (
