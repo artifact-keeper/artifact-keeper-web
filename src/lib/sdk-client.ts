@@ -106,7 +106,7 @@ client.setConfig({
 // Request interceptor: dynamic baseUrl for remote instances
 // ---------------------------------------------------------------------------
 
-client.interceptors.request.use((request) => {
+function prepareRequest(request: Request): Request {
   // CSRF defense-in-depth: attach the custom header to every request so the
   // backend can require it on cookie-authenticated mutations. The header is
   // copied onto the request before any further rewriting so retried requests
@@ -136,23 +136,28 @@ client.interceptors.request.use((request) => {
   url.pathname = target.pathname + apiPath;
 
   return new Request(url.toString(), withCsrfHeader);
+}
+
+/**
+ * What a 401 needs to repeat a request: a copy taken before sending, because
+ * the body of a sent request is used up (#1380), and when it was sent.
+ */
+const sentRequests = new WeakMap<Request, { copy: Request; sentAt: number }>();
+
+client.interceptors.request.use((request) => {
+  const prepared = prepareRequest(request);
+  if (typeof window !== 'undefined') {
+    sentRequests.set(prepared, { copy: prepared.clone(), sentAt: performance.now() });
+  }
+  return prepared;
 });
 
 // ---------------------------------------------------------------------------
 // Token refresh mutex
 // ---------------------------------------------------------------------------
 
-let isRefreshing = false;
-let refreshSubscribers: Array<() => void> = [];
-
-function onTokenRefreshed() {
-  refreshSubscribers.forEach((cb) => cb());
-  refreshSubscribers = [];
-}
-
-function addRefreshSubscriber(cb: () => void) {
-  refreshSubscribers.push(cb);
-}
+/** When the last refresh succeeded, on the `performance.now()` clock. */
+let refreshedAt = -Infinity;
 
 async function attemptRefresh(): Promise<boolean> {
   try {
@@ -202,6 +207,7 @@ export function refreshSession(): Promise<boolean> {
       );
       refreshed = await attemptRefresh();
     }
+    if (refreshed) refreshedAt = performance.now();
     return refreshed;
   })().finally(() => {
     inflightRefresh = null;
@@ -262,19 +268,60 @@ export function notifyRemoteKeyRejected(): void {
 /** Whether a request URL went through the remote-instance proxy. */
 function isProxiedRequest(url: string): boolean {
   try {
-    return /\/api\/v1\/instances\/[^/]+\/proxy(\/|$)/.test(new URL(url).pathname);
+    return /\/api\/v1\/instances\/[^/]+\/proxy(\/|$)/.test(new URL(url, window.location.origin).pathname);
   } catch {
     return false;
   }
 }
 
-function retryOriginalRequest(request: Request): Promise<Response> {
-  return fetch(new Request(request.url, {
-    method: request.method,
-    headers: request.headers,
-    body: request.bodyUsed ? undefined : request.body,
-    credentials: 'include',
-  }));
+function goToLogin(): void {
+  if (!window.location.pathname.startsWith('/login')) {
+    window.location.href = '/login';
+  }
+}
+
+/**
+ * A 401 that refuses a password or two-factor code the user typed, not the
+ * session. The server has checked it and may have counted it toward the
+ * account lockout, so such a request must not be sent again.
+ */
+const TYPED_SECRET_REFUSED =
+  /"message"\s*:\s*"(Invalid password|Invalid TOTP code|Current password is incorrect|Too many invalid two-factor codes)/;
+
+/**
+ * Sign-in routes: a 401 here answers the sign-in itself, and repeating it would
+ * check the password or code twice. `/auth/me` is how the auth provider asks
+ * whether anyone is signed in; it refreshes on its own (#1084).
+ */
+const SIGN_IN_PATHS = /\/api\/v1\/auth\/(me|refresh|login|totp\/verify|sso)([/?]|$)/;
+
+/**
+ * Handle a 401: refresh the session if it has expired. Resolves `true` when
+ * the request can be sent once more. A request sent before the last successful
+ * refresh only needs repeating, so parallel 401s cause one refresh however late
+ * they arrive.
+ */
+export async function renewSession(url: string, body: string, sentAt: number): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (SIGN_IN_PATHS.test(url) || TYPED_SECRET_REFUSED.test(body)) return false;
+
+  // A 401 relayed through the remote-instance proxy comes either from this
+  // backend (the local session expired) or from the remote refusing its
+  // stored API key. Refresh only in the first case; in the second, refreshing
+  // would rotate the local session on every remote request and then send a
+  // signed-in user to /login (#1227).
+  if (sentAt > refreshedAt && isProxiedRequest(url)) {
+    const local = await localSessionState();
+    if (local !== 'expired' && sentAt > refreshedAt) {
+      if (local === 'valid') notifyRemoteKeyRejected();
+      return false;
+    }
+  }
+
+  // The #558 unfreeze retry lives inside `refreshSession`.
+  if (sentAt <= refreshedAt || (await refreshSession())) return true;
+  goToLogin();
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,54 +351,12 @@ client.interceptors.response.use(async (response, request) => {
   // --- 401 token refresh ---
   if (response.status !== 401 || typeof window === 'undefined') return response;
 
-  const url = request.url;
-  const isAuthEndpoint =
-    url.includes('/auth/me') ||
-    url.includes('/auth/refresh') ||
-    url.includes('/auth/login');
-  if (isAuthEndpoint) return response;
+  const sent = sentRequests.get(request) ?? { copy: request, sentAt: Infinity };
+  const body = await response.clone().text().catch(() => '');
+  if (!(await renewSession(request.url, body, sent.sentAt)) || sent.copy.bodyUsed) return response;
 
-  // A 401 relayed through the remote-instance proxy comes either from this
-  // backend (the local session expired) or from the remote refusing its
-  // stored API key. Refresh only in the first case; in the second, refreshing
-  // would rotate the local session on every remote request and then send a
-  // signed-in user to /login (#1227).
-  if (isProxiedRequest(url)) {
-    const local = await localSessionState();
-    if (local !== 'expired') {
-      if (local === 'valid') notifyRemoteKeyRejected();
-      return response;
-    }
-  }
-
-  if (isRefreshing) {
-    // Another request is already refreshing -- wait for it, then retry
-    return new Promise<Response>((resolve) => {
-      addRefreshSubscriber(async () => {
-        resolve(await retryOriginalRequest(request));
-      });
-    });
-  }
-
-  isRefreshing = true;
-
-  // The #558 unfreeze retry lives inside `refreshSession`.
-  const refreshed = await refreshSession();
-
-  if (!refreshed) {
-    isRefreshing = false;
-    refreshSubscribers = [];
-    if (!window.location.pathname.startsWith('/login')) {
-      window.location.href = '/login';
-    }
-    return response;
-  }
-
-  isRefreshing = false;
-  onTokenRefreshed();
-
-  // Retry the original request -- cookies are updated by the refresh response
-  return retryOriginalRequest(request);
+  // Cookies are updated by the refresh response.
+  return fetch(sent.copy);
 });
 
 // ---------------------------------------------------------------------------

@@ -945,6 +945,113 @@ describe("sdk-client", () => {
       expect(mockFetch).toHaveBeenCalledTimes(3);
     });
 
+    /** Send `request` the way the SDK does: interceptor, fetch (uses the body), interceptor. */
+    async function send401(request: Request, body = "Invalid or expired token") {
+      const sent = requestInterceptors[0](request);
+      await sent.text();
+      return responseInterceptors[0](new Response(body, { status: 401 }), sent);
+    }
+    const saveRequest = () =>
+      new Request("http://localhost:3000/api/v1/auth/tokens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: '{"name":"ci"}',
+      });
+
+    it("repeats a request with its original body (#1380)", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", mockFetch);
+      await import("../sdk-client");
+
+      const result = await send401(saveRequest());
+
+      expect(result.status).toBe(200);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      const repeated = mockFetch.mock.calls[1][0] as Request;
+      expect(repeated.method).toBe("POST");
+      expect(repeated.headers.get("Content-Type")).toBe("application/json");
+      expect(await repeated.text()).toBe('{"name":"ci"}');
+    });
+
+    it("repeats once only, and hands on a second 401", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+        .mockResolvedValueOnce(new Response("second", { status: 401 }));
+      vi.stubGlobal("fetch", mockFetch);
+      await import("../sdk-client");
+
+      const result = await send401(saveRequest());
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(await result.text()).toBe("second");
+    });
+
+    it.each(["Invalid password", "Invalid TOTP code", "Current password is incorrect"])(
+      "does not send a typed secret again when the server answers %s",
+      async (message) => {
+        setupBrowserEnv();
+        const mockFetch = vi.fn();
+        vi.stubGlobal("fetch", mockFetch);
+        await import("../sdk-client");
+
+        const body = JSON.stringify({ code: "AUTH_ERROR", message });
+        const result = await send401(saveRequest(), body);
+
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await result.text()).toBe(body);
+        expect(window.location.href).toBe("/");
+      }
+    );
+
+    it.each(["sso/ldap/corp/login", "totp/verify"])(
+      "does not send a refused sign-in to /auth/%s again",
+      async (path) => {
+        setupBrowserEnv();
+        const mockFetch = vi.fn();
+        vi.stubGlobal("fetch", mockFetch);
+        await import("../sdk-client");
+
+        const result = await send401(
+          new Request(`http://localhost:3000/api/v1/auth/${path}`, { method: "POST", body: "{}" })
+        );
+
+        expect(result.status).toBe(401);
+        expect(mockFetch).not.toHaveBeenCalled();
+      }
+    );
+
+    it("does not refresh again for a 401 that arrives after the refresh", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", mockFetch);
+      await import("../sdk-client");
+
+      const late = requestInterceptors[0](saveRequest());
+      await send401(saveRequest());
+      const result = await responseInterceptors[0](new Response("", { status: 401 }), late);
+
+      expect(result.status).toBe(200);
+      const refreshes = mockFetch.mock.calls.filter(([u]) => String(u).endsWith("/auth/refresh"));
+      expect(refreshes).toHaveLength(1);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("answers every waiting request and goes to /login when the refresh fails", async () => {
+      setupBrowserEnv();
+      const mockFetch = vi.fn().mockResolvedValue(new Response("", { status: 401 }));
+      vi.stubGlobal("fetch", mockFetch);
+      await import("../sdk-client");
+
+      const results = await Promise.all([send401(saveRequest()), send401(saveRequest())]);
+
+      expect(results.map((r) => r.status)).toEqual([401, 401]);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(window.location.href).toBe("/login");
+    });
+
     it("returns 401 directly when window is undefined (server-side)", async () => {
       setupServerEnv();
       await import("../sdk-client");
@@ -1304,7 +1411,7 @@ describe("sdk-client", () => {
       const fromAuthProvider = refreshSession();
       const fromDataRequest = interceptor(
         new Response("Unauthorized", { status: 401 }),
-        new Request("http://localhost:3000/api/v1/repositories"),
+        requestInterceptors[0](new Request("http://localhost:3000/api/v1/repositories")),
       );
       expect(refreshCalls(mockFetch)).toHaveLength(1);
 

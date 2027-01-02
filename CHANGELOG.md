@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The first save after the session token expired failed** (#1380) - saving a form that had been open for longer than the access token lives failed with "Failed to parse the request body as JSON". The request was repeated after the session was renewed, but without its body. The repeat now carries the original body. A wrong password or two-factor code is no longer sent a second time, so it counts once toward the account lockout and its message is shown.
+
 ## [1.13.2] - 2027-01-01
 
 Downloads and uploads that failed behind a proxy or on a scanned repository, and the web side of the fixes in backend 1.13.9 to 1.13.11. No new features.
