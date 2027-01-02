@@ -150,6 +150,10 @@ export default function ApprovalsPage() {
   const pendingItems = pendingData?.items ?? [];
   const historyItems = historyData?.items ?? [];
   const pendingTotal = pendingData?.pagination?.total ?? 0;
+  // Deciding the last requests of a page leaves it empty: go back to the last
+  // page that still has some.
+  const lastPendingPage = Math.max(1, Math.ceil(pendingTotal / perPage));
+  if (pendingData && pendingPage > lastPendingPage) setPendingPage(lastPendingPage);
 
   // -- mutations --
 
