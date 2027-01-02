@@ -45,7 +45,7 @@ import { artifactsApi } from "@/lib/api/artifacts";
 import { useRepositories } from "@/hooks/use-repositories";
 import { useFormatHandlers } from "@/hooks/use-format-handlers";
 import { formatRouteDownloadPathFor } from "@/lib/artifact-download";
-import { buildMavenSearchQuery } from "@/lib/maven";
+import { buildMavenSearchParams, canSearchMavenFile } from "@/lib/maven";
 import { formatVersionLabel } from "@/lib/package-display";
 import { QuarantineBadge } from "@/components/common/quarantine-badge";
 import { quarantineBadgeKind } from "@/lib/quarantine";
@@ -213,29 +213,13 @@ export function SearchContent() {
           repository_key: facetRepository ?? (packageValues.repository || undefined),
           format: facetFormat ?? (packageValues.format || undefined),
         };
-      case "gavc": {
-        // The backend advanced-search endpoint matches a single full-text
-        // `query` against name + path + version; it does not filter on the
-        // separate `path`/`version` params. Maven GAV coordinates live in the
-        // artifact path, so fold the supplied fields into one query string and
-        // scope the search to the maven format. (issue #441)
-        const query = buildMavenSearchQuery({
-          groupId: gavcValues.groupId,
-          artifactId: gavcValues.artifactId,
-          version: gavcValues.version,
-          classifier: gavcValues.classifier,
-          extension: gavcValues.extension,
-        });
-        // Spread `common` so the GAVC tab honours the shared sort/facet
-        // handling (sort_by, sort_order, repository facet). The GAV fields are
-        // folded into a single full-text `query` and the search is scoped to
-        // maven; an explicit format facet still wins over that default.
+      case "gavc":
+        // Scoped to maven; an explicit format facet still wins over that.
         return {
           ...common,
-          query: query || undefined,
+          ...buildMavenSearchParams(gavcValues),
           format: facetFormat ?? "maven",
         };
-      }
       case "checksum":
         return null; // Checksum handled separately
     }
@@ -587,6 +571,8 @@ export function SearchContent() {
                   <label htmlFor="search-gavc-classifier" className="text-sm font-medium">Classifier</label>
                   <Input
                     id="search-gavc-classifier"
+                    disabled={!canSearchMavenFile(gavcValues)}
+                    aria-describedby="search-gavc-file-hint"
                     placeholder="e.g., sources, javadoc"
                     value={gavcValues.classifier}
                     onChange={(e) =>
@@ -602,6 +588,8 @@ export function SearchContent() {
                   <label htmlFor="search-gavc-extension" className="text-sm font-medium">Extension</label>
                   <Input
                     id="search-gavc-extension"
+                    disabled={!canSearchMavenFile(gavcValues)}
+                    aria-describedby="search-gavc-file-hint"
                     placeholder="e.g., jar, pom, war"
                     value={gavcValues.extension}
                     onChange={(e) =>
@@ -614,6 +602,9 @@ export function SearchContent() {
                   />
                 </div>
               </div>
+              <p id="search-gavc-file-hint" className="mt-3 text-xs text-muted-foreground">
+                Classifier and Extension need a Group ID, an Artifact ID and a release version.
+              </p>
             </TabsContent>
 
             {/* Checksum Search Tab */}

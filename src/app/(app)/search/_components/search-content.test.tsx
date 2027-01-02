@@ -162,6 +162,7 @@ vi.mock("@/components/ui/table", () => ({
 // Import component under test
 // ---------------------------------------------------------------------------
 
+import { searchApi } from "@/lib/api/search";
 import { SearchContent } from "./search-content";
 
 // ---------------------------------------------------------------------------
@@ -646,6 +647,30 @@ describe("SearchContent", () => {
     const classifierInput = screen.getByPlaceholderText("e.g., sources, javadoc");
     fireEvent.change(classifierInput, { target: { value: "sources" } });
     expect(classifierInput).toHaveValue("sources");
+  });
+
+  it("sends the Group ID as a path and unlocks the file fields with a full GAV (#1366)", () => {
+    render(<SearchContent />);
+    fireEvent.click(screen.getByTestId("tab-gavc"));
+    const fill = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    fill("Group ID", "com.example");
+    fireEvent.click(screen.getByText("Search"));
+    expect(searchApi.advancedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ path: "com/example", query: undefined, format: "maven" })
+    );
+    expect(screen.getByLabelText("Extension")).toBeDisabled();
+    expect(screen.getByLabelText("Classifier")).toBeDisabled();
+
+    fill("Artifact ID", "demo");
+    fill("Version", "1.0.0");
+    expect(screen.getByLabelText("Classifier")).toBeEnabled();
+    fill("Extension", "jar");
+    fireEvent.click(screen.getByText("Search"));
+    expect(searchApi.advancedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ path: "com/example/demo/1.0.0/demo-1.0.0.jar" })
+    );
   });
 
   // ---- Package version input ----
