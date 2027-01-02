@@ -111,6 +111,18 @@ describe("ageGateApi", () => {
     await expect(ageGateApi.listReviews()).rejects.toEqual({ status: 400 });
   });
 
+  it("listReviews counts completed days only (#1467)", async () => {
+    m.listReviews.mockResolvedValue({
+      data: {
+        items: [{ ...REVIEW, upstream_published_at: "2026-07-08T10:00:00Z", requested_at: "2026-07-15T00:00:00Z" }],
+        pagination: { page: 1, per_page: 20, total: 1 },
+      },
+      error: undefined,
+    });
+    const out = await ageGateApi.listReviews();
+    expect(out.items[0].ageDaysAtRequest).toBe(6);
+  });
+
   it("listReviews leaves ageDaysAtRequest null when the upstream publish date is unknown", async () => {
     m.listReviews.mockResolvedValue({
       data: { items: [{ ...REVIEW, upstream_published_at: null }], pagination: { page: 1, per_page: 20, total: 1 } },

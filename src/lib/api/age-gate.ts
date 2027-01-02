@@ -158,11 +158,12 @@ export interface AgeGateRepoConfig {
   instanceLocked?: boolean;
 }
 
+/** Completed days, as the backend counts them against the minimum age. */
 function daysBetween(earlier: string, later: string): number | null {
   const from = new Date(earlier).getTime();
   const to = new Date(later).getTime();
   if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
-  return Math.max(0, Math.round((to - from) / 86_400_000));
+  return Math.max(0, Math.floor((to - from) / 86_400_000));
 }
 
 function adaptReview(sdk: AgeGateReviewResponse): AgeGateReview {
