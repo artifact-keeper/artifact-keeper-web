@@ -42,6 +42,8 @@ function adaptProvider(sdk: SdkCiOidcProviderResponse): CiOidcProvider {
     audience: sdk.audience,
     is_enabled: sdk.is_enabled,
     mapping_count: sdk.mapping_count,
+    key_source: sdk.key_source,
+    token_ttl_secs: sdk.token_ttl_secs,
     created_at: sdk.created_at,
     updated_at: sdk.updated_at,
   };

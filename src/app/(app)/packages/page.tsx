@@ -49,7 +49,7 @@ import { useRepositories } from "@/hooks/use-repositories";
 import { packagesApi } from "@/lib/api/packages";
 import { FORMAT_OPTIONS } from "@/lib/package-utils";
 import { PackageInstallCommand } from "@/components/package/install-command";
-import { formatPackageDownloads, formatVersionLabel } from "@/lib/package-display";
+import { comparePackageDownloads, formatPackageDownloads, formatVersionLabel } from "@/lib/package-display";
 import { formatBytes as formatBytesUtil, formatDate, isSafeUrl } from "@/lib/utils";
 import type {
   Package,
@@ -435,7 +435,7 @@ function PackagesContent() {
       case "name":
         return a.name.localeCompare(b.name);
       case "downloads":
-        return b.download_count - a.download_count;
+        return comparePackageDownloads(a.download_count, b.download_count);
       case "updated":
         return (
           new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { offContract } from "../../../../contract/off-contract";
 
 vi.mock("@/lib/sdk-client", () => ({}));
 
@@ -25,6 +26,15 @@ const REPO = {
   access_scope: "restricted_roles",
 };
 
+const PROXY_EXPOSURE = {
+  affected_digest_count: 1,
+  affected_repo_count: 1,
+  anonymous_download_present: false,
+  coverage: "complete",
+  download_count: 5,
+  downloader_user_count: 2,
+};
+
 const RESPONSE = {
   target: { kind: "cve", value: "CVE-2021-44228" },
   summary: {
@@ -40,6 +50,7 @@ const RESPONSE = {
   total_downloaders: 3,
   page: 1,
   per_page: 20,
+  proxy_exposure: PROXY_EXPOSURE,
 };
 
 describe("blastRadiusApi", () => {
@@ -74,10 +85,15 @@ describe("blastRadiusApi", () => {
     mockApiFetch.mockResolvedValue({ ...RESPONSE, proxy_exposure });
     const res = await mod.blastRadiusApi.forCve("CVE-2021-44228");
     expect(res.proxy_exposure).toEqual(proxy_exposure);
+  });
 
-    mockApiFetch.mockResolvedValue(RESPONSE);
-    const older = await mod.blastRadiusApi.forCve("CVE-2021-44228");
-    expect(older.proxy_exposure).toBeUndefined();
+  it("accepts a backend that does not report proxy exposure", async () => {
+    offContract("older backend");
+    const older: Partial<typeof RESPONSE> = { ...RESPONSE };
+    delete older.proxy_exposure;
+    mockApiFetch.mockResolvedValue(older);
+    const mod = await import("../blast-radius");
+    expect((await mod.blastRadiusApi.forCve("CVE-2021-44228")).proxy_exposure).toBeUndefined();
   });
 
   it("routes artifact targets through the artifact endpoint", async () => {
@@ -109,6 +125,7 @@ describe("blastRadiusApi", () => {
   });
 
   it("normalizes null/omitted downloader fields (anonymous principal)", async () => {
+    offContract("older backend");
     mockApiFetch.mockResolvedValue({
       ...RESPONSE,
       downloaders: [
@@ -128,6 +145,7 @@ describe("blastRadiusApi", () => {
   });
 
   it("throws on a response that does not match the expected shape", async () => {
+    offContract("malformed answer");
     mockApiFetch.mockResolvedValue({ rows: [] });
     const mod = await import("../blast-radius");
     await expect(mod.blastRadiusApi.forCve("CVE-2021-44228")).rejects.toThrow(
@@ -293,6 +311,7 @@ describe("accessibleUsersApi", () => {
   });
 
   it("throws on an accessible-users response that does not match the shape", async () => {
+    offContract("malformed answer");
     mockApiFetch.mockResolvedValue({ users: [] });
     const mod = await import("../blast-radius");
     await expect(

@@ -80,10 +80,7 @@ const EXPECTED_POLICY: LifecyclePolicy = {
   updated_at: "2026-05-01T00:00:00Z",
 };
 
-// `bytes_matched` is on the wire from backend 1.10.0 (artifact-keeper#2024)
-// but is not in the pinned SDK's PolicyExecutionResult type yet, so the
-// fixture declares it alongside the generated shape.
-const SDK_EXECUTION_RESULT: SdkPolicyExecutionResult & { bytes_matched: number } = {
+const SDK_EXECUTION_RESULT: SdkPolicyExecutionResult = {
   policy_id: "p1",
   policy_name: "cleanup",
   dry_run: false,
@@ -92,6 +89,7 @@ const SDK_EXECUTION_RESULT: SdkPolicyExecutionResult & { bytes_matched: number }
   bytes_matched: 1024,
   bytes_freed: 1024,
   errors: [],
+  proxy_cache: { bytes_freed: 0, bytes_matched: 0, entries_matched: 0, entries_removed: 0 },
 };
 
 const EXPECTED_EXECUTION_RESULT: PolicyExecutionResult = {
@@ -103,6 +101,7 @@ const EXPECTED_EXECUTION_RESULT: PolicyExecutionResult = {
   bytes_matched: 1024,
   bytes_freed: 1024,
   errors: [],
+  proxy_cache: { bytes_freed: 0, bytes_matched: 0, entries_matched: 0, entries_removed: 0 },
 };
 
 describe("lifecycleApi", () => {
