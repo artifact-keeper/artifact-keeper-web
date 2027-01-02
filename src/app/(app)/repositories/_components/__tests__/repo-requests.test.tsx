@@ -63,6 +63,7 @@ import type { Repository } from "@/types";
 import { NotificationsTabContent } from "../notifications-tab-content";
 import { RepoSettingsTab } from "../repo-settings-tab";
 import { RepositoriesContent } from "../repositories-content";
+import { RoutingRulesSettings } from "../routing-rules-settings";
 import RepositoryDetailPage from "../../[key]/page";
 
 /** Made up for this run. */
@@ -79,6 +80,8 @@ let sent: Sent[];
 let stored: Record<string, unknown>;
 /** Further repositories in the list. */
 let others: Record<string, unknown>[];
+/** Its routing rules, or a server that cannot read them. */
+let routingRules: { path_pattern: string; rewrite_to: string }[] | "fail";
 /** The webhooks of the repository, or a server that cannot list them. */
 let webhooks: Record<string, unknown>[] | "fail";
 
@@ -133,6 +136,11 @@ async function server(input: Request | string | URL, init?: RequestInit): Promis
   if (url.pathname === `${own}/cache-ttl`) {
     return json({ repository_key: stored.key, cache_ttl_seconds: 86400, ...body });
   }
+  if (url.pathname === `${own}/routing-rules`) {
+    if (routingRules === "fail") return json({ code: "INTERNAL", message: "Database is down" }, 500);
+    if (method === "POST") routingRules = body?.rules as typeof routingRules;
+    return json({ repository_key: stored.key, rules: routingRules });
+  }
   if (url.pathname === "/api/v1/webhooks") {
     if (method === "POST") return json({ ...body, id: "w1", is_enabled: true }, 201);
     if (webhooks === "fail") return json({ code: "INTERNAL", message: "Database is down" }, 500);
@@ -165,6 +173,7 @@ beforeEach(() => {
   sent = [];
   others = [];
   webhooks = [];
+  routingRules = [];
   stored = {
     id: "r1",
     key: "demo",
@@ -223,6 +232,55 @@ const pick = (option: string, from = screen.getAllByRole("combobox")) => {
   );
   fireEvent.change(select!, { target: { value: option } });
 };
+
+describe("routing rules (#1500)", () => {
+  const a = { path_pattern: "a/(.+)", rewrite_to: "x/$1" };
+  const b = { path_pattern: "b/(.+)", rewrite_to: "y/$1" };
+  const c = { path_pattern: "c/(.+)", rewrite_to: "z/$1" };
+  const edited = { ...a, rewrite_to: "typo/$1" };
+  const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+
+  it("stores unsaved edits only with Save changes, never with Add or Remove", async () => {
+    routingRules = [a, b];
+    renderWithClient(<RoutingRulesSettings repository={stored as unknown as Repository} />);
+    await screen.findByLabelText("Rule 2 path pattern");
+    type("Path pattern", c.path_pattern);
+    type("Rewrite to", c.rewrite_to);
+    expect(button("Add rule").disabled).toBe(false);
+
+    type("Rule 1 rewrite to", edited.rewrite_to);
+    expect(screen.getByText(/Save or discard these changes/)).toBeTruthy();
+    expect(button("Add rule").disabled).toBe(true);
+    expect(button("Remove rule 2").disabled).toBe(true);
+
+    click("Discard");
+    expect(screen.getByLabelText("Rule 1 rewrite to")).toHaveProperty("value", a.rewrite_to);
+    click("Add rule");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({ rules: [a, b, c] });
+
+    await waitFor(() => expect(button("Remove rule 2").disabled).toBe(false));
+    click("Remove rule 2");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].body).toEqual({ rules: [a, c] });
+
+    await waitFor(() => expect(screen.queryByLabelText("Rule 3 rewrite to")).toBeNull());
+    type("Rule 1 rewrite to", edited.rewrite_to);
+    click("Save changes");
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2].body).toEqual({ rules: [edited, c] });
+    await waitFor(() => expect(screen.queryByText("Discard")).toBeNull());
+  });
+
+  it("does not replace rules that could not be read", async () => {
+    routingRules = "fail";
+    renderWithClient(<RoutingRulesSettings repository={stored as unknown as Repository} />);
+    await screen.findByText("Add rule");
+    type("Path pattern", c.path_pattern);
+    type("Rewrite to", c.rewrite_to);
+    expect(button("Add rule").disabled).toBe(true);
+  });
+});
 
 describe("the webhook list of a repository (#1518)", () => {
   it("counts and pages all webhooks, and leaves a page that became empty", async () => {

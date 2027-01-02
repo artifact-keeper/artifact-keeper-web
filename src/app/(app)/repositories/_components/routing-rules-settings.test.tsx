@@ -93,6 +93,8 @@ describe("RoutingRulesSettings", () => {
   // fetch (see the dedicated test below); this helper covers the add path.
   async function addRule(pattern: string, rewrite: string, returnedRules: { path_pattern: string; rewrite_to: string }[]) {
     mockSetRoutingRules.mockResolvedValueOnce({ repository_key: "npm-proxy", rules: returnedRules });
+    // What the refetch after the save finds.
+    mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: returnedRules });
     fireEvent.change(screen.getByLabelText("Path pattern"), { target: { value: pattern } });
     fireEvent.change(screen.getByLabelText("Rewrite to"), { target: { value: rewrite } });
     fireEvent.click(screen.getByText("Add rule").closest("button")!);
@@ -271,12 +273,9 @@ describe("RoutingRulesSettings", () => {
     fireEvent.change(rewrite, { target: { value: "z/$1" } });
     expect(rewrite).toHaveValue("z/$1");
 
-    // Discard resets to data?.rules, which is the original empty server copy,
-    // so the editable table collapses back to the empty state.
     fireEvent.click(await screen.findByText("Discard"));
-    await waitFor(() =>
-      expect(screen.getByText(/No routing rules configured/i)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByLabelText("Rule 1 rewrite to")).toHaveValue("b/$1"));
+    expect(screen.queryByText("Discard")).not.toBeInTheDocument();
   });
 
   it("toasts an error when saving an added rule fails", async () => {
