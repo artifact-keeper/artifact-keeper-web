@@ -92,6 +92,9 @@ function describeTransition(from: string, to: AgeGateStatus): string {
       ? "This releases the version to any client that requests it. The review can be reopened later to withhold it again."
       : "The version stays withheld and clients requesting it keep getting the gate response.";
   }
+  if (from === to) {
+    return "This extends the approval to the newer file, which is then released to any client that requests it.";
+  }
   if (to === "pending") {
     return `This reverses the recorded ${from} decision and puts the version back behind the gate until someone decides it again.`;
   }
@@ -119,7 +122,10 @@ export default function AgeGatePage() {
 
   // Reversing a recorded decision always requires a reason for the audit
   // log; deciding a pending review for the first time does not.
-  const reasonRequired = transition !== null && transition.review.status !== "pending";
+  const reasonRequired =
+    transition !== null &&
+    transition.review.status !== "pending" &&
+    transition.review.status !== transition.target;
   const reasonMissing = reasonRequired && reason.trim() === "";
 
   const statusKey = [...statuses].sort().join(",");
@@ -376,6 +382,23 @@ export default function AgeGatePage() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {/* A select does not report a choice of its current value. */}
+                    {r.status === "approved" && r.newerFileWaiting && (
+                      <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+                        <p>A newer file is waiting for approval.</p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Approve ${r.packageName} again`}
+                          onClick={() => {
+                            setReason("");
+                            setTransition({ review: r, target: "approved" });
+                          }}
+                        >
+                          Approve again
+                        </Button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

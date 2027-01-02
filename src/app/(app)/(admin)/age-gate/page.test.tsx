@@ -349,6 +349,25 @@ describe("AgeGatePage", () => {
       expect(within(dialog).queryByText(/two steps/i)).not.toBeInTheDocument();
     });
 
+    it("explains a newer file that waits on an approved version and approves it again (#1377)", async () => {
+      const user = userEvent.setup();
+      const review = { ...APPROVED_REVIEW, newerFileWaiting: true };
+      reviewsData = { data: { items: [review], total: 1 }, isLoading: false };
+      render(<AgeGatePage />);
+      expect(screen.getByText("A newer file is waiting for approval.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Approve leftpad-clone again" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(/extends the approval to the newer file/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+      expect(lastMutate()).toHaveBeenCalledWith({ review, target: "approved", why: "" });
+    });
+
+    it("offers no second approval without a newer file (#1377)", () => {
+      reviewsData = { data: { items: [APPROVED_REVIEW], total: 1 }, isLoading: false };
+      render(<AgeGatePage />);
+      expect(screen.queryByRole("button", { name: /Approve .* again/ })).not.toBeInTheDocument();
+    });
+
     it("clears the reason when the dialog is cancelled", async () => {
       const user = userEvent.setup();
       reviewsData = { data: { items: [REVIEW], total: 1 }, isLoading: false };

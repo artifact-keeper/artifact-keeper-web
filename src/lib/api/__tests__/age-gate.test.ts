@@ -247,6 +247,21 @@ describe("ageGateApi", () => {
     ).rejects.toThrow(/403/);
   });
 
+  it("changeReviewStatus approves again while a newer file waits (#1377)", async () => {
+    m.listReviews.mockResolvedValue({
+      data: {
+        items: [{ ...REVIEW, status: "approved", newer_file_waiting: true }],
+        pagination: { page: 1, per_page: 20, total: 1 },
+      },
+      error: undefined,
+    });
+    m.approveReview.mockResolvedValue({ data: REVIEW, error: undefined });
+    const [review] = (await ageGateApi.listReviews()).items;
+    expect(review.newerFileWaiting).toBe(true);
+    await ageGateApi.changeReviewStatus(review, "approved", "");
+    expect(m.approveReview).toHaveBeenCalledWith({ path: { id: "rv1" }, body: { reason: null } });
+  });
+
   it("changeReviewStatus refuses a no-op transition to the status already recorded", async () => {
     await expect(
       ageGateApi.changeReviewStatus({ ...LOCAL_REVIEW, status: "approved" }, "approved", "why not"),
