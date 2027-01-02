@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The permissions list hid address restrictions** (#1523) - a rule limited to certain IP addresses looked like an unrestricted one, so it was not visible why a user was refused from another address. The list now shows the allowed ranges next to the actions.
 - **Rules for anonymous access were listed as an unknown user** (#1420) - such a rule appeared as "User 00000000-0000-0000-0000-000000000000", and saving it from the edit dialog failed. The page did not know the principal type `anonymous`. The rule is now labelled "Anonymous" and can be filtered by that type. Edit is not offered for it, because anonymous access can only be read access.
 - **Manage Members showed only the first 50 members of a group** (#1405) - further members could not be found or removed, the count was wrong, and they were offered as users to add. The dialog asked for the members without a page size and got the default page of the server. It now loads all of them.
 - **Silent single sign-on never ran without guest access** (#1382) - on an instance with guest access disabled, a user with a live session at the identity provider still ended on the login page. The first refused request opened the login page before the silent attempt had started. Redirects to the login page now wait until the attempt is over or turns out not to be possible. If the provider does not answer, the login page appears up to four seconds later, once per browser session.

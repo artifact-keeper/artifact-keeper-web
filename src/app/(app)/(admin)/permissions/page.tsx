@@ -124,6 +124,12 @@ const PRINCIPAL_TYPE_LABELS: Record<PermissionPrincipalType, string> = {
   anonymous: "Anonymous",
 };
 
+/** The address ranges a rule is restricted to; empty when it applies everywhere. */
+function allowedCidrs(p: Permission): string[] {
+  const cidrs = p.conditions?.allowed_cidrs;
+  return Array.isArray(cidrs) ? cidrs : [];
+}
+
 /** Backend cap on `per_page` for the permissions listing */
 const PERMISSIONS_MAX_PER_PAGE = 100;
 
@@ -490,6 +496,11 @@ export default function PermissionsPage() {
               {a}
             </span>
           ))}
+          {allowedCidrs(p).length > 0 && (
+            <Badge variant="outline" className="h-auto max-w-xs whitespace-normal text-xs">
+              Only from {allowedCidrs(p).join(", ")}
+            </Badge>
+          )}
         </div>
       ),
     },
