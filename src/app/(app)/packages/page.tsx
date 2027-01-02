@@ -393,22 +393,25 @@ function PackagesContent() {
   const router = useRouter();
   const isMobile = useIsMobile();
 
-  // Filters from URL
-  const [search, setSearch] = useState(searchParams.get("search") || "");
-  const [format, setFormat] = useState(searchParams.get("format") || "");
-  const [repository, setRepository] = useState(
-    searchParams.get("repository") || ""
-  );
-  const [sortBy, setSortBy] = useState<SortBy>(
-    (searchParams.get("sort") as SortBy) || "downloads"
-  );
+  // The URL holds the filters, the selection and the page, so a link into this
+  // page (the sidebar, a shared link, a reload) always shows what it says.
+  const search = searchParams.get("search") || "";
+  const format = searchParams.get("format") || "";
+  const repository = searchParams.get("repository") || "";
+  const sortBy = (searchParams.get("sort") as SortBy) || "downloads";
+  const selectedPackageId = searchParams.get("selected") || null;
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "", 10) || 1);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
 
-  // Selection and pagination
-  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(
-    searchParams.get("selected") || null
-  );
-  const [page, setPage] = useState(1);
+  // The text field keeps its own value while typing, because the URL follows
+  // a moment later, and takes over a search that came from somewhere else.
+  const [searchText, setSearchText] = useState(search);
+  const [appliedSearch, setAppliedSearch] = useState(search);
+  if (search !== appliedSearch) {
+    setAppliedSearch(search);
+    setSearchText(search);
+  }
+
   const pageSize = 24;
 
   // Fetch repositories
@@ -481,32 +484,41 @@ function PackagesContent() {
     enabled: !!effectiveSelectedId,
   });
 
-  // Update URL with filters
+  const updateUrl = useCallback((changes: Record<string, string | null>) => {
+    // Not `searchParams`: two quick changes must not undo each other.
+    const params = new URLSearchParams(window.location.search);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    }
+    const query = params.toString();
+    window.history.replaceState(null, "", query ? `/packages?${query}` : "/packages");
+  }, []);
+
+  const goToPage = useCallback(
+    (next: number) => updateUrl({ page: next > 1 ? String(next) : null }),
+    [updateUrl],
+  );
+
+  // A page from the URL can be past the end by now.
+  const pastTheEnd = !!packagesData && packages.length === 0 && page > 1;
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (search) params.set("search", search);
-    if (format) params.set("format", format);
-    if (repository) params.set("repository", repository);
-    if (sortBy !== "downloads") params.set("sort", sortBy);
-    if (selectedPackageId) params.set("selected", selectedPackageId);
-    router.replace(`/packages?${params.toString()}`, { scroll: false });
-  }, [search, format, repository, sortBy, selectedPackageId, router]);
+    if (pastTheEnd) goToPage(Math.min(page - 1, Math.max(totalPages, 1)));
+  }, [pastTheEnd, page, totalPages, goToPage]);
 
   const handleSelectPackage = useCallback(
     (pkg: Package) => {
       if (isMobile) {
         router.push(packageDetailHref(pkg));
       } else {
-        setSelectedPackageId(pkg.id);
+        updateUrl({ selected: pkg.id });
       }
     },
-    [isMobile, router]
+    [isMobile, router, updateUrl]
   );
 
-  const handleFilterChange = useCallback(() => {
-    setPage(1);
-    setSelectedPackageId(null);
-  }, []);
+  const handleFilterChange = (changes: Record<string, string | null>) =>
+    updateUrl({ ...changes, page: null, selected: null });
 
   const detailPkg = packageDetail ?? selectedPackage;
 
@@ -528,10 +540,10 @@ function PackagesContent() {
             <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               placeholder="Search packages..."
-              value={search}
+              value={searchText}
               onChange={(e) => {
-                setSearch(e.target.value);
-                handleFilterChange();
+                setSearchText(e.target.value);
+                handleFilterChange({ search: e.target.value });
               }}
               className="pl-8"
             />
@@ -541,10 +553,7 @@ function PackagesContent() {
           <div className="flex items-center gap-2 flex-wrap">
             <Select
               value={format || "__all__"}
-              onValueChange={(val) => {
-                setFormat(val === "__all__" ? "" : val);
-                handleFilterChange();
-              }}
+              onValueChange={(val) => handleFilterChange({ format: val === "__all__" ? null : val })}
             >
               <SelectTrigger className="w-[120px]" size="sm">
                 <SelectValue placeholder="Format" />
@@ -561,10 +570,7 @@ function PackagesContent() {
 
             <Select
               value={repository || "__all__"}
-              onValueChange={(val) => {
-                setRepository(val === "__all__" ? "" : val);
-                handleFilterChange();
-              }}
+              onValueChange={(val) => handleFilterChange({ repository: val === "__all__" ? null : val })}
             >
               <SelectTrigger className="w-[130px]" size="sm">
                 <SelectValue placeholder="Repository" />
@@ -581,7 +587,7 @@ function PackagesContent() {
 
             <Select
               value={sortBy}
-              onValueChange={(val) => setSortBy(val as SortBy)}
+              onValueChange={(val) => updateUrl({ sort: val === "downloads" ? null : val })}
             >
               <SelectTrigger className="w-[120px]" size="sm">
                 <SelectValue />
@@ -656,7 +662,8 @@ function PackagesContent() {
                 variant="ghost"
                 size="icon-xs"
                 disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
+                aria-label="Previous page"
+                onClick={() => goToPage(page - 1)}
               >
                 <ChevronLeft className="size-4" />
               </Button>
@@ -664,7 +671,8 @@ function PackagesContent() {
                 variant="ghost"
                 size="icon-xs"
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                aria-label="Next page"
+                onClick={() => goToPage(page + 1)}
               >
                 <ChevronRight className="size-4" />
               </Button>
