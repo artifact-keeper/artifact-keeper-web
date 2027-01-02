@@ -113,6 +113,24 @@ describe("getInstallCommand", () => {
     );
   });
 
+  it("keeps the v of a Go version instead of adding a second one (#1519)", () => {
+    expect(getInstallCommand("example.com/demo", "v1.1.0", "go")).toBe("go get example.com/demo@v1.1.0");
+    expect(getInstallCommand("example.com/demo", "v2.0.0+incompatible", "go")).toBe(
+      "go get example.com/demo@v2.0.0+incompatible",
+    );
+    expect(getInstallCommand("example.com/demo", undefined, "go")).toBe("go get example.com/demo@latest");
+  });
+
+  it.each([
+    ["go", "example.com/demo;id", "v1.0.0"],
+    ["go", "example.com/$(id)", "v1.0.0"],
+    ["go", "-toolexec=id", "v1.0.0"],
+    ["go", "example.com/demo", "v1.0.0`id`"],
+    ["go", "example.com/demo\nid", "v1.0.0"],
+  ])("offers no %s command for the name %s with version %s", (format, name, version) => {
+    expect(getInstallCommand(name, version, format)).toBeNull();
+  });
+
   describe("with a registry location", () => {
     const location = { host: "registry.example.com", repoKey: "images" };
 

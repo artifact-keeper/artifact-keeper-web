@@ -17,6 +17,15 @@ export function currentRegistryHost(): string | undefined {
   return typeof window !== "undefined" ? window.location.host : undefined;
 }
 
+/**
+ * Names and versions come from uploaded files. A command that puts them into a
+ * shell line is only offered when they consist of the characters that the
+ * format itself allows, none of which the shell or the client interprets.
+ */
+function isShellSafe(...values: string[]): boolean {
+  return values.every((value) => /^[A-Za-z0-9_][\w.+~^/-]*$/.test(value));
+}
+
 export function getInstallCommand(
   packageName: string,
   version: string | undefined,
@@ -67,7 +76,9 @@ export function getInstallCommand(
     case "nuget":
       return `dotnet add package ${packageName} --version ${v}`;
     case "go":
-      return `go get ${packageName}@v${v}`;
+      if (!isShellSafe(packageName, v)) return null;
+      // The backend stores Go versions with their leading `v`.
+      return `go get ${packageName}@${!version || v.startsWith("v") ? v : `v${v}`}`;
     case "rubygems":
       return `gem install ${packageName} -v ${v}`;
     case "docker":

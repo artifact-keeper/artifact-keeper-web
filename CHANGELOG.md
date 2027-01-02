@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A failed search is shown as an error** (#1369) - if the search request failed, the search page said "0 results found" and quick search "No results found", because both ignored the error. Both now say that the search failed and offer to try again. The same applies while the browser is offline.
 - **Quick search selects one row at a time** (#1449) - hits with the same name, such as the jar and the pom of a Maven version, were highlighted together, the arrow keys could not pass them, and Enter always opened the first one. The rows were told apart by name only. They now use the id.
 - **Quick search lists every hit the server found** (#1365) - a file that matched by its path or version, not by its name, was missing in the Ctrl+K dialog, which could stay blank, and "Search for more results..." came and went. The dialog filtered the hits a second time by name. It now shows all of them. The hits of the previous text disappear while the next search runs.
+- **The install command for Go packages works** (#1519) - it had the `v` of the version twice (`go get example.com/demo@vv1.1.0`), so Go found no such version. Go versions are stored with their `v`, and the page always added another one. It is now added only when it is missing. A package whose name or version contains characters that Go does not allow gets a download command for its files instead, because such a name could run something else in a shell.
 
 ## [1.13.4] - 2027-01-01
 
