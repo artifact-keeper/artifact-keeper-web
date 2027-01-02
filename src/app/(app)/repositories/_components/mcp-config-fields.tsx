@@ -340,10 +340,12 @@ interface ChipListEditorProps {
   warnFor?: (value: string) => string | null;
   /** The backend's refusal of the saved list, shown under the field. */
   serverError?: McpGlobSaveError | null;
+  /** Told about the text typed but not added yet. */
+  onDraftChange?: (draft: string) => void;
 }
 
-/** Add/remove list of short strings (namespaces, globs) shown as chips. */
-function ChipListEditor({
+/** Add/remove list of short strings (namespaces, globs, names) shown as chips. */
+export function ChipListEditor({
   id,
   label,
   values,
@@ -354,8 +356,13 @@ function ChipListEditor({
   readOnly = false,
   warnFor,
   serverError,
+  onDraftChange,
 }: ChipListEditorProps) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
+  const setDraft = (next: string) => {
+    setDraftState(next);
+    onDraftChange?.(next);
+  };
   const [error, setError] = useState<string | null>(null);
 
   const add = () => {

@@ -119,6 +119,12 @@ export interface Repository extends McpRepositorySettings {
   upstream_url_has_credentials?: boolean;
   upstream_auth_type?: string | null;
   upstream_auth_configured?: boolean;
+  /**
+   * Generic Remotes only (artifact-keeper#6563): query parameter names
+   * forwarded to the upstream. Present (empty when off) on a Generic Remote
+   * from backend 1.13.0, absent everywhere else.
+   */
+  generic_forwarded_query_params?: string[];
   // For virtual repositories
   member_repos?: VirtualRepoMember[];
   // --- 1.6.0 format-specific config (#602) ---
@@ -285,6 +291,11 @@ export interface CreateRepositoryRequest extends McpRepositorySettings {
    * the default, `online`.
    */
   upstream_mode?: UpstreamMode;
+  /**
+   * Generic Remote only: query parameter names forwarded to the upstream
+   * (artifact-keeper#6563). Omit to forward none.
+   */
+  generic_forwarded_query_params?: string[];
   // For virtual repositories - array of member repo keys with priorities
   member_repos?: VirtualRepoMemberInput[];
   // --- 1.6.0 format-specific config (#602) ---

@@ -392,6 +392,13 @@ function adaptRepository(sdk: RepositoryResponse): Repository {
     })(),
     upstream_auth_type: sdk.upstream_auth_type ?? undefined,
     upstream_auth_configured: sdk.upstream_auth_configured,
+    // `generic_forwarded_query_params` (artifact-keeper#6563): not on the SDK
+    // type. Kept only when it is a list of strings.
+    generic_forwarded_query_params: (() => {
+      const v = (sdk as RepositoryResponse & { generic_forwarded_query_params?: unknown })
+        .generic_forwarded_query_params;
+      return Array.isArray(v) && v.every((n) => typeof n === 'string') ? v : undefined;
+    })(),
     // --- 1.6.0 format-specific config (#602) ---
     // `has_trusted_gpg_key` (#2568) is required on the current SDK type but
     // `?? false` stays defensive against a backend/list handler that omits it.
@@ -470,7 +477,11 @@ export const repositoriesApi = {
     // Default-zero creates retain their legacy wire shape on older backends.
     const depth = input.repodata_depth === 0 ? undefined : input.repodata_depth;
     await validateRepodataWrite(depth);
-    const body: SdkCreateRepositoryRequest & { repodata_depth?: number; upstream_mode?: UpstreamMode } = {
+    const body: SdkCreateRepositoryRequest & {
+      repodata_depth?: number;
+      upstream_mode?: UpstreamMode;
+      generic_forwarded_query_params?: string[];
+    } = {
       key: input.key,
       name: input.name,
       description: input.description,
@@ -503,6 +514,11 @@ export const repositoriesApi = {
       // its wire shape. Not on the SDK 1.7.0 request type.
       ...(input.repo_type === 'remote' && input.upstream_mode === 'cache_only'
         ? { upstream_mode: input.upstream_mode }
+        : {}),
+      // Query parameters a Generic Remote forwards (artifact-keeper#6563), only
+      // when some are named, so every other create keeps its wire shape.
+      ...(input.generic_forwarded_query_params?.length
+        ? { generic_forwarded_query_params: input.generic_forwarded_query_params }
         : {}),
       apt_origin: input.apt_origin,
       apt_label: input.apt_label,
@@ -730,6 +746,20 @@ export const repositoriesApi = {
       body: { cache_ttl_seconds: cacheTtlSeconds },
     }));
     return assertData(data, 'repositoriesApi.setCacheTtl');
+  },
+
+  /**
+   * Replace the query parameter names a Generic Remote forwards to its
+   * upstream (artifact-keeper#6563); an empty list turns forwarding off. Needs
+   * repository administration. A refused name, or any other repository,
+   * answers 400. Not on the SDK request type, hence `apiFetch`.
+   */
+  setGenericForwardedQueryParams: async (repoKey: string, names: string[]): Promise<Repository> => {
+    const sdk = await apiFetch<RepositoryResponse>(
+      `/api/v1/repositories/${encodeURIComponent(repoKey)}`,
+      { method: 'PATCH', body: JSON.stringify({ generic_forwarded_query_params: names }) },
+    );
+    return adaptRepository(sdk);
   },
 
   /**
