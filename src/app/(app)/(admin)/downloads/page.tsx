@@ -10,6 +10,7 @@ import {
   downloadsApi,
   groupDownloadsByIp,
   groupDownloadsByUser,
+  isValidIp,
   DOWNLOADS_DEFAULT_PER_PAGE,
   DOWNLOADS_MAX_PER_PAGE,
   UNKNOWN_NETWORK,
@@ -263,8 +264,13 @@ function DownloadsContent() {
       setFilterError("User ID must be a UUID");
       return;
     }
+    const ip = draft.ip.trim();
+    if (ip && !isValidIp(ip)) {
+      setFilterError("Client IP must be a complete IPv4 or IPv6 address");
+      return;
+    }
     setFilterError(null);
-    setApplied({ ...draft, artifact_id: artifactId, user_id: userId });
+    setApplied({ ...draft, artifact_id: artifactId, user_id: userId, ip });
     setPage(1);
   }
 
@@ -607,8 +613,13 @@ function DownloadsContent() {
               className="w-[180px] font-mono"
               placeholder="e.g. 10.0.0.12"
               value={draft.ip}
-              onChange={(e) => setDraft({ ...draft, ip: e.target.value })}
+              onChange={(e) => {
+                setDraft({ ...draft, ip: e.target.value });
+                if (filterError) setFilterError(null);
+              }}
               onKeyDown={(e) => e.key === "Enter" && applyFilters()}
+              aria-invalid={filterError != null}
+              aria-describedby="downloads-filter-error"
             />
           </div>
           <div className="space-y-1">
@@ -659,7 +670,7 @@ function DownloadsContent() {
           )}
         </div>
         {/* Persistent live region so the validation error is announced and
-            stays associated with the UUID inputs. */}
+            stays associated with the validated inputs. */}
         <p
           id="downloads-filter-error"
           role="alert"
