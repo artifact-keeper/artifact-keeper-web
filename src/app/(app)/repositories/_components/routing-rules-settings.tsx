@@ -6,7 +6,7 @@ import { Loader2, Plus, Trash2, Route, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { repositoriesApi, type RoutingRule } from "@/lib/api/repositories";
-import { mutationErrorToast } from "@/lib/error-utils";
+import { mutationErrorToast, toUserMessage } from "@/lib/error-utils";
 import type { Repository } from "@/types";
 
 import { Button } from "@/components/ui/button";
@@ -120,15 +120,8 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
       setAddError("Both pattern and rewrite target are required.");
       return;
     }
-    // The pattern is a regex evaluated by the backend; reject an invalid one
-    // here so the operator gets immediate, associated feedback instead of a
-    // 400 at save time.
-    try {
-      new RegExp(pattern);
-    } catch {
-      setAddError("Path pattern is not a valid regular expression.");
-      return;
-    }
+    // Only the backend can judge the pattern: its regex engine is not the
+    // browser's and knows syntax such as `(?i)` (#1499).
     setAddError(null);
     const next = [...rules, { path_pattern: pattern, rewrite_to: rewrite }];
     saveMutation.mutate(next, {
@@ -138,6 +131,7 @@ export function RoutingRulesSettings({ repository }: RoutingRulesSettingsProps) 
         queryClient.invalidateQueries({ queryKey });
         toast.success("Routing rule added");
       },
+      onError: (err) => setAddError(toUserMessage(err, "Failed to save routing rules")),
     });
   };
 

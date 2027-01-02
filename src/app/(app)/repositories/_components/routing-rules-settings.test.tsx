@@ -34,6 +34,8 @@ vi.mock("@/lib/api/repositories", () => ({
 vi.mock("@/lib/error-utils", async () => {
   const { toast } = await import("sonner");
   return {
+    toUserMessage: (err: unknown, fallback: string) =>
+      err instanceof Error ? err.message : fallback,
     mutationErrorToast: (label: string) => () => {
       toast.error(label);
     },
@@ -130,8 +132,23 @@ describe("RoutingRulesSettings", () => {
     expect(addBtn).toBeDisabled();
   });
 
-  it("shows a validation error when the regex is invalid", async () => {
+  it.each(["(?i)a/(.+)", "(?P<n>.+)"])("sends %s, which only the backend's regex engine knows (#1499)", async (pattern) => {
     mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    renderWith();
+    await screen.findByText(/No routing rules configured/i);
+    await addRule(pattern, "b/$1", [{ path_pattern: pattern, rewrite_to: "b/$1" }]);
+
+    await waitFor(() =>
+      expect(mockSetRoutingRules).toHaveBeenCalledWith("npm-proxy", [
+        { path_pattern: pattern, rewrite_to: "b/$1" },
+      ])
+    );
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
+  it("shows the backend's message when it refuses the pattern (#1499)", async () => {
+    mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    mockSetRoutingRules.mockRejectedValue(new Error("invalid regex: unclosed group"));
     renderWith();
     await screen.findByText(/No routing rules configured/i);
 
@@ -139,24 +156,25 @@ describe("RoutingRulesSettings", () => {
     fireEvent.change(screen.getByLabelText("Rewrite to"), { target: { value: "x" } });
     fireEvent.click(screen.getByText("Add rule").closest("button")!);
 
-    expect(
-      await screen.findByText(/not a valid regular expression/i)
-    ).toBeInTheDocument();
-    expect(mockSetRoutingRules).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("invalid regex: unclosed group")
+    );
+    expect(screen.getByLabelText("Path pattern")).toHaveValue("(");
   });
 
   it("clears the validation error when the pattern is edited", async () => {
     mockGetRoutingRules.mockResolvedValue({ repository_key: "npm-proxy", rules: [] });
+    mockSetRoutingRules.mockRejectedValue(new Error("invalid regex: unclosed group"));
     renderWith();
     await screen.findByText(/No routing rules configured/i);
 
     fireEvent.change(screen.getByLabelText("Path pattern"), { target: { value: "(" } });
     fireEvent.change(screen.getByLabelText("Rewrite to"), { target: { value: "x" } });
     fireEvent.click(screen.getByText("Add rule").closest("button")!);
-    expect(await screen.findByText(/not a valid regular expression/i)).toBeInTheDocument();
+    expect(await screen.findByText(/unclosed group/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Path pattern"), { target: { value: "valid/(.+)" } });
-    expect(screen.queryByText(/not a valid regular expression/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unclosed group/)).not.toBeInTheDocument();
   });
 
   it("adds a valid rule and toasts success", async () => {
