@@ -529,12 +529,12 @@ describe("AppSidebar", () => {
     expect(screen.queryByText("Scan Results")).toBeNull();
   });
 
-  it("renders the Rate Limits admin entry (#270)", () => {
+  it("has no Rate Limits entry, because no server has its endpoints (#1470)", () => {
     authState({ isAuthenticated: true, isAdmin: true });
 
     render(<AppSidebar />);
 
-    expect(screen.getByText("Rate Limits")).toBeDefined();
+    expect(screen.queryByText("Rate Limits")).toBeNull();
   });
 
   it("renders the Audit Log admin entry (#568)", () => {

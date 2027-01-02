@@ -136,7 +136,7 @@ function ConfigCard({
 
 // -- Add exemption dialog --
 
-function AddExemptionDialog() {
+function AddExemptionDialog({ disabled }: { disabled: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<ExemptionType>("username");
@@ -175,7 +175,7 @@ function AddExemptionDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button disabled={disabled}>
           <Plus className="size-4 mr-1.5" />
           Add Exemption
         </Button>
@@ -450,7 +450,6 @@ export default function RateLimitsPage() {
         <AlertDescription>
           Exempt principals bypass rate limiting entirely. Entries marked
           Environment come from server configuration and are read-only here.
-          Manual entries can be added and removed below.
         </AlertDescription>
       </Alert>
 
@@ -468,7 +467,8 @@ export default function RateLimitsPage() {
               Users, service accounts, and CIDR ranges that bypass rate limiting.
             </CardDescription>
           </div>
-          <AddExemptionDialog />
+          {/* No released server has the exemption endpoints (#1470). */}
+          <AddExemptionDialog disabled={!exemptionsQuery.isSuccess} />
         </CardHeader>
         <CardContent>
           <ExemptionsTable

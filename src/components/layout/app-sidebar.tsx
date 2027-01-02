@@ -49,7 +49,6 @@ import {
   FolderSearch,
   ClipboardCheck,
   Filter,
-  Gauge,
   ScrollText,
   Network,
   Crosshair,
@@ -152,7 +151,8 @@ const adminItems: NavItem[] = [
   { title: "Users", href: "/users", icon: Users },
   { title: "Groups", href: "/groups", icon: UsersRound },
   { title: "Service Accounts", href: "/service-accounts", icon: Bot },
-  { title: "Rate Limits", href: "/rate-limits", icon: Gauge },
+  // No entry for /rate-limits: no released server has the endpoints that the
+  // page reads, so it could only show errors (#1470).
   { title: "Audit Log", href: "/audit", icon: ScrollText },
   { title: "Backups", href: "/backups", icon: HardDrive },
   { title: "SSO Providers", href: "/settings/sso", icon: KeyRound },
