@@ -167,7 +167,10 @@ export function getInstallCommand(
     case "bazel":
       return `bazel_dep(name = "${packageName}", version = "${v}")`;
     case "rpm":
-      return `rpm -i ${packageName}-${v}.rpm`;
+      if (!isShellSafe(packageName, v)) return null;
+      // dnf finds the architecture itself, in the repository of the Setup Guide.
+      // The stored version is `version-release`.
+      return version ? `sudo dnf install ${packageName}-${v}` : `sudo dnf install ${packageName}`;
     case "debian":
       return `apt-get install ${packageName}=${v}`;
     case "oras":

@@ -54,7 +54,7 @@ const FORMAT_EXPECTATIONS: [string, string, "exact" | "contains"][] = [
   // Linux packages
   ["alpine", "apk add my-package=1.2.3", "exact"],
   ["debian", "apt-get install my-package=1.2.3", "exact"],
-  ["rpm", "rpm -i my-package-1.2.3.rpm", "exact"],
+  ["rpm", "sudo dnf install my-package-1.2.3", "exact"],
   // Dart
   ["pub", "dart pub add my-package:1.2.3", "exact"],
   // Automation
@@ -121,7 +121,16 @@ describe("getInstallCommand", () => {
     expect(getInstallCommand("example.com/demo", undefined, "go")).toBe("go get example.com/demo@latest");
   });
 
+  it("names an RPM package for dnf without a file name (#1520)", () => {
+    expect(getInstallCommand("demo", "1.10-1", "rpm")).toBe("sudo dnf install demo-1.10-1");
+    expect(getInstallCommand("gtk2+", "1.0~rc1-1.el9", "rpm")).toBe("sudo dnf install gtk2+-1.0~rc1-1.el9");
+    expect(getInstallCommand("demo", undefined, "rpm")).toBe("sudo dnf install demo");
+  });
+
   it.each([
+    ["rpm", "demo;id", "1.0-1"],
+    ["rpm", "-x", "1.0-1"],
+    ["rpm", "demo", "1.0-1 & id"],
     ["go", "example.com/demo;id", "v1.0.0"],
     ["go", "example.com/$(id)", "v1.0.0"],
     ["go", "-toolexec=id", "v1.0.0"],
