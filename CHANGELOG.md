@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The artifact Health tab names the repository security score as what it is** (#1391) - a file without any finding could show "Security 0/100", because the value is the score of the whole repository and was only called "Security". It is now called "Repository security" and has a short explanation. How the score is calculated has not changed.
 - **The artifact Security tab shows the result of a scan without a reload** (#1373) - after a scan was started from the dialog, the open tab kept saying "not scanned". Nothing asked the server again, and the server sends no event when a scan ends. The tab now asks for the scans again every 5 seconds while one is unfinished and the browser tab is visible, for at most 10 minutes, and reads the CVE list again when a scan has finished. An older or failed CVE list is no longer shown as "No vulnerabilities detected".
 - **The artifact Security tab no longer tells everybody to start a scan** (#1476) - for an artifact without a scan it pointed to an actions menu, but only administrators have a scan action there. Other users now read that an administrator can start one.
 - **The artifact Security tab offers administrator actions only to administrators** (#1465) - other users saw a CVE menu and a "View findings" link on every scan, and each of them ended in a 403. The tab did not look at the rights of the user. Both are now shown to administrators only; everybody else still sees the CVEs and scans.
